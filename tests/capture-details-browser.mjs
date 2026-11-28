@@ -63,11 +63,12 @@ try {
   await page.locator('#batch').click();await page.locator('[name="files"]').setInputFiles({name:'资料分析跨页测试.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf)});
   await page.locator('#capture-import-source [type="submit"]').click();await page.locator('#capture-import-preview').waitFor({timeout:30000});
   assert.equal(await page.locator('.capture-candidate').count(),2);
-  assert.equal(await page.locator('.capture-candidate img').count(),2);
+  assert.equal(await page.locator('.capture-candidate img').count(),12);
+  assert.equal(await page.locator('.capture-candidate:not([hidden])').count(),1);
   assert.equal(await page.locator('[name="0:option2"]').inputValue(),'Gamma');
   assert.equal(await page.locator('[name="0:option3"]').inputValue(),'Delta');
   await page.locator('[name="confirmed"]').check();await page.locator('#capture-import-preview [type="submit"]').click();await page.waitForFunction(()=>raw.wrongQuestions.length===6);
-  const pdfQuestions=await page.evaluate(()=>raw.wrongQuestions.slice(4));assert.equal(pdfQuestions[0].captureMode,'stacked');assert.ok(pdfQuestions.every(q=>q.questionImageId));assert.ok(pdfQuestions.every(q=>q.imageAnswerSafe===false));
+  const pdfQuestions=await page.evaluate(()=>raw.wrongQuestions.slice(4));assert.equal(pdfQuestions[0].captureMode,'stacked');assert.ok(pdfQuestions.every(q=>q.questionImageId));assert.ok(pdfQuestions.every(q=>q.imageAnswerSafe===false));assert.ok(pdfQuestions.every(q=>Object.keys(q.optionImageIds||{}).length===4));
   assert.ok(await page.evaluate(()=>raw.wrongQuestions.slice(4).every(q=>raw._images[q.questionImageId]?.startsWith('data:image/'))));
   console.log('PASS actual PDF.js parses two pages, stitches cross-page ABCD, saves intact image references');
 

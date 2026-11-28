@@ -182,3 +182,9 @@ dialog.redo-modal[open] { display:flex;flex-direction:column; }
   .rw-library-tabs { gap:6px; }
   .rw-library-tabs button { padding:8px 12px;font-size:12px; }
 }
+.rw-library-cover { padding:22px 28px;align-items:center; }
+.rw-library-cover h2 { font-size:29px;margin:8px 0; }
+.rw-library-kinds { display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid #e0e7da; }
+.rw-library-kinds button { font:inherit;font-size:12px;min-height:44px;padding:8px 12px;border:0;border-radius:7px;background:transparent;color:#71826b;cursor:pointer; }
+.rw-library-kinds [aria-pressed=true] { background:#eef3e9;color:#345c36;font-weight:600; }
+@container(max-width:590px){.rw-library-cover{padding:20px}.rw-library-cover h2{font-size:23px}}

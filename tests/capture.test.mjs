@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitQuestionText, parseQuestionSource, parseQuestionTable, questionFingerprint, matchImageRepair, setOptionImageReference, repairedImageMap, questionAttachmentSlots, sharedMaterialCandidates, applyMaterialEdit, inspectQuestionTables, mapQuestionTable, readQuestionFiles } from '../dist/question-files.mjs';
+import { splitQuestionText, parseQuestionSource, parseQuestionTable, questionFingerprint, sameImportedQuestion, matchImageRepair, setOptionImageReference, repairedImageMap, questionAttachmentSlots, sharedMaterialCandidates, applyMaterialEdit, inspectQuestionTables, mapQuestionTable, readQuestionFiles } from '../dist/question-files.mjs';
 import { captureRowsFromItems, captureSegmentPage, capturePlanQuestion } from '../dist/import-legacy/capture.mjs';
 import { normalizeCropRect, cropPixelBounds } from '../dist/image-crop.mjs';
 
@@ -105,4 +105,14 @@ test('CSV文件先进入字段映射，未确认前不生成错误题干或保�
   const file={name:'custom.csv',type:'text/csv',size:70,text:async()=> '自定义题文,甲选项,答案\n"第一行,含逗号",A,B'};
   const result=await readQuestionFiles([file]);
   assert.equal(result.candidates.length,0);assert.equal(result.tables.length,1);assert.equal(result.tables[0].rows[0][0],'第一行,含逗号');assert.match(result.source,/自定义题文/);
+});
+
+
+test('图形题不能只因题干相同就去重；图片相同才确认重复',()=>{
+ const first={paper:'同一来源',qno:'',stem:'选择符合规律的图形',options:['','','',''],optionImageIds:{A:'old'}},second={...first,optionImageIds:{A:'new'}};
+ assert.equal(sameImportedQuestion(first,second,{old:'图形甲'},{new:'图形乙'}),false);
+ assert.equal(sameImportedQuestion(first,second,{old:'图形甲'},{new:'图形甲'}),true);
+ assert.equal(sameImportedQuestion(first,second,{},{}),false);
+ assert.equal(sameImportedQuestion({...first,optionImageIds:{0:'old'}},second,{old:'图形甲'},{new:'图形甲'}),true);
+ assert.equal(sameImportedQuestion({...first,optionImageIds:{}},{...second,optionImageIds:{}}),true);
 });

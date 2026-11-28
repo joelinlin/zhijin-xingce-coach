@@ -70,7 +70,7 @@ try {
   });
   if (!ocr.text && ocr.warnings.some(text => /下载|网络|未能/.test(text))) throw Error(`NETWORK_BLOCKED: ${ocr.warnings.join('；')}`);
   assert.match(ocr.text, /20/);assert.match(ocr.text, /17/);assert.match(ocr.text, /25/);
-  assert.equal(ocr.images.length, 1);
+  assert.equal(ocr.images.length, 1);assert.ok(ocr.images[0].blocks?.length>0,'Actual OCR must return coordinate blocks');
   assert.match(ocr.warnings.join('；'), /核对/);
   console.log('PASS actual generated screenshot OCR; source image preserved and review warning returned');
 } catch (error) {

@@ -2,6 +2,8 @@ import { readStudyFiles, STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
 import { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGenericStructured, reorderPdfItemsDetailed, detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
 import { capturePdfCompositeImages } from './import-legacy/pdf-images.mjs';
 import { editQuestion } from './repetition.mjs';
+import { recognizeScreenshots } from './ocr.mjs';
+import { ocrLayoutItems, cropQuestionRegions } from './question-layout.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 
 const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论'];
@@ -92,6 +94,12 @@ export function parseQuestionSource(text, paper = '', options = {}) {
 export function questionFingerprint(q) {
   return JSON.stringify([q.paper || '', String(q.qno || ''), (q.stem || '').replace(/\s+/g, ''), q.options || [], (q.material || '').replace(/\s+/g, '')]);
 }
+export function sameImportedQuestion(left,right,leftImages={},rightImages={}) {
+  if(questionFingerprint(left)!==questionFingerprint(right))return false;
+  const parts=q=>questionAttachmentSlots(q).filter(s=>!['noteImageIds','sourcePageImageIds'].includes(s.field)).map(s=>({key:s.field?`${s.field}:${s.field==='optionImageIds'&&/^[0-3]$/.test(s.key)?'ABCD'[Number(s.key)]:s.key}`:s.key,id:s.id}));
+  const a=parts(left),b=parts(right);if(a.length!==b.length)return false;
+  return a.every(part=>{const other=b.find(p=>p.key===part.key);return other&&leftImages[part.id]&&leftImages[part.id]===rightImages[other.id];});
+}
 export function matchImageRepair(candidate, questions) {
   const normalize = value => String(value || '').replace(/\s+/g, '');
   const matches = questions.filter(q => q.paper === candidate.paper && String(q.qno || '') === String(candidate.qno || '') && normalize(q.stem) === normalize(candidate.stem));
@@ -175,39 +183,48 @@ async function readQuestionPdf(file, progress, signal) {
   try {
     const pdf = await task.promise;
     if (pdf.numPages > 50) throw Error('每批最多50页，请拆分PDF后导入');
-    const allLines = [], allSegments = [], pageItems = [], heights = [], widths = [];
+    const allLines = [], allSegments = [], pageItems = [], heights = [], widths = [], scannedImages = {}, scanWarnings = [];
+    const renderPage = async(page,scale=1.5)=>{const v=page.getViewport({scale}),canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await page.render({canvasContext:canvas.getContext('2d'),viewport:v}).promise;const data=canvas.toDataURL('image/jpeg',.9);canvas.width=canvas.height=1;return data;};
     for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
       check(signal); progress({ phase: `解析PDF第 ${pageNo}/${pdf.numPages} 页`, progress: pageNo / pdf.numPages });
       const page = await pdf.getPage(pageNo), viewport = page.getViewport({ scale: 1 }), content = await page.getTextContent();
-      const items = content.items.filter(x => typeof x.str === 'string').map(item => {
+      let items = content.items.filter(x => typeof x.str === 'string').map(item => {
         const transform = pdfjs.Util.transform(viewport.transform, item.transform);
         return { str: item.str, x: transform[4], y: -transform[5], cy: transform[5], w: item.width || 0, h: Math.abs(transform[3]) || 12 };
       });
+      if(items.map(i=>i.str).join('').trim().length<15){
+        progress({phase:`扫描页 ${pageNo}/${pdf.numPages}：识别文字与位置`,progress:0});
+        const data=await renderPage(page);scannedImages[pageNo-1]=data;
+        try{const blob=await (await fetch(data)).blob(),result=await recognizeScreenshots([new File([blob],`扫描第${pageNo}页.jpg`,{type:'image/jpeg'})],progress,signal);
+          const boxes=ocrLayoutItems(result[0]?.blocks);items=boxes.map(b=>({str:b.text,x:b.x0/1.5,y:-b.y1/1.5,cy:b.y1/1.5,w:(b.x1-b.x0)/1.5,h:(b.y1-b.y0)/1.5}));
+          if(!items.length)scanWarnings.push(`第${pageNo}页未取得可靠文字位置，已保留原页供框选。`);
+        }catch(error){check(signal);scanWarnings.push(`第${pageNo}页识别未完成：${error.message}，原页已保留。`);}
+      }
       const ordered = reorderPdfItemsDetailed(items); allLines.push(...ordered.lines, ''); allSegments.push(...ordered.segs, null); pageItems.push(items); heights.push(viewport.height); widths.push(viewport.width);
     }
-    if (allLines.join('').trim().length < 15) throw Error('此PDF没有可读取的文字层，请把题目截图后使用图片OCR；未生成虚构题目');
     const source = allLines.join('\n'), candidates = parseQuestionSource(source, file.name.replace(/\.pdf$/i, ''), { fromPdf: true, segs: allSegments });
-    if (!candidates.length) throw Error('未定位到题目，请使用截图或粘贴单题；原卷未导入');
+    if (!candidates.length) scanWarnings.push('未定位到可靠题号，按原页保留待框选，未虚构题目。');
     const images = {};
     progress({ phase: '正在截取题图与跨页合成，请稍候', progress: 0 });
     let captureWarning = '';
     try { await capturePdfCompositeImages(pdf, candidates, {}, pageItems, heights, `pdf-${crypto.randomUUID()}-`, widths, async (id, blob) => { check(signal); images[id] = await readBlob(blob); }); }
     catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; captureWarning = `部分题图截取未完成：${error.message}。文字题保留预览，缺图题请补图后再重做。`; }
-    const sourcePages = [...new Set(candidates.flatMap(q => q.sourcePageNumbers || []))], pageIds = {};
+    const sourcePages = Array.from({length:pdf.numPages},(_,i)=>i), pageIds = {};
     for (const pageNo of sourcePages) {
       check(signal); progress({ phase: `保留第 ${pageNo+1} 页供手动修边`, progress:0 });
       let page,canvas;
       try {
-        page=await pdf.getPage(pageNo+1);const viewport=page.getViewport({scale:1.5});canvas=document.createElement('canvas');
-        canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-        await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
-        const id=`source-page-${crypto.randomUUID()}`;images[id]=canvas.toDataURL('image/jpeg',.86);pageIds[pageNo]=id;
+        page=await pdf.getPage(pageNo+1);const id=`source-page-${crypto.randomUUID()}`;images[id]=scannedImages[pageNo]||await renderPage(page);pageIds[pageNo]=id;
       } catch(error) {if(signal?.aborted||error.name==='AbortError')throw error;captureWarning+=` 第${pageNo+1}页原图保存失败，请用截图补充。`;}
       finally {if(canvas){canvas.width=1;canvas.height=1;}page?.cleanup();}
     }
+    if(!candidates.length)for(const pageNo of sourcePages)candidates.push(canonical({stem:'',qno:'',sourcePageNumbers:[pageNo],questionImageId:pageIds[pageNo],captureMode:'original',contentConfirmed:false,sourcePageImageIds:[pageIds[pageNo]]},file.name.replace(/\.pdf$/i,'')));
+    for(const pageNo of Object.keys(scannedImages).map(Number))if(!pageItems[pageNo].length&&!candidates.some(q=>q.sourcePageNumbers?.includes(pageNo)))candidates.push(canonical({stem:'',options:['','','',''],questionImageId:pageIds[pageNo],captureMode:'original',sourcePageNumbers:[pageNo]},file.name.replace(/\.pdf$/i,'')));
     candidates.forEach(q => {q.sourcePageImageIds=(q.sourcePageNumbers || []).map(n=>pageIds[n]).filter(Boolean);});
-    candidates.forEach(q => { if (q.questionImageId) { q.imageAnswerSafe = false; q.warnings.push('已合成整题图：核对材料、四个选项及裁剪边界，确认不含答案后启用。'); } });
-    return { candidates, images, source, warnings: ['PDF文字识别和题图裁剪均需预览确认，未确认的题不会保存。', ...(captureWarning ? [captureWarning] : [])] };
+    candidates.forEach(q => { if (q.questionImageId) { q.imageAnswerSafe = false; q.warnings.push(q.captureMode==='original'?'原页待框选：请裁出题面并核对内容。':'已合成整题图：核对材料、四个选项及裁剪边界，确认不含答案后启用。'); } });
+    const layoutPages=pageItems.map((items,i)=>({id:pageIds[i],width:widths[i],height:heights[i],items:items.map(t=>({text:t.str,x0:t.x,y0:t.cy-t.h,x1:t.x+t.w,y1:t.cy}))}));
+    if(candidates.some(q=>q.stem))try{await cropQuestionRegions(layoutPages,candidates,images,signal);}catch(error){check(signal);scanWarnings.push(`分区截取未完成：${error.message}，请使用保留的原页修边。`);}
+    return { candidates, images, source, warnings: ['PDF文字识别和题图裁剪均需预览确认，未确认的题不会保存。', ...scanWarnings, ...(captureWarning ? [captureWarning] : [])] };
   } finally { signal?.removeEventListener('abort', abort); await Promise.resolve(task.destroy()).catch(() => {}); }
 }
 export async function readQuestionFiles(files, progress = () => {}, signal) {
@@ -229,7 +246,9 @@ export async function readQuestionFiles(files, progress = () => {}, signal) {
         if (parsed.images.length) {
           const sourceIds = parsed.images.map(image => { const id = `capture-${crypto.randomUUID()}`; result.images[id] = image.dataUrl; return id; });
           if (!questions.length) questions.push(canonical({ stem: '', options: ['', '', '', ''] }, paper));
-          questions.forEach(q => { q.questionImageId = sourceIds[0]; q.sourcePageImageIds = sourceIds; q.imageAnswerSafe = false; q.contentConfirmed = false; q.captureMode = 'original'; q.warnings.push('保留原始截图；图形、数字和材料归属需核对。原图可能包含其他题，未自动伪造裁剪结果。'); });
+          questions.forEach(q => { q.questionImageId = sourceIds[0]; q.sourcePageImageIds = sourceIds; q.imageAnswerSafe = false; q.contentConfirmed = false; q.captureMode = 'original'; q.warnings.push('原始截图已保留；核对图形、数字与材料归属，裁切建议可逐项修正。'); });
+          const pages=[];for(let index=0;index<parsed.images.length;index++){const image=new Image();image.src=parsed.images[index].dataUrl;await image.decode();pages.push({id:sourceIds[index],width:image.naturalWidth,height:image.naturalHeight,items:ocrLayoutItems(parsed.images[index].blocks)});}
+          try{await cropQuestionRegions(pages,questions,result.images,signal);}catch(error){check(signal);result.warnings.push(`分区截取未完成：${error.message}，原图及已识别文字保留。`);}
         }
         result.candidates.push(...questions); result.source += `\n${parsed.text}`; result.warnings.push(...parsed.warnings);
       }

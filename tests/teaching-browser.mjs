@@ -54,6 +54,7 @@ try{
   await page.locator('[data-action="study:methods"]').click();const explorer=page.locator('.rw-method-explorer');
   assert.equal(await explorer.locator('[data-method-entry]:visible').count(),REVIEW_GUIDES.length+41);
   assert.equal(await explorer.locator('[data-method-use]').count(),0);
+  await explorer.locator('[data-method-kind-filter="steps"]').click();assert.equal(await explorer.locator('[data-method-entry]:visible').count(),REVIEW_GUIDES.length);await explorer.locator('[data-method-kind-filter="formula"]').click();assert.equal(await explorer.locator('[data-method-entry]:visible').count(),41);await explorer.locator('[data-method-kind-filter=""]').click();
   await explorer.locator('[data-method-module="言语理解"]').click();assert.equal(await explorer.locator('[data-method-entry]:visible').count(),7);
   assert.equal(await explorer.locator('[data-method-module="言语理解"]').getAttribute('aria-pressed'),'true');
   await page.screenshot({path:`${artifacts}/ipad-methods.png`,animations:'disabled'});

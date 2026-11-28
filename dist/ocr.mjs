@@ -15,7 +15,7 @@ export async function recognizeScreenshots(files,onProgress=()=>{},signal){
     if(signal?.aborted)throw Error('已取消识别');
     worker=await Tesseract.createWorker(['chi_sim','eng'],1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',logger:m=>onProgress({phase:m.status,progress:m.progress||0})});
     const results=[];
-    for(let i=0;i<files.length;i++){if(aborted)throw Error('已取消识别');onProgress({index:i+1,total:files.length,phase:'正在识别截图',progress:0});const {data}=await worker.recognize(files[i]);results.push({name:files[i].name,text:data.text,confidence:data.confidence});}
+    for(let i=0;i<files.length;i++){if(aborted)throw Error('已取消识别');onProgress({index:i+1,total:files.length,phase:'正在识别截图',progress:0});const {data}=await worker.recognize(files[i],{}, {blocks:true});results.push({name:files[i].name,text:data.text,confidence:data.confidence,blocks:data.blocks||[]});}
     return results;
   }finally{signal?.removeEventListener('abort',abort);if(worker){try{await worker.terminate();}catch{}}}
 }

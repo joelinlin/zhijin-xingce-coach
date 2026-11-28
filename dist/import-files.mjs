@@ -151,6 +151,7 @@ export async function readStudyFiles(files, onProgress = () => {}, signal) {
         if (++imageCount > 6) throw Error('每批最多识别6张截图，请分批导入');
         images.push({ name, dataUrl: await imageDataUrl(file, signal) });
         const result = await recognizeScreenshots([file], progress, signal);
+        images[images.length-1].blocks=result[0]?.blocks||[];images[images.length-1].confidence=result[0]?.confidence;
         text = result[0]?.text?.trim() || '';
         if (!text) warnings.push(`${name} 未识别出文字，请重新截取清晰图片或粘贴文字`);
         else {
