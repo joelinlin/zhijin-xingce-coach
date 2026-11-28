@@ -333,7 +333,7 @@ async function performAction(b){
   }
   if(action==='legacy-upload'){if(legacy){try{await pushArchive(legacy.raw);notify('旧复盘资料已上传。');}catch(error){handleSyncError(error);}}else notify('尚未导入旧复盘资料。');}
   if(action==='legacy-export'){if(legacy)download(legacy.raw,`旧复盘原始备份_${todayKey()}.json`);else notify('尚未导入旧复盘资料。');}
-  if(action==='sync')await synchronizeAll();
+  if(action==='sync'){await synchronizeAll();features.refreshDraftList();}
   if(action==='sync-conflict')openModal('同步遇到另一份更新',`<p>${esc(archiveConflict?.message||sync.getStatus().message)}</p><p>先导出本机完整备份，再加载服务端最新版本。需要保留的本机内容可对照备份补回。</p><div class="backup-actions">${button('导出本机完整备份','backup')}${button('加载服务端版本','sync-use-remote','','primary')}</div>`);
   if(action==='sync-use-remote'){await sync.useRemote();const remote=await acceptArchiveRemote();legacy=remote.archive?parseLegacy(remote.archive):null;if(legacy)await saveLegacy(legacy);else await clearLegacy();archiveConflict=null;$('#modal').close();render();}
 }

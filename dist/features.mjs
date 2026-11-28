@@ -47,7 +47,7 @@ export function createStudyFeatures(ctx){
   }
   function openDrafts(){
     const entries=draftEntries();
-    openModal('复盘草稿 · 接着上次继续',`<p class="notice">${esc(ctx.syncStatus?.()||'草稿先保存本机，联网后随学习记录同步。')}。跨设备请使用同一账号；未上传的本机修改不会自动出现在另一台设备。</p><div class="review-list">${entries.map(({question:q,payload:p})=>`<article class="review-card"><span class="pill muted">${p.draft.committed?'已作答 · 待完成归因':'尚未提交独立作答'}</span><h3>${esc(q.paper||'个人题目')} · 第${esc(q.qno||'—')}题</h3><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><p class="hint">最近保存：${esc(p.updatedAt?new Date(p.updatedAt).toLocaleString('zh-CN'):'时间未记录')}</p>${mark('继续这份草稿','resume-draft',`data-id="${esc(q.id)}"`,'primary')}</article>`).join('')||'<p class="notice">当前没有未完成的复盘草稿。重做时选择“暂存”后，可从这里继续。</p>'}</div><div class="backup-actions">${button('立即同步','sync')}${button('关闭','close')}</div>`);
+    openModal('复盘草稿 · 接着上次继续',`<p class="notice" data-draft-sync>${esc(ctx.syncStatus?.()||'草稿先保存本机，联网后随学习记录同步。')}。跨设备请使用同一账号；未上传的本机修改不会自动出现在另一台设备。</p><div class="review-list" data-draft-list>${entries.map(({question:q,payload:p})=>`<article class="review-card"><span class="pill muted">${p.draft.committed?'已作答 · 待完成归因':'尚未提交独立作答'}</span><h3>${esc(q.paper||'个人题目')} · 第${esc(q.qno||'—')}题</h3><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><p class="hint">最近保存：${esc(p.updatedAt?new Date(p.updatedAt).toLocaleString('zh-CN'):'时间未记录')}</p>${mark('继续这份草稿','resume-draft',`data-id="${esc(q.id)}"`,'primary')}</article>`).join('')||'<p class="notice">当前没有未完成的复盘草稿。重做时选择“暂存”后，可从这里继续。</p>'}</div><div class="backup-actions">${button('立即同步','sync')}${button('关闭','close')}</div>`);
   }
   function openTrainingInbox(){
     const basic=[...(raw().findRecords||[]),...(raw().trainRecords||[])].filter(r=>r.items&&r.results?.some(x=>!x.correct)).slice(-12).reverse();
@@ -64,6 +64,8 @@ export function createStudyFeatures(ctx){
   async function capturedQuestion(payload){
     const context=pendingTrainingCapture;pendingTrainingCapture=null;ctx.render();
     if(!context||payload.ids?.length!==1)return;
+    const captured=raw().wrongQuestions.find(q=>q.id===payload.ids[0]);
+    if(captured?.sourceTrainingId!==context.recordId||String(captured?.sourceTrainingQuestion)!==String(context.question))return;
     try{await persistArchive(linkTrainingQuestion(raw(),payload.ids[0],context.recordId,context.question));openOriginal(payload.ids);}
     catch(error){notify(`题目已保存，训练关联待补：${error.message}`);}
   }
@@ -229,5 +231,5 @@ export function createStudyFeatures(ctx){
     }catch(error){const box=form.querySelector('.form-error');if(box)box.textContent=error.message;else notify(error.message);}
     finally{delete form.dataset.saving;if(submit?.isConnected)submit.disabled=false;}
   });
-  return {renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords,weekPanel:insights.weekPanel};
+  return {refreshDraftList:()=>{if(modal.open&&modal.querySelector('[data-draft-list]'))openDrafts();},renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords,weekPanel:insights.weekPanel};
 }

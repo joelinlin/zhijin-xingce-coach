@@ -23,7 +23,7 @@ const remote=async()=>(await(await fetch(`${origin}/api/state`)).json()).state;
 async function until(fn){const end=Date.now()+15000;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('Expected persisted result was not observed');}
 async function close(){if(await page.locator('#modal').evaluate(e=>e.open))await page.locator('#modal [data-action="close"]').first().click();}
 try{
-  await device(1194);
+  await device(1194);await action('drafts').click();const waitingDevice=page;await device(1194);
   assert.equal(await page.locator('.study-continuity').count(),1);await action('drafts').click();assert.match(await page.locator('#modal').innerText(),/当前没有未完成/);await close();
   await action('training-inbox').click();await action('training-question','[data-question="1"]').click();await page.locator('#training-return-existing').selectOption(question.id);await action('training-link').click();await page.locator('.rw-workbench').waitFor();
   await until(async()=>!!(await archive()).wrongQuestions[0].trainingLinks?.length);assert.equal((await archive()).wrongQuestions.length,1);
@@ -31,6 +31,14 @@ try{
   await action('drafts').click();assert.equal(await action('resume-draft').count(),1);await until(async()=>!!(await remote()).reviewDrafts?.[question.id]?.draft.fields.reason);
   await close();await page.screenshot({path:`${artifacts}/review-entry-ipad.png`});
   console.log('PASS 复盘页可见功能入口；训练报告明确关联已有原题；保存后可见草稿');
+  const currentDevice=page;page=waitingDevice;
+  assert.equal(await action('resume-draft').count(),0);
+  await page.locator('#modal [data-action="sync"]').click();
+  await action('resume-draft').waitFor();assert.equal(await action('resume-draft').count(),1);
+  assert.doesNotMatch(await page.locator('[data-draft-sync]').innerText(),/冲突|另一份/);
+  await close();page=currentDevice;
+  console.log('PASS already-open draft list refreshes immediately after syncing another device without a read-only write conflict');
+
 
   await device(390);await action('drafts').click();await action('resume-draft').click();await page.locator('.rw-workbench').waitFor();
   assert.equal(await redo('answer','[data-answer="B"]').getAttribute('aria-pressed'),'true');await redo('pane','[data-pane="working"]').click();assert.match(await page.locator('[name="reason"]').inputValue(),/凭空/);
@@ -49,5 +57,13 @@ try{
   const captured=(await archive()).wrongQuestions.find(q=>q.id!==question.id);assert.equal(captured.sourceTrainingId,record.id);assert.equal(captured.sourceTrainingQuestion,2);
   await redo('pause').first().click();await action('training-inbox').click();await action('training-question','[data-question="2"]').click();await page.locator('.rw-workbench').waitFor();assert.equal((await archive()).wrongQuestions.length,2);
   console.log('PASS 外部训练缺题面时预填来源题号，补齐后自动回独立重做，再次进入不重复收题');
+
+  await redo('pause').first().click();await action('training-inbox').click();await action('training-question').filter({hasText:'补录其他题号'}).click();
+  await page.locator('#training-return-number').fill('3');await action('training-capture').click();await page.locator('[data-capture="cancel"]').click();
+  await action('question-batch').click();await page.locator('#capture-import-source [name="text"]').fill('1. 与刚取消的训练无关的构造题？\nA. 甲\nB. 乙\nC. 丙\nD. 丁');
+  await page.locator('#capture-import-source [type="submit"]').click();await page.locator('#capture-import-preview [name="confirmed"]').check();await page.locator('#capture-import-preview [type="submit"]').click();
+  await until(async()=>(await archive()).wrongQuestions.length===3);
+  const unrelated=(await archive()).wrongQuestions.find(q=>q.stem.includes('与刚取消'));assert.ok(unrelated);assert.ok(!unrelated.trainingLinks?.length);assert.ok(!unrelated.sourceTrainingId);
+  console.log('PASS canceled training capture cannot attach an unrelated later batch import');
   assert.deepEqual(errors,[]);console.log(`Artifacts: ${artifacts}`);
 }finally{await Promise.all(contexts.map(c=>c.close()));await browser.close();await new Promise(r=>server.close(r));await rm(directory,{recursive:true,force:true});}

@@ -24,6 +24,12 @@ try{
   await save();
   let saved=await page.evaluate(()=>raw);assert.equal(saved.wrongQuestions[0].optionImageIds.A,'a');assert.ok(saved.wrongQuestions[0].optionImageIds.B);assert.equal(saved.wrongQuestions[0].stage,2);assert.deepEqual(saved.wrongQuestions[0].notes,['旧笔记']);
   console.log('PASS direct option B entry previews and saves only its image while retaining old review');
+  await page.locator('#options').click();
+  await page.locator('[name="option2"]').evaluate(async(el,data)=>{const blob=await(await fetch(data)).blob(),clipboardData=new DataTransfer();clipboardData.items.add(new File([blob],'option-c.png',{type:'image/png'}));el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));},data);
+  await page.locator('[data-option-preview="2"] img').waitFor();await save();
+  saved=await page.evaluate(()=>raw);assert.equal(saved.wrongQuestions[0].questionImageId,'whole');assert.ok(saved.wrongQuestions[0].optionImageIds.C);assert.equal(saved.wrongQuestions[0].options[2],'丙');
+  console.log('PASS paste in option C stores only its image without replacing the whole question');
+
   await page.locator('#crop').click();
   await page.locator('[name="sourceFile"]').setInputFiles({...file,name:'original-page.png'});
   await page.locator('[data-capture="source-page"]').click();await page.locator('[data-source-status]').filter({hasText:'已加入'}).waitFor();

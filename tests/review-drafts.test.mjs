@@ -25,3 +25,7 @@ test('题面批注变化会触发草稿保存且跨设备保留布局坐标',asy
   await new Promise(resolve=>setTimeout(resolve,20));assert.equal(saves,2);
   assert.deepEqual(bridge.load('q').questionInk,payload.questionInk);
 });
+test('查看或关闭只读窗口不应制造一次草稿写入',()=>{
+  let saves=0;const bridge=createReviewDraftBridge({getState:()=>({}),saveState:()=>++saves});
+  bridge.flush();bridge.flush();assert.equal(saves,0);
+});

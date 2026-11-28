@@ -51,7 +51,7 @@ export function createQuestionCapture(ctx) {
     const currentQuestion=()=>({...q,materialImageIds:content.material.imageIds,...pendingRefs});
     function refreshImages(){
       const source=currentQuestion(),map=currentImages();form.querySelector('[data-capture-images]').innerHTML=imagesHtml(source,map);
-      for(let i=0;i<4;i++){const id=source.optionImageIds?.['ABCD'[i]]||source.optionImageIds?.[i];form.querySelector(`[data-option-preview="${i}"]`).innerHTML=id&&map[id]?`<figure class="capture-image"><img src="${esc(map[id])}" alt="选项 ${'ABCD'[i]} 图片预览"><figcaption>${pendingImages[id]?'待保存的':'当前'}选项 ${'ABCD'[i]} 图片</figcaption></figure>`:'<p class="hint">此选项尚无独立图片；可直接上传或从原页裁出。</p>';}
+      for(let i=0;i<4;i++){const id=source.optionImageIds?.['ABCD'[i]]||source.optionImageIds?.[i];form.querySelector(`[data-option-preview="${i}"]`).innerHTML=id&&map[id]?`<figure class="capture-image"><img src="${esc(map[id])}" alt="选项 ${'ABCD'[i]} 图片预览"><figcaption>${pendingImages[id]?'待保存的':'当前'}选项 ${'ABCD'[i]} 图片</figcaption></figure>`:'<p class="hint">此选项尚无独立图片；可点此选项文字框粘贴截图、上传或从原页裁出。</p>';}
     }
     function focusSection(name,letter){const target=form.querySelector(letter?`[data-option-part="${letter}"]`:`[data-capture-section="${name}"]`);if(!target)return;const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start',behavior:'instant'});}
     refreshImages();
@@ -60,7 +60,18 @@ export function createQuestionCapture(ctx) {
     function resetSharedPreview(){sharedPreview=null;const host=form.querySelector('[data-shared-preview]');if(host)host.innerHTML='';}
     async function attach(file) { const data = await fileData(file), id = `capture-${uid()}`; pendingImages[id] = data;pendingRefs.sourcePageImageIds=[...new Set([...Object.values(pendingRefs.sourcePageImageIds||q.sourcePageImageIds||{}),q.questionImageId,q.combinedImageId,pendingRefs.questionImageId,id].filter(Boolean))]; pendingRefs.questionImageId = id; refreshImages(); form.elements.imageAnswerSafe.checked = false; form.elements.contentConfirmed.checked=false; }
     form.elements.stemImage.addEventListener('change', async () => { try { if (form.elements.stemImage.files[0]) await (attachment=attach(form.elements.stemImage.files[0])); } catch (e) { showError(form,e); } });
-    form.addEventListener('paste', async event => { const file = [...(event.clipboardData?.items || [])].find(x => x.type.startsWith('image/'))?.getAsFile(); if (!file) return; event.preventDefault(); try { await (attachment=attach(file)); } catch (e) { showError(form,e); } });
+    form.addEventListener('paste', async event => {
+      const file=[...(event.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'))?.getAsFile();if(!file)return;
+      event.preventDefault();
+      const part=event.target.closest('[data-option-part]'),name=event.target.name;
+      try{await(attachment=attachment.catch(()=>{}).then(async()=>{
+        if(part){const i='ABCD'.indexOf(part.dataset.optionPart),id=`capture-${uid()}`;pendingImages[id]=await fileData(file);pendingRefs.optionImageIds=setOptionImageReference(pendingRefs.optionImageIds||q.optionImageIds,i,id);}
+        else if(name==='material'||name==='materialImage'){const id=`capture-${uid()}`;pendingImages[id]=await fileData(file);pendingRefs.materialImageIds=[...Object.values(pendingRefs.materialImageIds||q.materialImageIds||{}),id];form.elements.materialVerified.checked=false;resetSharedPreview();}
+        else {await attach(file);return;}
+        form.elements.imageAnswerSafe.checked=false;form.elements.contentConfirmed.checked=false;refreshImages();
+        form.querySelector('[data-capture-status]').textContent=part?`图片已加入选项 ${part.dataset.optionPart}，保存后生效。`:'图片已加入材料，保存后生效。';
+      }));}catch(error){showError(form,error);}
+    });
     form.elements.whole.addEventListener('paste', () => setTimeout(() => { if (form.isConnected) fill(form.elements.whole.value); }, 0));
     form.addEventListener('input',event=>{if(/^(?:stem|material|whole|module|option[0-3])$/.test(event.target.name))form.elements.contentConfirmed.checked=false;if(event.target.name==='material'){form.elements.materialVerified.checked=false;resetSharedPreview();}});
     form.addEventListener('change',event=>{if(/^(?:stemImage|materialImage|optionImage[0-3]|repairImage\d+)$/.test(event.target.name)){form.elements.imageAnswerSafe.checked=false;form.elements.contentConfirmed.checked=false;if(event.target.name==='materialImage')form.elements.materialVerified.checked=false;}});

@@ -1,7 +1,7 @@
 export function createReviewDraftBridge({ getState, saveState, notify = () => {} }, delay = 800) {
   let timer = null;
   const signatures = new Map(), completed = new Set();
-  const flush = () => { if (timer) clearTimeout(timer); timer = null; return saveState(); };
+  const flush = () => { if (!timer) return true; clearTimeout(timer); timer = null; return saveState(); };
   function changed(payload) {
     if (!payload?.questionId || !payload.draft?.attemptId || completed.has(payload.draft.attemptId)) return;
     const signature = JSON.stringify({ questionId: payload.questionId, kind: payload.kind,
@@ -17,7 +17,7 @@ export function createReviewDraftBridge({ getState, saveState, notify = () => {}
   function clear(questionId, attemptId) {
     if (attemptId) completed.add(attemptId);
     if (getState().reviewDrafts) delete getState().reviewDrafts[questionId];
-    signatures.delete(questionId); flush();
+    signatures.delete(questionId); if(timer)clearTimeout(timer);timer=null;saveState();
   }
   function load(questionId) {
     const payload = getState().reviewDrafts?.[questionId];
