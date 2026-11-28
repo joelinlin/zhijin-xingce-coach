@@ -113,3 +113,72 @@ dialog.redo-modal[open] { display:flex;flex-direction:column; }
   .rw-footer { position:sticky;bottom:-18px;background:#fff;padding-bottom:max(14px,env(safe-area-inset-bottom));z-index:2; }
   .rw-footer button { font-size:13px; }
 }
+
+/* Teacher-led review: one visible path, evidence at the point of reasoning. */
+.rw-topic-choices { display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 18px; }
+.rw-topic-choices .btn { white-space:normal;min-height:44px; }
+.rw-topic-choices [aria-pressed="true"] { color:#22583e;background:#eaf2e9;border-color:#83a990; }
+.rw-module-steps,.rw-teaching-block { margin:24px 0;border-top:1px solid #dce4df;padding-top:22px; }
+.rw-teaching-heading small { color:#58745f;font-size:11px;letter-spacing:.12em;font-weight:700; }
+.rw-teaching-heading h3 { margin:7px 0 10px;font-size:21px;line-height:1.45; }
+.rw-teaching-heading p { color:#6b746e;font-size:13px;line-height:1.8; }
+.rw-guide-standard { margin:16px 0 22px; }
+.rw-guide-standard p { display:flex;gap:12px;padding:12px 14px;border-radius:9px;font-size:13px;line-height:1.8;margin:8px 0; }
+.rw-guide-standard b { flex:0 0 52px; }
+.rw-warning { background:#fcf0e8;color:#8a4b29; }
+.rw-pass { background:#eaf4ec;color:#2d6345;padding:10px 12px;border-radius:8px; }
+.rw-step-list { list-style:none;padding:0;margin:0; }
+.rw-step-list > li { display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;position:relative;padding-bottom:22px; }
+.rw-step-list > li:not(:last-child)::before { content:"";position:absolute;top:32px;bottom:4px;left:13px;border-left:1px solid #cbdacd; }
+.rw-step-number { display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#2e6a51;color:white;font-size:12px;font-weight:700; }
+.rw-step-list h4 { margin:1px 0 8px;font-size:16px; }
+.rw-step-list p { color:#5c6b61;font-size:13px;line-height:1.8;margin:0; }
+.rw-step-list .rw-field { margin:9px 0 0; }
+.rw-step-list .rw-field > span { font-size:11px;color:#758578; }
+.rw-trigger-example { padding:14px 16px;background:#f4f2e9;border-left:3px solid #bba15d;border-radius:0 8px 8px 0;font-size:13px;line-height:1.8; }
+.rw-trigger-example p { margin:6px 0 0; }
+/* Method handbook: restrained paper-and-forest palette, readable without opening every card. */
+.rw-method-explorer { color:#283e33;container-type:inline-size;min-width:0; }
+.rw-method-explorer [hidden] { display:none!important; }
+.rw-library-cover { display:flex;justify-content:space-between;gap:24px;padding:30px 34px;background:#edf2e9;border:1px solid #dbe5d7;border-radius:16px;margin:10px 0 20px; }
+.rw-library-cover small { font-size:11px;letter-spacing:.18em;color:#64755e;font-weight:700; }
+.rw-library-cover h2 { font-family:"Songti SC","STSong",serif;font-size:32px;line-height:1.45;font-weight:600;letter-spacing:.03em;margin:12px 0; }
+.rw-library-cover p { margin:0;color:#687764;font-size:13px; }
+.rw-library-count { display:grid;grid-template-columns:auto auto;align-content:center;align-items:baseline;gap:8px 12px;flex-shrink:0; }
+.rw-library-count strong { font-size:30px;font-weight:500;font-variant-numeric:tabular-nums; }
+.rw-library-count span { font-size:12px;color:#687764; }
+.rw-library-tabs { display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px; }
+.rw-library-tabs button { border:1px solid #dbe3d9;color:#536958;background:#fff;border-radius:999px;padding:10px 16px;min-height:44px;font:inherit;font-size:13px;cursor:pointer; }
+.rw-library-tabs [aria-pressed="true"] { background:#2b5c44;color:#fff;border-color:#2b5c44; }
+.rw-library-tabs button:focus-visible,.rw-guide-card summary:focus-visible { outline:2px solid #467f5e;outline-offset:3px; }
+.rw-library-search { max-width:660px; }
+.rw-library-result { padding:10px 0;border-bottom:1px solid #e0e6dc;font-size:12px;color:#6b7867; }
+.rw-method-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:18px;margin:20px 0; }
+.rw-guide-card { padding:22px;border:1px solid #dce4d9;border-top:3px solid #6c9578;border-radius:12px;background:#fff;min-width:0;overflow-wrap:anywhere; }
+.rw-card-topline { display:flex;justify-content:space-between;gap:8px;color:#71816e;font-size:11px; }
+.rw-guide-card h3 { font-size:20px;line-height:1.5;margin:16px 0 12px;letter-spacing:.01em; }
+.rw-card-signal,.rw-card-trap { font-size:12px;line-height:1.8;color:#637260; }
+.rw-card-signal b,.rw-card-trap b { font-size:11px;margin-right:5px; }
+.rw-card-trap { padding-top:12px;border-top:1px dashed #dce4d9;color:#896647; }
+.rw-card-path { display:grid;gap:10px;margin:18px 0;font-size:13px; }
+.rw-card-path span { display:flex;align-items:center;gap:10px; }
+.rw-card-path b { display:inline-grid;place-items:center;border:1px solid #dce6d7;border-radius:50%;width:24px;height:24px;flex:0 0 24px;font-size:10px;color:#64815e; }
+.rw-guide-card details,.rw-method-archive { margin:14px 0 0;border:0;border-top:1px solid #e0e7dc;padding:14px 0 0;border-radius:0; }
+.rw-guide-card summary { font-size:13px;font-weight:600;line-height:1.7;cursor:pointer;color:#2d6748;min-height:30px; }
+.rw-guide-card details p,.rw-guide-card details li { font-size:13px;line-height:1.8; }
+.rw-guide-card details ol { padding-left:20px; }
+.rw-guide-card details li { margin:14px 0; }
+.rw-guide-card .btn { white-space:normal;min-height:44px; }
+.rw-formula-card { border-top-color:#b29c65; }
+.rw-method-archive > summary { cursor:pointer;padding:14px 0;font-weight:600;font-size:14px;line-height:1.8; }
+@container (max-width:1000px) { .rw-method-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container (max-width:590px) {
+  .rw-method-grid { grid-template-columns:minmax(0,1fr);gap:12px; }
+  .rw-library-cover { padding:22px;gap:12px; }
+  .rw-library-cover h2 { font-size:25px; }
+  .rw-library-count { grid-template-columns:1fr;align-content:center;gap:3px; }
+  .rw-library-count strong { font-size:23px; }
+  .rw-library-count span { font-size:10px;margin-bottom:8px; }
+  .rw-library-tabs { gap:6px; }
+  .rw-library-tabs button { padding:8px 12px;font-size:12px; }
+}
