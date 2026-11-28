@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attemptEvidence, reviewCauseOptions, teachingModule } from '../dist/redo-workbench.mjs';
+import { attemptEvidence, reviewCauseOptions, teachingModule, validResponse, responseMatches } from '../dist/redo-workbench.mjs';
 import { recordOriginalReview } from '../dist/repetition.mjs';
 import { REVIEW_PROMPTS, reviewPromptFor } from '../dist/pedagogy/lib-prompts.mjs';
 import { ZL_POINTS, ZL_METHOD_CARDS, ZL_TRAPS } from '../dist/pedagogy/lib-ziliao.mjs';
 import { TRAP_PRESET_KB } from '../dist/pedagogy/lib-trap-preset.mjs';
 
-const q={id:'example',stem:'独立测试题',module:'资料分析',point:'基期比重',options:['1','2','3','4'],correctAnswer:'B',stage:3,status:'复习中',nextReview:'2026-01-01',cause:'单位关',calcCause:'亿 / 万 / 元 换算错'};
+const q={id:'example',stem:'独立测试题',materialRequired:false,module:'资料分析',point:'基期比重',options:['1','2','3','4'],correctAnswer:'B',stage:3,status:'复习中',nextReview:'2026-01-01',cause:'单位关',calcCause:'亿 / 万 / 元 换算错'};
 const draft=(overrides={})=>({attemptId:crypto.randomUUID(),fields:{canExplain:true,deep:false},committed:{answer:'B',mode:'independent',reason:'先统一单位，再列出分子与分母。',hasInk:false,seconds:60,...overrides}});
 test('missing submission cannot be attributed or scored',()=>assert.throws(()=>attemptEvidence(q,{fields:{}}),/先提交/));
 test('remembered correct answer cannot advance the third gate',()=>{
@@ -59,4 +59,27 @@ test('known mathematical errors in old hints are corrected during preservation',
   assert.ok(multiplication.pits.some(x=>x.includes('金额=单价×数量')));
   assert.ok(!JSON.stringify(multiplication).includes('进出口额=出口×进口'));
   assert.ok(TRAP_PRESET_KB['资料分析']['增长贡献率与拉动'].pits.some(x=>x.includes('可超过100%')));
+});
+
+test('incomplete presentation cannot become independent evidence or move a gate',()=>{
+  const d=draft({contentComplete:false,contentIssues:['缺少本题需要的材料文字或材料图']}),attempt=attemptEvidence(q,d);
+  assert.equal(attempt.correct,true);assert.equal(attempt.independent,false);assert.equal(attempt.explained,false);
+  assert.equal(attempt.contentComplete,false);assert.equal(attempt.contentIssues.length,1);
+  const next=recordOriginalReview({wrongQuestions:[q],reviewRecords:[]},q.id,attempt);
+  assert.equal(next.wrongQuestions[0].stage,3);assert.equal(next.reviewRecords[0].passed,false);
+});
+test('current missing material still blocks a previously complete draft',()=>{
+  const missing={...q,materialRequired:true},attempt=attemptEvidence(missing,draft({contentComplete:true}));
+  const next=recordOriginalReview({wrongQuestions:[missing],reviewRecords:[]},q.id,attempt);
+  assert.equal(next.wrongQuestions[0].stage,3);assert.equal(next.reviewRecords[0].contentComplete,false);
+});
+test('numeric drill results use numeric comparison without invented choice options',()=>{
+  const numeric={...q,responseType:'number',basicDrill:true,correctAnswer:'12.50',options:[]};
+  assert.equal(validResponse(numeric,'12.5'),true);assert.equal(responseMatches(numeric,'12.500'),true);
+  for(const invalid of ['', 'A', 'NaN', 'Infinity', '12个', '1/2'])assert.equal(validResponse(numeric,invalid),false);
+  assert.equal(validResponse(q,'12.5'),false);assert.equal(responseMatches(numeric,'12.4'),false);
+  const attempt=attemptEvidence(numeric,draft({answer:'12.5',contentComplete:true}));
+  assert.equal(attempt.correct,true);assert.equal(attempt.independent,true);
+  const next=recordOriginalReview({wrongQuestions:[numeric],reviewRecords:[]},q.id,attempt);
+  assert.equal(next.reviewRecords[0].passed,true);assert.equal(next.wrongQuestions[0].stage,5);
 });

@@ -21,7 +21,7 @@ try {
   console.log('PASS pasted full question saves without required classification or extra split click');
 
   await page.evaluate(pixel=>{const q=raw.wrongQuestions[0];q.module='言语理解与表达';q.noteImageIds={custom:'old-note',5:'second-note'};q.notes=['原笔记'];q.stage=2;q.status='复习中';q.nextReview='2026-12-01';raw._images['old-note']=pixel;raw._images['second-note']=pixel;capture.open(q.id)},pixel);
-  await page.locator('summary').filter({hasText:'共享材料与附加图片'}).click();
+  await page.locator('summary').filter({hasText:'原复盘笔记与笔记图'}).click();
   await page.locator('[name="noteImages"]').setInputFiles({name:'note.png',mimeType:'image/png',buffer:Buffer.from(pixel.split(',')[1],'base64')});
   await page.locator('#question-capture-form [type="submit"]').click();
   await page.waitForFunction(()=>Object.keys(raw.wrongQuestions[0].noteImageIds).length===3);
@@ -34,7 +34,7 @@ try {
   await page.locator('[data-capture-images] img').waitFor();
   await page.locator('#question-capture-form [type="submit"]').click();
   await page.waitForFunction(()=>raw.wrongQuestions.length===2);
-  q=await page.evaluate(()=>raw.wrongQuestions[1]);assert.equal(q.stem,'');assert.ok(q.stemImageId);assert.equal(q.imageAnswerSafe,false);
+  q=await page.evaluate(()=>raw.wrongQuestions[1]);assert.equal(q.stem,'');assert.ok(q.questionImageId);assert.equal(q.imageAnswerSafe,false);
   console.log('PASS image-only capture retained with pending safety check and no fabricated text');
 
   await page.locator('#batch').click();

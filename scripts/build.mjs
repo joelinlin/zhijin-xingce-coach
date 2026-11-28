@@ -20,7 +20,9 @@ const wrap = async (filename, name, exposed) => {
   const source = (await fs.readFile(path.join(root, filename), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   return `const ${name} = (() => {\n${source}\nreturn { ${exposed.join(', ')} };\n})();\n`;
 };
-let worker = await wrap('dist/engine.mjs', 'engine', ['validateBackup']);
+let worker = await wrap('dist/paper-feedback.mjs', 'paperFeedback', ['validatePaperModules']);
+worker += 'const { validatePaperModules } = paperFeedback;\n';
+worker += await wrap('dist/engine.mjs', 'engine', ['validateBackup']);
 worker += await wrap('dist/legacy.mjs', 'legacy', ['parseLegacy']);
 worker += 'const { validateBackup } = engine;\nconst { parseLegacy } = legacy;\n';
 worker += await wrap('backend/api.mjs', 'api', ['HttpError', 'createApiHandler']);

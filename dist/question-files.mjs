@@ -1,6 +1,8 @@
 import { readStudyFiles, STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
 import { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGenericStructured, reorderPdfItemsDetailed, detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
 import { capturePdfCompositeImages } from './import-legacy/pdf-images.mjs';
+import { editQuestion } from './repetition.mjs';
+import { resolveQuestionContent } from './question-content.mjs';
 
 const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论'];
 const answer = text => /^[A-D]$/.test(String(text || '').normalize('NFKC').trim().toUpperCase()) ? String(text).normalize('NFKC').trim().toUpperCase() : '';
@@ -29,7 +31,10 @@ function canonical(q, paper = '') {
     correctAnswer: answer(q.correctAnswer || split.correctAnswer), myAnswer: answer(q.myAnswer || split.myAnswer), sourceExplanation: q.sourceExplanation || split.sourceExplanation,
     material: q.material || '', qno: String(q.qno || ''), warnings: ['自动识别的模块、考点、题号与材料归属，请对照原题核对。', ...(q.optMissing ? [`文本层缺少选项 ${q.optMissing}，请核对原图。`] : [])] };
 }
-export function parseQuestionTable(text, paper = '') {
+export const questionColumnFields = {stem:'题干',material:'材料',optionA:'选项 A',optionB:'选项 B',optionC:'选项 C',optionD:'选项 D',correctAnswer:'正确答案',myAnswer:'原作答',module:'模块',point:'考点',paper:'来源／套卷',qno:'题号',cause:'错因',trap:'坑点',notes:'笔记',sourceUrl:'题源链接'};
+const columnAliases = {题干:'stem',题目:'stem',题目内容:'stem',材料:'material',共享材料:'material',模块:'module',考点:'point',来源:'paper',套卷:'paper',试卷:'paper',题号:'qno',正确答案:'correctAnswer',参考答案:'correctAnswer',答案:'correctAnswer',我的答案:'myAnswer',你的答案:'myAnswer',原作答:'myAnswer',错因:'cause',坑点:'trap',笔记:'notes',备注:'notes',题源链接:'sourceUrl'};
+const columnField = header => columnAliases[header] || (/^(?:选项)?[ABCD]$/.test(header) ? `option${header.at(-1)}` : Object.hasOwn(questionColumnFields,header) ? header : '');
+function delimitedRows(text) {
   const separator = text.includes('\t') ? '\t' : ',', rows = [], row = [];
   let cell = '', quoted = false;
   for (let i = 0; i <= text.length; i++) {
@@ -40,14 +45,34 @@ export function parseQuestionTable(text, paper = '') {
       if (c !== separator) { if (row.some(x => x.trim())) rows.push(row.splice(0)); else row.length = 0; }
     } else if (c !== undefined) cell += c;
   }
-  const aliases = { 题干: 'stem', 题目: 'stem', 题目内容: 'stem', 材料: 'material', 共享材料: 'material', 模块: 'module', 考点: 'point', 来源: 'paper', 套卷: 'paper', 试卷: 'paper', 题号: 'qno', 正确答案: 'correctAnswer', 参考答案: 'correctAnswer', 答案: 'correctAnswer', 我的答案: 'myAnswer', 你的答案: 'myAnswer', 错因: 'cause', 坑点: 'trap', 笔记: 'notes', 备注: 'notes', 题源链接: 'sourceUrl' };
+  return rows;
+}
+export function inspectQuestionTables(text, paper = '') {
+  const tables=[];let table=null,source=paper;
+  for(const cells of delimitedRows(text)) {
+    if(cells.length===1&&/^【来源：/.test(cells[0])){source=cells[0].replace(/^【来源：|】$/g,'');table=null;continue;}
+    if(!table){if(cells.length<2)continue;const headers=cells.map(c=>c.trim());table={source,headers,mapping:headers.map(columnField),rows:[]};tables.push(table);}
+    else table.rows.push(cells);
+  }
+  return tables.filter(t=>t.rows.length);
+}
+export function mapQuestionTable(table, mapping, paper = '') {
+  const fields=mapping.filter(Boolean);
+  if(!fields.includes('stem'))throw Error('请把一列映射为题干，或取消勾选该工作表');
+  if(new Set(fields).size!==fields.length)throw Error('同一目标字段只能对应一列，请核对列映射');
+  if(fields.some(field=>!Object.hasOwn(questionColumnFields,field)))throw Error('未知的映射字段');
+  const results=[];
+  for(const cells of table.rows){const q={options:['','','','']};mapping.forEach((field,i)=>{const value=cells[i]||'';if(!field)return;if(/^option[A-D]$/.test(field))q.options['ABCD'.indexOf(field.at(-1))]=value;else q[field]=field==='notes'?[value]:value;});if(q.stem?.trim())results.push(canonical(q,paper||table.source));}
+  return results;
+}
+export function parseQuestionTable(text, paper = '') {
   let headers = null; const results = [];
-  for (const cells of rows) {
+  for (const cells of delimitedRows(text)) {
     if (cells.length === 1 && cells[0].startsWith('【来源：')) continue;
     if (cells.some(c => ['题干', '题目', '题目内容'].includes(c.trim()))) { headers = cells.map(c => c.trim()); continue; }
     if (!headers) continue;
     const q = { options: ['', '', '', ''] };
-    headers.forEach((header, i) => { const value = cells[i] || ''; if (aliases[header]) q[aliases[header]] = header === '笔记' || header === '备注' ? [value] : value; else if (/^(?:选项)?[ABCD]$/.test(header)) q.options['ABCD'.indexOf(header.at(-1))] = value; });
+    headers.forEach((header, i) => { const value = cells[i] || '',field=columnField(header); if(/^option[A-D]$/.test(field))q.options['ABCD'.indexOf(field.at(-1))]=value;else if(field)q[field]=field==='notes'?[value]:value; });
     if (q.stem?.trim()) results.push(canonical(q, paper));
   }
   return results;
@@ -71,6 +96,51 @@ export function matchImageRepair(candidate, questions) {
   const normalize = value => String(value || '').replace(/\s+/g, '');
   const matches = questions.filter(q => q.paper === candidate.paper && String(q.qno || '') === String(candidate.qno || '') && normalize(q.stem) === normalize(candidate.stem));
   return matches.length === 1 ? matches[0].id : null;
+}
+export function questionAttachmentSlots(q) {
+  const slots = [];
+  for (const [key, label] of [['questionImageId','整题图'],['combinedImageId','合成题图'],['stemImageId','题干图'],['materialImageId','材料图']]) if (q[key]) slots.push({ id:q[key], label, key });
+  for (const [field, label] of [['stemImageIds','附加题干图'],['materialImageIds','附加材料图'],['optionImageIds','选项图'],['noteImageIds','笔记图'],['sourcePageImageIds','原始页']])
+    for (const [key,id] of Object.entries(q[field] || {})) if (id) slots.push({ id, label: `${label} ${field==='optionImageIds' ? /^[0-3]$/.test(key) ? 'ABCD'[Number(key)] : key : key}`, field, key });
+  return slots;
+}
+export function repairedImageMap(raw, q, replacements) {
+  const allowed = new Set([...questionAttachmentSlots(q).map(s => s.id), ...resolveQuestionContent(raw,q).material.imageIds]);
+  for (const [id,data] of Object.entries(replacements)) {
+    if (!allowed.has(id)) throw Error('补图编号不属于当前题目');
+    if (raw._images?.[id]) throw Error('该图片已经存在，请重新打开题目核对后再补图');
+    if (typeof data !== 'string' || !/^data:image\/(png|jpe?g|webp);base64,/i.test(data)) throw Error('补图必须是有效的原始图片');
+  }
+  return { ...replacements };
+}
+export function setOptionImageReference(existing, index, id) {
+  const refs = Array.isArray(existing) ? [...existing] : { ...(existing || {}) }, letter = 'ABCD'[index];
+  if (!letter) throw Error('选项编号无效');
+  const keys = [String(index), letter].filter(key => Object.hasOwn(refs, key));
+  for (const key of keys.length ? keys : [Array.isArray(refs) ? String(index) : letter]) refs[key] = id;
+  return refs;
+}
+export function sharedMaterialCandidates(raw, current) {
+  const normalize = x => String(x || '').replace(/\s+/g, '');
+  const text = normalize(current.material), images = [current.materialImageId, ...Object.values(current.materialImageIds || {})].filter(Boolean);
+  return (raw.wrongQuestions || []).filter(q => q.id !== current.id && q.paper && q.paper === current.paper && (
+    current.materialRef && q.materialRef === current.materialRef ||
+    current.materialGroupId && q.materialGroupId === current.materialGroupId ||
+    text.length >= 40 && normalize(q.material) === text ||
+    images.some(id => [q.materialImageId,...Object.values(q.materialImageIds || {})].includes(id))
+  ));
+}
+export function applyMaterialEdit(raw, id, patch, relatedIds = []) {
+  const original = raw.wrongQuestions.find(q => q.id === id);
+  if (!original) throw Error('未找到原题');
+  const allowed = new Set(sharedMaterialCandidates(raw, original).map(q => q.id));
+  if (relatedIds.some(id => !allowed.has(id))) throw Error('关联材料范围已变化，请重新预览确认');
+  let next = editQuestion(raw, id, patch);
+  const saved = next.wrongQuestions.find(q => q.id === id);
+  const fields = ['material','materialImageId','materialImageIds','materialRequired','materialSuspect','materialMismatch'];
+  const shared = Object.fromEntries(fields.filter(key => saved[key] !== undefined).map(key => [key, structuredClone(saved[key])]));
+  for (const otherId of [...new Set(relatedIds)]) next = editQuestion(next, otherId, { ...shared, contentConfirmed:false });
+  return next;
 }
 const readBlob = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(Error('图片读取失败')); reader.readAsDataURL(blob); });
 function check(signal) { if (signal?.aborted) throw new DOMException('已取消读取', 'AbortError'); }
@@ -101,12 +171,25 @@ async function readQuestionPdf(file, progress, signal) {
     let captureWarning = '';
     try { await capturePdfCompositeImages(pdf, candidates, {}, pageItems, heights, `pdf-${crypto.randomUUID()}-`, widths, async (id, blob) => { check(signal); images[id] = await readBlob(blob); }); }
     catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; captureWarning = `部分题图截取未完成：${error.message}。文字题保留预览，缺图题请补图后再重做。`; }
+    const sourcePages = [...new Set(candidates.flatMap(q => q.sourcePageNumbers || []))], pageIds = {};
+    for (const pageNo of sourcePages) {
+      check(signal); progress({ phase: `保留第 ${pageNo+1} 页供手动修边`, progress:0 });
+      let page,canvas;
+      try {
+        page=await pdf.getPage(pageNo+1);const viewport=page.getViewport({scale:1.5});canvas=document.createElement('canvas');
+        canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+        await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+        const id=`source-page-${crypto.randomUUID()}`;images[id]=canvas.toDataURL('image/jpeg',.86);pageIds[pageNo]=id;
+      } catch(error) {if(signal?.aborted||error.name==='AbortError')throw error;captureWarning+=` 第${pageNo+1}页原图保存失败，请用截图补充。`;}
+      finally {if(canvas){canvas.width=1;canvas.height=1;}page?.cleanup();}
+    }
+    candidates.forEach(q => {q.sourcePageImageIds=(q.sourcePageNumbers || []).map(n=>pageIds[n]).filter(Boolean);});
     candidates.forEach(q => { if (q.questionImageId) { q.imageAnswerSafe = false; q.warnings.push('已合成整题图：核对材料、四个选项及裁剪边界，确认不含答案后启用。'); } });
     return { candidates, images, source, warnings: ['PDF文字识别和题图裁剪均需预览确认，未确认的题不会保存。', ...(captureWarning ? [captureWarning] : [])] };
   } finally { signal?.removeEventListener('abort', abort); await Promise.resolve(task.destroy()).catch(() => {}); }
 }
 export async function readQuestionFiles(files, progress = () => {}, signal) {
-  const result = { candidates: [], images: {}, source: '', warnings: [] };
+  const result = { candidates: [], tables: [], images: {}, source: '', warnings: [] };
   for (const file of Array.from(files || [])) {
     check(signal);
     try {
@@ -115,11 +198,16 @@ export async function readQuestionFiles(files, progress = () => {}, signal) {
         const parsed = await readQuestionPdf(file, progress, signal); result.candidates.push(...parsed.candidates); Object.assign(result.images, parsed.images); result.source += `\n【${file.name}】\n${parsed.source}`; result.warnings.push(...parsed.warnings);
       } else {
         const parsed = await readStudyFiles([file], progress, signal), paper = file.name.replace(/\.[^.]+$/, '');
+        if (/\.(xlsx|xls|csv|tsv)$/i.test(file.name)) {
+          const tables=inspectQuestionTables(parsed.text,paper);result.tables.push(...tables);result.source+=`\n${parsed.text}`;result.warnings.push(...parsed.warnings);
+          if(!tables.length)result.warnings.push(`${file.name} 未找到含表头与数据行的表格，请核对首行字段。`);
+          continue;
+        }
         const questions = parsed.text.trim() ? parseQuestionSource(parsed.text, paper) : [];
         if (parsed.images.length) {
           const sourceIds = parsed.images.map(image => { const id = `capture-${crypto.randomUUID()}`; result.images[id] = image.dataUrl; return id; });
           if (!questions.length) questions.push(canonical({ stem: '', options: ['', '', '', ''] }, paper));
-          questions.forEach(q => { q.stemImageId = sourceIds[0]; q.stemImageIds = sourceIds.slice(1); q.imageAnswerSafe = false; q.captureMode = 'original'; q.warnings.push('保留原始截图；图形、数字和材料归属需核对。原图可能包含其他题，未自动伪造裁剪结果。'); });
+          questions.forEach(q => { q.questionImageId = sourceIds[0]; q.sourcePageImageIds = sourceIds; q.imageAnswerSafe = false; q.contentConfirmed = false; q.captureMode = 'original'; q.warnings.push('保留原始截图；图形、数字和材料归属需核对。原图可能包含其他题，未自动伪造裁剪结果。'); });
         }
         result.candidates.push(...questions); result.source += `\n${parsed.text}`; result.warnings.push(...parsed.warnings);
       }

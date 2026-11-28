@@ -1,3 +1,4 @@
+import { validatePaperModules } from './paper-feedback.mjs';
 export const EXAMS = [
   { id: 'hainan', label: '海南省考', fullScore: 100 },
   { id: 'national', label: '国家公务员考试', fullScore: 100 },
@@ -95,6 +96,7 @@ export function validateRecord(record, { legacy = false } = {}) {
   }
   if (record.module === '整卷模考') {
     if (typeof record.template !== 'string' || typeof record.scoreSource !== 'string') errors.push('卷型模板与成绩依据必须是文本');
+    errors.push(...validatePaperModules(record));
     if (typeof record.cardCompleted !== 'boolean') errors.push('涂卡完成状态必须是布尔值');
     if (record.cardMinutes !== null && !positive(record.cardMinutes)) errors.push('实际涂卡用时必须大于零，未知时填 null');
   }

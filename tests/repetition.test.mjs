@@ -408,3 +408,13 @@ test('真实70题/69日志/30图片保留关联与缺图字段，重复导入不
   assert.equal(raw.reviewRecords.length, 69);
   assert.equal(parseLegacy(reviewed).summary.missingImageReferences.length, 8);
 });
+test('新积累卡及回忆日志增量合并，整题原图冲突不偷换题面',()=>{
+  const local={wrongQuestions:[],reviewRecords:[],_images:{image:'data:image/png;base64,AAAA'},wordNotes:[{id:'w1',term:'本机修订'}],knowledgeCards:[],wordNoteReviews:[{id:'l1'}]};
+  const incoming={wrongQuestions:[{id:'conflict',questionImageId:'image'}],reviewRecords:[],_images:{image:'data:image/png;base64,BBBB'},wordNotes:[{id:'w1',term:'旧值'},{id:'w2',term:'新增'}],knowledgeCards:[{id:'k1'}],wordNoteReviews:[{id:'l1'},{id:'l2'}],knowledgeCardReviews:[{id:'klog'}]};
+  const once=mergeArchives(local,incoming),twice=mergeArchives(once.archive,incoming);
+  assert.equal(once.summary.skippedQuestions,1);
+  assert.deepEqual(twice.archive.wordNotes,[{id:'w1',term:'本机修订'},{id:'w2',term:'新增'}]);
+  assert.equal(twice.archive.knowledgeCards.length,1);
+  assert.equal(twice.archive.wordNoteReviews.length,2);
+  assert.equal(twice.archive.knowledgeCardReviews.length,1);
+});

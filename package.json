@@ -1,12 +1,12 @@
 {
   "name": "zhijin-xingce-coach",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check dist/app.js && node --check dist/engine.mjs && node --check dist/legacy.mjs && node --check server.mjs && node --check backend/api.mjs && node --check backend/cloud-store.mjs && node --check backend/local-store.mjs && node --check dist/sync.mjs && node --check dist/features.mjs && node --check dist/repetition.mjs && node --check dist/study.mjs && node --check dist/import-files.mjs && node --check dist/ocr.mjs && node --check dist/drills.mjs && node --check dist/redo-workbench.mjs && node --check dist/ink-canvas.mjs && node --check dist/question-capture.mjs && node --check dist/question-files.mjs && node --check dist/review-insights.mjs && node --check dist/coaching-link.mjs",
+    "check": "node --check dist/app.js && node --check dist/engine.mjs && node --check dist/legacy.mjs && node --check server.mjs && node --check backend/api.mjs && node --check backend/cloud-store.mjs && node --check backend/local-store.mjs && node --check dist/sync.mjs && node --check dist/features.mjs && node --check dist/repetition.mjs && node --check dist/study.mjs && node --check dist/import-files.mjs && node --check dist/ocr.mjs && node --check dist/drills.mjs && node --check dist/redo-workbench.mjs && node --check dist/ink-canvas.mjs && node --check dist/question-capture.mjs && node --check dist/question-files.mjs && node --check dist/review-insights.mjs && node --check dist/coaching-link.mjs && node --check dist/question-content.mjs && node --check dist/review-drafts.mjs && node --check dist/training-return.mjs && node --check dist/learning-cards.mjs && node --check dist/image-crop.mjs && node --check dist/paper-feedback.mjs",
     "build": "node scripts/build.mjs",
     "db:generate": "drizzle-kit generate"
   },

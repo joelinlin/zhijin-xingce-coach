@@ -1,6 +1,8 @@
 import { EXAMS, MODULES, DEFAULT_PROFILE, todayKey, validateRecord, validateProfile, validateBackup, validateReview, assessment, moduleAssessment, paperAssessment, weeklySummary, migrateState } from './engine.mjs';
 import { parseLegacy, loadLegacy, saveLegacy, clearLegacy } from './legacy.mjs';
 import { createStudyFeatures } from './features.mjs';
+import { resolveQuestionContent } from './question-content.mjs';
+import { mockDayTasks, comparePaperModules } from './paper-feedback.mjs';
 import { evaluateAction } from './study.mjs';
 import { createSync, loadArchive, pushArchive, acceptArchiveRemote } from './sync.mjs';
 
@@ -13,6 +15,7 @@ const familiarityLabels={unseen:'全部未见',repeat:'熟题复做',mixed:'新�
 const triggerLabels={wrong:'错题',slow:'慢题',guess:'猜答',uncertain:'方法不稳',fluent:'正确流畅'};
 const statusLabels={diagnose:'待诊断',corrected:'方法已修正','original-pass':'原题复习通过'};
 const coreModules=['资料分析','言语理解','判断推理','政治理论与常识'];
+const paperModuleNames=['政治理论','常识判断','言语理解','数量关系','判断推理','资料分析','综合分析'];
 let storageError='', storageBlocked=false;
 let state=migrateState({version:1,profile:{...DEFAULT_PROFILE},records:[],completed:{},verified:{},exam:'hainan'});
 try { const raw=localStorage.getItem(KEY); if(raw){ const parsed=JSON.parse(raw); const errors=validateBackup(parsed); if(errors.length)throw Error(errors[0]); state=migrateState(parsed); } }
@@ -79,12 +82,18 @@ function dailyTasks(){
     ['flex',p.quantityEnabled?'数量关系':'机动','保留调整空间',p.quantityEnabled?'已启用数量短诊断，检查可独立列式的题。':'数量专项当前关闭；用于未完成的核心任务。',p.quantityEnabled?'少量题记录独立完成与跳过原因。':'补齐记录、核对题号；不自动累积欠账。']
   ];
   if(dayMode()==='mock'){
-    const e=settings(), total=e.totalMinutes;
-    return [{id:'paper',module:'整卷模考',title:'同卷型限时整卷',detail:total?`作答 ${total-e.cardMinutes} 分钟 + 涂卡核对 ${e.cardMinutes} 分钟。`:'先在模考战术中确认本卷时限。',reason:'用完整整卷检验专项成果。',accept:'全部未见，记录真实成绩与实际涂卡结果。',minutes:Math.min(total||120,p.dailyMinutes)}, {id:'paper-review',module:'复测与总结',title:'整卷复盘与下次动作',detail:'核对漏答、猜答与慢题，定位最早走错的一步。',reason:'模考替换专项，不额外叠加六小时任务。',accept:'为主要失分点留下动作与验证条件。',minutes:Math.max(0,p.dailyMinutes-(total||120))}].map(t=>({...t,key:`${todayKey()}:${state.exam}:${t.id}`}));
+    const e=settings(),plan=mockDayTasks(p.dailyMinutes,e.totalMinutes,e.cardMinutes);
+    if(!plan.canStart)return [{id:'paper-setup',module:'模考设置',title:'先安排完整整卷时间',detail:plan.warning,reason:'整卷不能通过压缩时限来适应当天容量。',accept:'确认卷型时限和每日可用时间后再开始。',minutes:0,key:`${todayKey()}:${state.exam}:paper-setup`}];
+    return plan.tasks.filter(t=>t.minutes>0).map(t=>({...t,detail:t.detail+(t.id==='paper'&&plan.warning?` ${plan.warning}`:''),key:`${todayKey()}:${state.exam}:${t.id}`}));
   }
   const amounts=base.map(n=>Math.floor(n/360*p.dailyMinutes));
   amounts[0]+=p.dailyMinutes-amounts.reduce((a,b)=>a+b,0);
   return descriptions.map(([id,module,title,reason,accept],i)=>({id,module,title:`${module} · ${title}`,reason,accept,minutes:amounts[i],key:`${todayKey()}:${state.exam}:${id}`})).filter(t=>t.minutes>0);
+}
+function taskButton(task){
+  const destinations={'复测与总结':['去复盘','review'],'到期复习':['去复习','practice'],'重点问题练习':['选择具体问题','review'],'整理':['核对记录','records'],'模考设置':['确认时限','tactics']};
+  const route=destinations[task.module];
+  return route?button(route[0],'route',`data-route="${route[1]}"`,'secondary small'):task.module==='机动'?button('记录反馈','record','','secondary small'):button('开始','start',`data-module="${esc(task.module)}"`,'secondary small');
 }
 function renderToday(){
   const p=state.profile,e=settings(),a=paperAssessment(state.records,p,state.exam),tasks=dailyTasks(),done=tasks.filter(t=>state.completed[t.key]);
@@ -93,7 +102,7 @@ function renderToday(){
   return header('TODAY / 全科提分工作台','把练习，变成考场得分。',`${esc(p.name)}，今天围绕资料、言语与判断推进；用新题和整卷验证效果。`,addButton)+`
   <div class="dashboard-grid"><section class="hero-card"><div class="hero-top"><span class="pill on-blue">${esc(examLabel(state.exam))}</span><span>${e.examDate?`计划考试 ${esc(e.examDate)}`:'3月上中旬备考窗口 · 日期待确认'}</span></div><h2 class="hero-title">全科协同，稳步接近目标。</h2><p class="hero-subtitle">${esc(a.label)} · 当前 ${a.sampleCount} 份同口径整卷证据</p><div class="hero-metrics"><div class="hero-metric"><span>整卷目标</span><strong class="value">${e.targetScore}<small>/ ${EXAMS.find(x=>x.id===state.exam).fullScore}</small></strong><span>连续3份同模板限时新卷验证</span></div><div class="hero-metric"><span>作答预算</span><strong class="value">${e.totalMinutes?e.totalMinutes-e.cardMinutes:'待定'}<small>${e.totalMinutes?'分钟':''}</small></strong><span>${e.totalMinutes?`另留 ${e.cardMinutes} 分钟涂卡核对`:'请确认对应卷型时限'}</span></div></div><div class="hero-footer">${button('查看模考战术','route','data-route="tactics"','on-blue')}<span>粉笔练题 · 知进反馈</span></div></section>
   <section class="card"><div class="card-header"><h2>今日容量</h2>${button('调整','settings','','ghost small')}</div><div class="card-body"><div class="daily-total"><strong>${done.length}<span> / ${tasks.length}</span></strong><span>项任务完成</span></div><div class="progress-track"><div class="progress-fill" style="width:${done.length/tasks.length*100}%"></div></div><div class="stat-pair"><span>计划用时</span><strong>${p.dailyMinutes} 分钟</strong></div><div class="stat-pair"><span>实际已记录</span><strong>${number(actual)} 分钟</strong></div><div class="stat-pair"><span>到期复盘动作</span><strong>${due} 条</strong></div><label class="field"><span>今日安排</span><select id="day-mode">${options([['practice','专项训练日'],['mock','整卷模考日']],dayMode())}</select></label><p class="hint">休息另行安排，模考日替换专项。</p></div></section></div>
-  ${dailyReminder()}${features.priorityPanel()}<div class="section-heading"><div><h2>今天练什么，为什么练</h2><p>粉笔选题后练习；纸卷可配合计时。</p></div><a class="btn secondary" href="https://www.fenbi.com/spa/tiku" target="_blank" rel="noopener noreferrer">打开粉笔</a></div><div class="task-list">${tasks.map(t=>`<article class="task-row ${state.completed[t.key]?'completed':''}"><button class="task-check ${state.completed[t.key]?'checked':''}" data-action="complete" data-key="${t.key}" aria-label="${state.completed[t.key]?'取消完成':'标记完成'}：${esc(t.title)}" aria-pressed="${!!state.completed[t.key]}">${state.completed[t.key]?icon('check'):''}</button><div class="task-main"><h3>${esc(t.title)}</h3><p>${esc(t.reason)}</p>${t.detail?`<p>${esc(t.detail)}</p>`:""}<div class="task-meta">完成条件：${esc(t.accept)}</div></div><div class="task-actions"><span class="task-time">${t.minutes} 分钟</span>${button(t.module==='复测与总结'?'去复盘':t.module==='机动'?'记录反馈':'开始',t.module==='复测与总结'?'route':t.module==='机动'?'record':'start',t.module==='复测与总结'?'data-route="review"':`data-module="${esc(t.module)}"`,'secondary small')}</div></article>`).join('')}</div>`;
+  ${dailyReminder()}${features.priorityPanel()}<div class="section-heading"><div><h2>今天练什么，为什么练</h2><p>粉笔选题后练习；纸卷可配合计时。</p></div><a class="btn secondary" href="https://www.fenbi.com/spa/tiku" target="_blank" rel="noopener noreferrer">打开粉笔</a></div><div class="task-list">${tasks.map(t=>`<article class="task-row ${state.completed[t.key]?'completed':''}"><button class="task-check ${state.completed[t.key]?'checked':''}" data-action="complete" data-key="${t.key}" aria-label="${state.completed[t.key]?'取消完成':'标记完成'}：${esc(t.title)}" aria-pressed="${!!state.completed[t.key]}">${state.completed[t.key]?icon('check'):''}</button><div class="task-main"><h3>${esc(t.title)}</h3><p>${esc(t.reason)}</p>${t.detail&&t.detail!==t.reason?`<p>${esc(t.detail)}</p>`:""}<div class="task-meta">完成条件：${esc(t.accept)}</div></div><div class="task-actions"><span class="task-time">${t.minutes} 分钟</span>${taskButton(t)}</div></article>`).join('')}</div>`;
 }
 function dailyReminder(){
   let dismissed=false;try{dismissed=localStorage.getItem('zhijin.reminder.day')===todayKey();}catch{}
@@ -112,7 +121,10 @@ function assessmentCard(module){
 function renderReport(){
   const w=weeklySummary(state.records,state.exam),a=paperAssessment(state.records,state.profile,state.exam);
   const reviews=state.reviews.filter(r=>r.exam===state.exam),verified=reviews.filter(r=>evaluateAction(r,state.records).status==='pass');
-  return header('EVIDENCE / 周验收','方法有效，要看新题结果。',`最近7天 · ${esc(examLabel(state.exam))}。正确率以全部题量为分母；不同卷型不合并。`)+features.weekPanel()+`
+  const latestVerified=verified.find(r=>w.records.some(x=>x.id===evaluateAction(r,state.records).samples.at(-1)?.id));
+  const main=assessment(state.records,state.profile,state.exam);
+  const weeklyFocus=`<section class="card"><div class="card-header"><h2>本周只抓三件事</h2></div><div class="card-body"><p><strong>一项改善：</strong>${latestVerified?esc(`${latestVerified.topic}：本组新题验证通过；继续检查跨组保持。`):'本周尚无已确认的同考点新题改进证据，先保留真实结果。'}</p><p><strong>一项问题：</strong>${esc(main.status==='ready'?a.advice:main.advice)}</p><p><strong>一项调整：</strong>${main.status==='ready'?'资料跨日验收已达标，可在下方确认将30分钟转给言语或判断。':'先保持资料主线，下一组只验证一条具体改进动作；尚不自动改变投入。'}</p></div></section>`;
+  return header('EVIDENCE / 周验收','方法有效，要看新题结果。',`最近7天 · ${esc(examLabel(state.exam))}。正确率以全部题量为分母；不同卷型不合并。`)+weeklyFocus+features.weekPanel()+`
   <div class="metric-grid">${metric('实际记录用时',`${number(w.minutes)}<small>分钟</small>`,`${w.count}组记录 · ${w.unknownMinutesCount||0}组用时未知`)}${metric('本组验证通过的动作',`${verified.length}<small>条</small>`,`${reviews.length}条动作；单组通过仍需保持`)}${metric('整卷阶段验收',`${a.passCount}<small>/ 3份</small>`,esc(a.label))}</div>
   <section class="card"><div class="card-header"><h2>四种题目口径，分别查看</h2></div><div class="card-body module-grid">${Object.entries(familiarityLabels).map(([key,label])=>{const list=w.records.filter(r=>r.familiarity===key&&r.validity==='valid'),total=list.reduce((n,r)=>n+r.total,0),right=list.reduce((n,r)=>n+r.correct,0);return `<div><h3>${label}</h3><strong>${total?number(right/total*100)+'%':'—'}</strong><p class="hint">${list.length}组 · ${total}题<br>模块与题源可能不同，仅作过程汇总。</p></div>`;}).join('')}</div></section>
   <div class="module-grid">${['资料分析','言语理解','判断推理','政治理论与常识'].map(assessmentCard).join('')}</div>
@@ -122,7 +134,12 @@ function renderReport(){
 function paperReport(){
   const a=paperAssessment(state.records,state.profile,state.exam),e=settings();
   const rows=state.records.filter(r=>r.exam===state.exam&&r.module==='整卷模考').slice().reverse().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
-  return `<section class="card paper-report"><div class="card-header"><h2>整卷成绩与涂卡</h2><span class="pill ${a.status==='ready'?'green':'blue'}">${esc(a.label)}</span></div><div class="card-body"><p>${esc(a.advice)}</p>${rows.length?rows.map(r=>`<div class="review-card"><div class="split"><strong>${number(r.paperScore)} / ${EXAMS.find(x=>x.id===r.exam).fullScore} 分</strong>${button('查看记录','edit-record',`data-id="${esc(r.id)}"`,'ghost small')}</div><p>${esc(r.date)} · ${esc(r.source)}<br>${esc(r.template||'模板未确认')} · ${familiarityLabels[r.familiarity]} · ${r.validity==='invalid'?'未有效作答':'有效作答'}<br>作答 ${number(r.minutes)} 分钟，涂卡 ${number(r.cardMinutes)} 分钟 · ${r.cardCompleted?'已完成涂卡核对':'未确认涂卡核对'}</p></div>`).join(''):empty('总分目标，用整卷来验证',`目标 ${e.targetScore} 分；先确认卷型、时限，再记录真实分数。`)}${button('记录整卷模考','paper-record')}</div></section>`;
+  return `<section class="card paper-report"><div class="card-header"><h2>整卷成绩与涂卡</h2><span class="pill ${a.status==='ready'?'green':'blue'}">${esc(a.label)}</span></div><div class="card-body"><p>${esc(a.advice)}</p>${rows.length?rows.map(r=>`<div class="review-card"><div class="split"><strong>${number(r.paperScore)} / ${EXAMS.find(x=>x.id===r.exam).fullScore} 分</strong>${button('查看记录','edit-record',`data-id="${esc(r.id)}"`,'ghost small')}</div><p>${esc(r.date)} · ${esc(r.source)}<br>${esc(r.template||'模板未确认')} · ${familiarityLabels[r.familiarity]} · ${r.validity==='invalid'?'未有效作答':'有效作答'}<br>作答 ${number(r.minutes)} 分钟，涂卡 ${number(r.cardMinutes)} 分钟 · ${r.cardCompleted?'已完成涂卡核对':'未确认涂卡核对'}</p></div>`).join(''):empty('总分目标，用整卷来验证',`目标 ${e.targetScore} 分；先确认卷型、时限，再记录真实分数。`)}${button('记录整卷模考','paper-record')}${paperModuleComparison()}</div></section>`;
+}
+function paperModuleComparison(){
+  const comparison=comparePaperModules(state.records,state.exam,settings().template),show=value=>value==null?'—':number(value),change=value=>value==null?'—':`${value>0?'+':''}${number(value)}`;
+  const rate=row=>row?.total==null||row?.correct==null?'—':`${row.correct}/${row.total} · ${show(row.accuracy)}%`;
+  return `<section id="paper-module-comparison"><h3>同卷型：模块时间与结果对照</h3>${comparison.previous?`<p>${esc(comparison.previous.date)} → ${esc(comparison.current.date)} · 报告总分 ${show(comparison.previous.paperScore)} → ${show(comparison.current.paperScore)}（${change(comparison.scoreDelta)}分）</p><div class="table-wrap"><table><thead><tr><th>模块</th><th>前次答对</th><th>本次答对</th><th>正确率变化</th><th>前次／本次分钟</th><th>用时变化</th></tr></thead><tbody>${comparison.modules.map(row=>`<tr><td>${esc(row.module)}${row.questionCountChanged?'<br><small>题量不同</small>':''}</td><td>${rate(row.previous)}</td><td>${rate(row.current)}</td><td>${change(row.accuracyDelta)}${row.accuracyDelta==null?'':'个百分点'}</td><td>${show(row.previous?.minutes)} / ${show(row.current?.minutes)}</td><td>${change(row.minutesDelta)}${row.minutesDelta==null?'':'分钟'}</td></tr>`).join('')}</tbody></table></div>`:''}${comparison.why?`<p class="hint">${esc(comparison.why)}</p>`:''}<p class="hint">${esc(comparison.notice)} 缺少模块数据时，打开“查看记录”补同场报告；不把省时直接换算提分。</p></section>`;
 }
 function renderTactics(){
   const e=settings(),full=EXAMS.find(x=>x.id===state.exam).fullScore,budget=e.budgets.reduce((n,b)=>n+b.minutes,0);
@@ -142,10 +159,11 @@ const textValue=value=>typeof value==='string'?value:value==null?'':Array.isArra
 function imageMarkup(id,label){const uri=legacy?.images[id];return typeof uri==='string'&&/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(uri)?`<figure><img class="question-image" src="${esc(uri)}" alt="${esc(label)}" loading="lazy"><figcaption>${esc(label)}</figcaption></figure>`:id?`<p class="notice amber">${esc(label)}：备份中的图片缺失，原引用已保留。</p>`:'';}
 function legacyDetail(q){
   if(!q)return empty('选择一道原题','原始笔记、图片和旧题复习日志均保留。');
-  const imageEntries=typeof q.images.options==='object'?Object.entries(q.images.options):[];
+  const original=legacy.raw.wrongQuestions.find(item=>String(item.id)===String(q.id))||q,content=resolveQuestionContent(legacy.raw,original);
+  const images=(ids,label)=>ids.map(id=>imageMarkup(id,label)).join('');
   const noteEntries=typeof q.images.notes==='object'?Object.entries(q.images.notes):[];
   const logs=legacy.reviewRecords.filter(r=>String(r.wqid)===String(q.id));
-  return `<section class="card"><div class="card-header"><h2>${esc(q.topic||q.module)}</h2><div class="backup-actions">${button('编辑原题','study:edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${button('独立复习','study:original',`data-id="${esc(q.id)}"`,'secondary small')}${button('建立改进动作','review-legacy',`data-id="${esc(q.id)}"`,'primary small')}</div></div><div class="card-body"><p class="muted">${esc(q.paper)} · 原题号 ${esc(q.qno||'未知')}</p>${q.flags.map(f=>`<p class="notice amber">${esc(f)}</p>`).join('')}<div class="original-stem">${esc(textValue(q.material))}</div>${imageMarkup(q.images.material,'材料图')}${Object.values(q.images.materialExtra||{}).map(id=>imageMarkup(id,'附加材料图')).join('')}<div class="original-stem">${esc(textValue(q.stem))}</div>${imageMarkup(q.images.stem,'题干图')}${Object.values(q.images.stemExtra||{}).map(id=>imageMarkup(id,'附加题干图')).join('')}<div class="original-stem">${esc(textValue(q.options))}</div>${imageEntries.map(([key,id])=>imageMarkup(id,`选项 ${key}`)).join('')}<details><summary>查看原答案与复盘笔记</summary><p>原答案：${esc(q.correctAnswer)} · 原作答：${esc(q.myAnswer)}</p><p>错因：${esc(textValue(q.cause))}</p><pre class="note-text">${esc(textValue(q.steps))}</pre><pre class="note-text">${esc(textValue(q.notes))}</pre>${noteEntries.map(([key,id])=>imageMarkup(id,`笔记图 ${key}`)).join('')}<p class="hint">旧复习日志 ${logs.length} 条，均保留为原题记录；未知耗时不补造。</p></details></div></section>`;
+  return `<section class="card"><div class="card-header"><h2>${esc(q.topic||q.module)}</h2><div class="backup-actions">${button('编辑原题','study:edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${button('独立复习','study:original',`data-id="${esc(q.id)}"`,'secondary small')}${button('建立改进动作','review-legacy',`data-id="${esc(q.id)}"`,'primary small')}</div></div><div class="card-body"><p class="muted">${esc(q.paper)} · 原题号 ${esc(q.qno||'未知')}</p>${q.flags.map(f=>`<p class="notice amber">${esc(f)}</p>`).join('')}<h3>材料</h3><div class="original-stem">${esc(content.material.text||(!content.material.required?'本题无独立材料。':''))}</div>${images(content.material.imageIds,'材料图')}<h3>题干</h3><div class="original-stem">${esc(content.stem.text)}</div>${images(content.stem.imageIds,'题干图')}${images(content.wholeImageIds,'原题整图：材料、题干与选项请对照原图')}<h3>${original.responseType==='number'?'数值作答':'选项'}</h3>${original.responseType==='number'?'<p>此题为计算基本功短答题。</p>':content.options.map(o=>`<div class="original-stem"><strong>${o.letter}.</strong> ${esc(o.text||'请对照原题图')}</div>${images(o.imageIds,`选项 ${o.letter}`)}`).join('')}${content.missing.length?`<p class="notice amber">题面待核对：${content.missing.map(esc).join('；')}。点击“编辑原题”补齐。</p>`:''}<details><summary>查看原答案与复盘笔记</summary><p>原答案：${esc(q.correctAnswer)} · 原作答：${esc(q.myAnswer)}</p><p>错因：${esc(textValue(q.cause))}</p><pre class="note-text">${esc(textValue(q.steps))}</pre><pre class="note-text">${esc(textValue(q.notes))}</pre>${noteEntries.map(([key,id])=>imageMarkup(id,`笔记图 ${key}`)).join('')}<p class="hint">旧复习日志 ${logs.length} 条，均保留为原题记录；未知耗时不补造。</p></details></div></section>`;
 }
 function renderReview(){
   const actions=state.reviews.filter(r=>r.exam===state.exam),query=reviewQuery.trim().toLowerCase();
@@ -184,6 +202,9 @@ function openEvaluation(id){
 function openModal(title,body,footer=''){
   const el=$('#modal');el.innerHTML=`<div class="modal-header"><div><span class="eyebrow">知进 · 学习工作台</span><h2 id="modal-title">${title}</h2></div><button class="icon-btn" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}`;if(!el.open)el.showModal();
 }
+function paperModulesForm(record){
+  return `<details id="paper-modules-fields"><summary>同场模块结果与用时（选填）</summary><p class="hint">从同一场报告填入明确数据。未知留空，不平均分摊整卷时间；模块时间不含最后涂卡。</p><div class="paper-module-inputs">${paperModuleNames.map(module=>{const row=record.paperModules?.find(r=>r.module===module)||{};return `<section class="paper-module-row"><h4>${module}</h4><div class="form-grid">${field('题量',`paper:${module}:total`,row.total,'number','min="0" step="1"')}${field('答对',`paper:${module}:correct`,row.correct,'number','min="0" step="1"')}${field('分钟',`paper:${module}:minutes`,row.minutes,'number','min="0" step="0.01"')}</div></section>`;}).join('')}</div></details>`;
+}
 function openRecord(id=null,defaults={}){
   const existing=state.records.find(x=>x.id===id),r=existing||{date:todayKey(),exam:state.exam,module:'资料分析',source:'',sourceUrl:'',total:rule('资料分析')?.count||20,correct:'',unanswered:0,guesses:0,minutes:null,difficulty:'常规',familiarity:'unknown',reason:'',note:'',validity:'valid',mode:'fenbi',complete:false,listsConfirmed:false,wrongQuestions:'',blankQuestions:'',guessQuestions:'',slowQuestions:'',template:settings().template,paperScore:'',scoreSource:'',cardMinutes:null,cardCompleted:false,...defaults};
   modalContext={type:'record',id:existing?.id,timer:!!defaults.fromTimer,existing:r};
@@ -191,7 +212,7 @@ function openRecord(id=null,defaults={}){
   <details id="action-validation-fields" ${r.actionIds?.length?'open':''}><summary>验证一次改进动作（选填）</summary><p class="hint">选同考点的一条动作，记录是否执行、原问题是否复发。报告回填时须如实说明是否事先确定标准。</p><div class="form-grid">${select('本次验证动作','targetActionId',[['','不关联动作'],...state.reviews.filter(x=>x.exam===r.exam&&x.module===r.module).map(x=>[x.id,`${x.topic} · ${x.action}`])],r.actionIds?.[0]||'')}${select('实际执行该动作','appliedAction',[['','尚未确认'],['true','已执行'],['false','未执行']],r.appliedAction==null?'':String(r.appliedAction))}${select('原问题是否再次发生','repeatedIssue',[['','尚未确认'],['false','没有复发'],['true','仍有复发']],r.repeatedIssue==null?'':String(r.repeatedIssue))}</div>${check('本组练习前已确认这个动作的题量、正确率和用时条件','actionPreconfirmed',!!r.actionValidation?.[r.actionIds?.[0]])}<p id="action-validation-hint" class="hint"></p></details>
   ${check('确认这是完整题组／整卷，未答题已计入总题量','complete',r.complete)}${check('本次练习开始前已确定当前验收标准','ruleConfirmed',r.ruleVersion!=null)}<p id="record-rule-hint" class="hint"></p>
   <details ${existing?'open':''}><summary>题号清单与全题复盘</summary><p class="hint">用逗号或空格分隔题号，例如 2, 7, 12；没有逐题结果时可不填。资料超过90秒的题可记为慢题。</p><div class="form-grid">${field('错题题号（不含未答）','wrongQuestions',r.wrongQuestions)}${field('未答题号','blankQuestions',r.blankQuestions)}${field('猜答题号','guessQuestions',r.guessQuestions)}${field('慢题题号','slowQuestions',r.slowQuestions)}</div>${check('确认错题、未答、猜答清单完整，已逐题核对结果','listsConfirmed',r.listsConfirmed)}</details>
-  <div id="paper-score-field"><h3>整卷专用信息</h3><div class="form-grid">${field('整卷报告实际分数','paperScore',r.paperScore,'number','min="0" step="0.1"')}${field('成绩依据','scoreSource',r.scoreSource,'text','placeholder="如：粉笔本场完整成绩报告"')}${field('卷型模板','template',r.template)}${field('实际涂卡核对用时（分钟）','cardMinutes',r.cardMinutes,'number','min="0.01" step="0.01"')}</div>${check('已实际完成答题卡填涂与题号核对','cardCompleted',r.cardCompleted)}<p class="hint">平台作答而未练涂卡，可保留分数；不能作为完成涂卡的限时整卷证据。</p></div>
+  <div id="paper-score-field"><h3>整卷专用信息</h3><div class="form-grid">${field('整卷报告实际分数','paperScore',r.paperScore,'number','min="0" step="0.1"')}${field('成绩依据','scoreSource',r.scoreSource,'text','placeholder="如：粉笔本场完整成绩报告"')}${field('卷型模板','template',r.template)}${field('实际涂卡核对用时（分钟）','cardMinutes',r.cardMinutes,'number','min="0.01" step="0.01"')}</div>${check('已实际完成答题卡填涂与题号核对','cardCompleted',r.cardCompleted)}${paperModulesForm(r)}<p class="hint">平台作答而未练涂卡，可保留分数；不能作为完成涂卡的限时整卷证据。</p></div>
   <p class="hint">看过答案／解析按熟题；新旧混合题组不能拆凑成验收题量。题源链接仅打开来源，不自动读取成绩。</p>${existing?button('删除记录','delete-record',`data-id="${esc(id)}"`,'ghost danger'):''}${formEnd('保存训练记录')}</form>`);syncRecordFields();
 }
 function syncRecordFields(){
@@ -199,6 +220,7 @@ function syncRecordFields(){
   $('#paper-score-field').hidden=!whole;
   const target=f.elements.targetActionId,selected=target.value;target.innerHTML=options([['','不关联动作'],...state.reviews.filter(x=>x.exam===f.elements.exam.value&&x.module===f.elements.module.value).map(x=>[x.id,`${x.topic} · ${x.action}`])],selected);syncActionHint();
   for(const name of ['paperScore','scoreSource','template','cardMinutes','cardCompleted'])f.elements[name].disabled=!whole;
+  f.querySelectorAll('#paper-modules-fields input').forEach(input=>{input.disabled=!whole;});
   f.elements.paperScore.required=whole;f.elements.paperScore.max=EXAMS.find(e=>e.id===f.elements.exam.value).fullScore;
   $('#record-rule-hint').textContent=whole?`当前整卷规则 v${e.version}：${e.targetScore}分，${e.totalMinutes?`作答${e.totalMinutes-e.cardMinutes}＋涂卡预算${e.cardMinutes}分钟`:'时限待确认'}。`:r?`当前标准 v${r.version}：${r.count}题，至少${r.accuracy}%，${r.minutes}分钟内。`:'本模块尚未确定验收标准；记录可用于诊断。';
 }
@@ -340,6 +362,8 @@ document.addEventListener('submit',event=>{
     r.actionValidation=data.actionPreconfirmed&&chosen?.validation?{[chosen.id]:old.actionValidation?.[chosen.id]||{...chosen.validation}}:{};
     delete r.targetActionId;delete r.actionPreconfirmed;
     if(r.module==='整卷模考'){r.paperScore=Number(data.paperScore);r.cardMinutes=data.cardMinutes===''?null:Number(data.cardMinutes);}else{delete r.paperScore;delete r.cardMinutes;delete r.cardCompleted;}
+    if(r.module==='整卷模考')r.paperModules=paperModuleNames.map(module=>({module,...Object.fromEntries(['total','correct','minutes'].map(key=>[key,data[`paper:${module}:${key}`]===''||data[`paper:${module}:${key}`]==null?null:Number(data[`paper:${module}:${key}`])]))})).filter(row=>[row.total,row.correct,row.minutes].some(value=>value!==null));else delete r.paperModules;
+    for(const key of Object.keys(r))if(key.startsWith('paper:'))delete r[key];
     errors=validateRecord(r);if(r.date>todayKey())errors.push('训练日期不能晚于今天');
     const nextRecords=modalContext.id?state.records.map(t=>t.id===r.id?r:t):[...state.records,r];
     if(!errors.length)errors=validateBackup({...state,records:nextRecords});

@@ -29,7 +29,7 @@ export function parseLegacy(data) {
     }
     if (question.steps !== undefined && question.steps !== null && !isObject(question.steps))
       throw new TypeError(`第 ${index + 1} 条旧题的复盘步骤格式不正确`);
-    for (const field of ['materialImageId', 'stemImageId']) {
+    for (const field of ['materialImageId', 'stemImageId', 'questionImageId', 'combinedImageId']) {
       if (question[field] !== undefined && question[field] !== null && typeof question[field] !== 'string')
         throw new TypeError(`第 ${index + 1} 条旧题的图片编号格式不正确`);
     }
@@ -40,7 +40,7 @@ export function parseLegacy(data) {
             || Object.values(value).some(id => id !== null && typeof id !== 'string')))
         throw new TypeError(`第 ${index + 1} 条旧题的图片引用格式不正确`);
     }
-    for (const field of ['materialImageIds', 'stemImageIds']) {
+    for (const field of ['materialImageIds', 'stemImageIds', 'sourcePageImageIds']) {
       const value = question[field];
       if (value !== undefined && value !== null
           && (!Array.isArray(value) || value.some(id => id !== null && typeof id !== 'string')))
@@ -62,6 +62,9 @@ export function parseLegacy(data) {
     const references = [
       ['material', refs.material, '缺少材料图片'],
       ['stem', refs.stem, '缺少题干图片'],
+      ['questionImageId', question.questionImageId, '缺少整题图片'],
+      ['combinedImageId', question.combinedImageId, '缺少整题图片'],
+      ...Object.entries(question.sourcePageImageIds ?? {}).map(([key,id]) => [`sourcePageImageIds.${key}`,id,'缺少原页图片']),
       ...Object.entries(refs.materialExtra ?? {}).map(([key, id]) => [`materialExtra.${key}`, id, '缺少材料图片']),
       ...Object.entries(refs.stemExtra ?? {}).map(([key, id]) => [`stemExtra.${key}`, id, '缺少题干图片']),
       ...Object.entries(refs.options).map(([key, id]) => [`options.${key}`, id, '缺少选项图片']),

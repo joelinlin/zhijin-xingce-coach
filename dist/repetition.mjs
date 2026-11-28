@@ -1,9 +1,14 @@
+import { resolveQuestionContent } from './question-content.mjs';
+
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
   && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 const normalizedAnswer = value => String(value ?? '').normalize('NFKC').trim().toUpperCase().replace(/[.、]$/, '');
+const hasStandardAnswer = question => question.responseType === 'number'
+  ? /^[-+]?\d+(?:\.\d+)?$/.test(String(question.correctAnswer ?? '').trim())
+  : /^[A-D]$/.test(normalizedAnswer(question.correctAnswer));
 
 function rawArchive(archive) {
   const raw = isObject(archive?.raw) && Array.isArray(archive.raw.wrongQuestions) ? archive.raw : archive;
@@ -22,7 +27,8 @@ function plusDays(date, days) {
   return value.toISOString().slice(0, 10);
 }
 function questionImageIds(question) {
-  return [question.materialImageId, question.stemImageId,
+  return [question.materialImageId, question.stemImageId, question.questionImageId, question.combinedImageId,
+    ...Object.values(question.sourcePageImageIds ?? {}),
     ...Object.values(question.materialImageIds ?? {}), ...Object.values(question.stemImageIds ?? {}),
     ...Object.values(question.optionImageIds ?? {}), ...Object.values(question.noteImageIds ?? {})].filter(nonempty);
 }
@@ -146,11 +152,11 @@ function validateAttempt(raw, id, attempt, records) {
   return false;
 }
 
-function applyReviewCause(question, attempt) {
+function applyReviewCause(question, attempt, contentComplete = true) {
   const previousCause = question.cause ?? '';
   const previousCalcCause = question.calcCause ?? '';
   for (const field of ['cause', 'calcCause']) if (attempt[field] !== undefined) question[field] = attempt[field];
-  if (!attempt.correct && attempt.independent && /^[A-D]$/.test(normalizedAnswer(question.correctAnswer)) && nonempty(attempt.calcCause)) {
+  if (contentComplete && !attempt.correct && attempt.independent && hasStandardAnswer(question) && nonempty(attempt.calcCause)) {
     if (question.lastCause2 === attempt.calcCause) question.causeRepeatCount = (question.causeRepeatCount || 0) + 1;
     else { question.lastCause2 = attempt.calcCause; question.causeRepeatCount = 1; }
     if (question.causeRepeatCount >= 2) question.stubbornCause = attempt.calcCause;
@@ -158,12 +164,14 @@ function applyReviewCause(question, attempt) {
   return { previousCause, previousCalcCause };
 }
 
-function reviewEvidence(question, attempt) {
+function reviewEvidence(question, attempt, raw) {
   const explanation = (attempt.explanation ?? '').trim();
-  const answerNeedsReview = !/^[A-D]$/.test(normalizedAnswer(question.correctAnswer));
-  const passed = attempt.correct && attempt.independent && attempt.explained && Boolean(explanation) && !answerNeedsReview
+  const answerNeedsReview = !hasStandardAnswer(question);
+  const content = resolveQuestionContent(raw, question);
+  const contentComplete = content.complete && attempt.contentComplete !== false;
+  const passed = contentComplete && attempt.correct && attempt.independent && attempt.explained && Boolean(explanation) && !answerNeedsReview
     && !['remembered', 'guess', 'assisted'].includes(attempt.recallMode);
-  return { explanation, answerNeedsReview, passed };
+  return { explanation, answerNeedsReview, passed, contentComplete, missingContent: content.missing };
 }
 
 export function recordOriginalReview(archive, id, attempt) {
@@ -171,11 +179,11 @@ export function recordOriginalReview(archive, id, attempt) {
   if (validateAttempt(raw, id, attempt, 'reviewRecords')) return structuredClone(raw);
   const result = structuredClone(raw);
   const question = questionById(result, id);
-  const { explanation, answerNeedsReview, passed } = reviewEvidence(question, attempt);
+  const { explanation, answerNeedsReview, passed, contentComplete, missingContent } = reviewEvidence(question, attempt, result);
   const firstGate = question.status === '待复盘' || question.stage === 0 || question.stage === 1;
   const stage = firstGate ? 1 : question.stage;
   const intervalReady = firstGate || validDate(question.nextReview) && attempt.date >= question.nextReview;
-  const { previousCause, previousCalcCause } = applyReviewCause(question, attempt);
+  const { previousCause, previousCalcCause } = applyReviewCause(question, attempt, contentComplete);
   question.lastReviewAt = attempt.date;
   // V4.1.3：首关通过后3天，二关通过后7天；二关错留关，三关错回待复盘。
   if (passed && intervalReady) {
@@ -185,7 +193,7 @@ export function recordOriginalReview(archive, id, attempt) {
   } else if (passed && !validDate(question.nextReview) && question.status === '复习中') {
     // 老数据缺少间隔日期时，先以本次练习建立下一次日期，不直接判掌握。
     question.nextReview = plusDays(attempt.date, question.stage === 2 ? 3 : 7);
-  } else if (!attempt.correct && attempt.independent && !answerNeedsReview) {
+  } else if (contentComplete && !attempt.correct && attempt.independent && !answerNeedsReview) {
     const note = stage === 2 ? `【${attempt.date} 关2重做做错】间隔缩回3天，重做原题` : `【${attempt.date} 关${stage}重做做错】打回待复盘重新走闭环`;
     question.notes = [...(question.notes ?? []), note];
     if (!firstGate && question.stage === 2) question.nextReview = plusDays(attempt.date, 3);
@@ -195,7 +203,7 @@ export function recordOriginalReview(archive, id, attempt) {
   result.reviewRecords.push({
     wqid: id, date: attempt.date, correct: attempt.correct, stage, qtype: '原题',
     attemptId: attempt.attemptId, seconds: attempt.seconds, independent: attempt.independent,
-    explained: attempt.explained, explanation, passed, answerNeedsReview, intervalReady,
+    explained: attempt.explained, explanation, passed, answerNeedsReview, intervalReady, contentComplete, missingContent,
     ...(attempt.recallMode ? { recallMode: attempt.recallMode } : {}),
     ...(typeof attempt.preAnswerExplanation === 'string' ? { preAnswerExplanation: attempt.preAnswerExplanation } : {}),
     cause: question.cause ?? '', calcCause: question.calcCause ?? '', previousCause, previousCalcCause,
@@ -211,17 +219,17 @@ export function recordRescreenReview(archive, id, attempt) {
   if (validateAttempt(raw, id, attempt, 'rescreenRecords')) return structuredClone(raw);
   const result = structuredClone(raw);
   const question = questionById(result, id);
-  const { explanation, answerNeedsReview, passed } = reviewEvidence(question, attempt);
+  const { explanation, answerNeedsReview, passed, contentComplete, missingContent } = reviewEvidence(question, attempt, result);
   const stage = question.stage;
-  const { previousCause, previousCalcCause } = applyReviewCause(question, attempt);
-  if (!attempt.correct && attempt.independent && !answerNeedsReview) {
+  const { previousCause, previousCalcCause } = applyReviewCause(question, attempt, contentComplete);
+  if (contentComplete && !attempt.correct && attempt.independent && !answerNeedsReview) {
     question.status = '待复盘'; question.stage = 0; question.nextReview = null;
   }
   result.rescreenRecords ??= [];
   result.rescreenRecords.push({
     wqid: id, date: attempt.date, correct: attempt.correct, stage, qtype: '原题',
     attemptId: attempt.attemptId, seconds: attempt.seconds, independent: attempt.independent,
-    explained: attempt.explained, explanation, passed, answerNeedsReview,
+    explained: attempt.explained, explanation, passed, answerNeedsReview, contentComplete, missingContent,
     ...(attempt.recallMode ? { recallMode: attempt.recallMode } : {}),
     ...(typeof attempt.preAnswerExplanation === 'string' ? { preAnswerExplanation: attempt.preAnswerExplanation } : {}),
     cause: question.cause ?? '', calcCause: question.calcCause ?? '', previousCause, previousCalcCause,
@@ -273,13 +281,20 @@ export function mergeArchives(existingArchive, incomingArchive) {
     }
     archive.wrongQuestions.push(structuredClone(question)); ids.add(question.id); summary.addedQuestions += 1;
   }
-  for (const key of ['reviewRecords', 'rescreenRecords', 'findRecords', 'trainRecords', 'wordReviews']) {
+  for (const key of ['reviewRecords', 'rescreenRecords', 'findRecords', 'trainRecords', 'wordReviews', 'wordNoteReviews', 'knowledgeCardReviews']) {
     if (existing[key] === undefined && incoming[key] === undefined) continue;
     if (existing[key] !== undefined && !Array.isArray(existing[key]) || incoming[key] !== undefined && !Array.isArray(incoming[key]))
       throw new TypeError(`${key} 日志格式不正确`);
     const before = (existing[key] ?? []).length;
     archive[key] = mergeLogs(existing[key] ?? [], (incoming[key] ?? []).filter(record => !skipped.has(record.wqid)));
     summary.addedLogs[key] = archive[key].length - before;
+  }
+  for (const key of ['wordNotes', 'knowledgeCards']) {
+    if (existing[key] === undefined && incoming[key] === undefined) continue;
+    if (existing[key] !== undefined && !Array.isArray(existing[key]) || incoming[key] !== undefined && !Array.isArray(incoming[key])) throw new TypeError(`${key} 格式不正确`);
+    const cards = structuredClone(existing[key] || []), known = new Set(cards.map(card => card.id));
+    for (const card of incoming[key] || []) if (!known.has(card.id)) { cards.push(structuredClone(card)); known.add(card.id); }
+    archive[key] = cards;
   }
   summary.addedReviews = summary.addedLogs.reviewRecords ?? 0;
   for (const [key, value] of Object.entries(incoming))

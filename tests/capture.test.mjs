@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitQuestionText, parseQuestionSource, parseQuestionTable, questionFingerprint, matchImageRepair } from '../dist/question-files.mjs';
+import { splitQuestionText, parseQuestionSource, parseQuestionTable, questionFingerprint, matchImageRepair, setOptionImageReference, repairedImageMap, questionAttachmentSlots, sharedMaterialCandidates, applyMaterialEdit, inspectQuestionTables, mapQuestionTable, readQuestionFiles } from '../dist/question-files.mjs';
 import { captureRowsFromItems, captureSegmentPage, capturePlanQuestion } from '../dist/import-legacy/capture.mjs';
+import { normalizeCropRect, cropPixelBounds } from '../dist/image-crop.mjs';
 
 test('整段粘贴拆分全角与同行选项，将答案解析隔离在题干之外', () => {
   const q = splitQuestionText('下列说法正确的是：\nＡ．甲 B.乙\nC、丙 D：丁\n正确答案：B\n你的答案：C\n解析：不能在重做时展示');
@@ -42,4 +43,66 @@ test('PDF跨页规划拼接选项并在正确答案标记前终止', () => {
   assert.equal(plan.mode,'stacked');
   assert.ok(plan.blocks.some(b=>b.page===1&&b.role==='options'));
   assert.ok(plan.blocks.filter(b=>b.page===1).every(b=>b.y1<=258),'不得截入答案行');
+});
+test('选项图保持旧字母、数字或数组键，修改指定选项不挪动其他图片', () => {
+  const numeric={0:'a',1:'b',3:'d'};
+  assert.deepEqual(setOptionImageReference(numeric,1,'b-new'),{0:'a',1:'b-new',3:'d'});
+  assert.deepEqual(numeric,{0:'a',1:'b',3:'d'});
+  assert.deepEqual(setOptionImageReference({A:'a',C:'c',custom:'kept'},1,'b'),{A:'a',B:'b',C:'c',custom:'kept'});
+  assert.deepEqual(setOptionImageReference(['a','b','c','d'],2,'c-new'),['a','b','c-new','d']);
+  assert.deepEqual(setOptionImageReference({B:'b',1:'legacy-b'},1,'both'),{B:'both',1:'both'});
+  assert.throws(()=>setOptionImageReference({},4,'x'),/无效/);
+});
+test('定点补图只恢复当前题引用的缺失ID，保留笔记n3与共享材料原关联', () => {
+  const image='data:image/png;base64,AA==';
+  const q={id:'q',materialRef:'shared',noteImageIds:{n3:'missing-note'},optionImageIds:{C:'missing-c'},stemImageId:'present'};
+  const raw={wrongQuestions:[q],materials:{shared:{imageIds:['missing-material']}},_images:{present:image}};
+  assert.deepEqual(repairedImageMap(raw,q,{'missing-note':image,'missing-material':image}),{'missing-note':image,'missing-material':image});
+  assert.ok(questionAttachmentSlots(q).some(s=>s.field==='noteImageIds'&&s.key==='n3'&&s.id==='missing-note'));
+  assert.throws(()=>repairedImageMap(raw,q,{unrelated:image}),/不属于/);
+  assert.throws(()=>repairedImageMap(raw,q,{present:image}),/已经存在/);
+  assert.throws(()=>repairedImageMap(raw,q,{'missing-c':'https://example.com/image.png'}),/有效/);
+  assert.deepEqual(raw._images,{present:image},'预览补图不得提前修改已存档案');
+});
+test('共享材料只匹配同卷且有共同材料证据的题目，不按题号相邻猜测', () => {
+  const text='2025年某地区产业统计数据显示，各行业的收入、同比增幅及从业人数如下，本表包含完整的共享材料。';
+  const base={id:'q1',paper:'卷甲',qno:'1',material:text,materialImageId:'mat'};
+  const raw={wrongQuestions:[base,{id:'q2',paper:'卷甲',qno:'2',material:text},{id:'q3',paper:'卷乙',material:text},{id:'q4',paper:'卷甲',qno:'3',material:'另一材料'},{id:'q5',paper:'卷甲',materialImageId:'mat'},{id:'q6',paper:'卷甲',materialRef:'g'},{id:'q7',paper:'卷乙',materialRef:'g'}]};
+  assert.deepEqual(sharedMaterialCandidates(raw,base).map(q=>q.id),['q2','q5']);
+  assert.deepEqual(sharedMaterialCandidates(raw,{...base,material:'',materialImageId:'',materialRef:'g'}).map(q=>q.id),['q6']);
+});
+test('确认材料同步仅更新勾选题，原笔记、选项图和复盘关卡不变', () => {
+  const text='原共享材料'.repeat(12);
+  const base={id:'q1',paper:'卷甲',qno:'1',stem:'原题',options:['甲','乙','丙','丁'],material:text,materialSuspect:true,notes:['旧笔记'],stage:2,correctAnswer:'B'};
+  const peer={...base,id:'q2',qno:'2',notes:['另一题笔记'],noteImageIds:{n3:'missing-note'},optionImageIds:{B:'option-b'},stage:1,contentConfirmed:true};
+  const raw={wrongQuestions:[base,peer,{...base,id:'q3',qno:'3'}],reviewRecords:[],_images:{}};
+  const next=applyMaterialEdit(raw,'q1',{material:'已核对的新材料',materialSuspect:false,materialMismatch:false,materialRequired:true},['q2']);
+  assert.equal(next.wrongQuestions[1].material,'已核对的新材料');
+  assert.equal(next.wrongQuestions[1].materialSuspect,false);
+  assert.equal(next.wrongQuestions[1].contentConfirmed,false,'共享材料改变后需分别核对各题题面');
+  assert.deepEqual(next.wrongQuestions[1].notes,peer.notes);assert.deepEqual(next.wrongQuestions[1].noteImageIds,peer.noteImageIds);assert.deepEqual(next.wrongQuestions[1].optionImageIds,peer.optionImageIds);assert.equal(next.wrongQuestions[1].stage,1);
+  assert.equal(next.wrongQuestions[2].material,text);assert.equal(raw.wrongQuestions[0].material,text);
+  assert.throws(()=>applyMaterialEdit(raw,'q1',{material:'不得保存'},['outside']),/范围已变化/);
+});
+test('手动裁剪支持反向边界输入与边角小图，输出像素区域不越界', () => {
+  assert.deepEqual(normalizeCropRect({x:-5,y:105,width:200,height:0}),{x:0,y:99,width:100,height:1});
+  assert.deepEqual(cropPixelBounds({x:25,y:10,width:50,height:60},1200,800),{x:300,y:80,width:600,height:480});
+  for(const dimensions of [[1,1],[23,19],[1200,1800]]){
+    const [w,h]=dimensions,b=cropPixelBounds({x:99.9,y:99.9,width:100,height:100},w,h);
+    assert.ok(b.x>=0&&b.y>=0&&b.width>=1&&b.height>=1&&b.x+b.width<=w&&b.y+b.height<=h);
+  }
+});
+test('Excel多工作表独立映射自定义字段，忽略未知列并保留跨行单元格', () => {
+  const tables=inspectQuestionTables('【来源：练习.xlsx · 工作表「一」】\n问题原文\t材料\t候选甲\t候选乙\t正确答案\t额外列\n"题干第一行\n题干第二行"\t完整材料\t甲\t乙\tB\t忽略\n\n【来源：练习.xlsx · 工作表「二」】\n题干\tA\tB\tC\tD\n第二题\t一\t二\t三\t四');
+  assert.equal(tables.length,2);assert.equal(tables[0].rows.length,1);assert.deepEqual(tables[0].mapping,['','material','','','correctAnswer','']);
+  const mapped=mapQuestionTable(tables[0],['stem','material','optionA','optionB','correctAnswer',''],'我的来源');
+  assert.equal(mapped[0].stem,'题干第一行\n题干第二行');assert.deepEqual(mapped[0].options,['甲','乙','','']);assert.equal(mapped[0].paper,'我的来源');assert.equal(mapped[0].correctAnswer,'B');
+  assert.equal(mapQuestionTable(tables[1],tables[1].mapping)[0].stem,'第二题');
+  assert.throws(()=>mapQuestionTable(tables[0],['stem','stem','','','','']),/只能对应一列/);
+  assert.throws(()=>mapQuestionTable(tables[0],tables[0].mapping),/映射为题干/);
+});
+test('CSV文件先进入字段映射，未确认前不生成错误题干或保存档案',async()=>{
+  const file={name:'custom.csv',type:'text/csv',size:70,text:async()=> '自定义题文,甲选项,答案\n"第一行,含逗号",A,B'};
+  const result=await readQuestionFiles([file]);
+  assert.equal(result.candidates.length,0);assert.equal(result.tables.length,1);assert.equal(result.tables[0].rows[0][0],'第一行,含逗号');assert.match(result.source,/自定义题文/);
 });

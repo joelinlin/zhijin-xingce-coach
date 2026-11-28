@@ -40,6 +40,7 @@ async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPage
     /* 兜底：索引没给出页码时，退回行级口径（口径已统一，通常也能命中） */
     if (p == null && qnoPage && qnoPage[String(q.qno)] != null) p = qnoPage[String(q.qno)];
     if (p == null) continue;
+    q.sourcePageNumbers = [p];
     const kind = captureKindOf(q);
     if (!kind) continue;
     /* V4.1.2：纯文字题不进截图引擎 —— 题干与四选项走文字识别/解析即可。
@@ -58,6 +59,7 @@ async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPage
       stemKey: captureStemKeyOf(q)
     });
     if (!plan || plan.mode === "none" || !plan.blocks.length) { skip++; continue; }
+    q.sourcePageNumbers = [...new Set(plan.blocks.map(block => block.page))];
     /* V4.0.9：块边界避开粉笔的**页顶 + 页底**横幅（对本题涉及的每一页都做）。
        页顶：块上界顶到横幅之下（y0=0 的跨页块、题号行紧贴页顶的极端排版都覆盖）。
        页底：块下界收到横幅之上（跨页题 stem 块延伸到页脚之前时，会把页底 logo 带进来）。 */

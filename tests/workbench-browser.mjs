@@ -78,6 +78,7 @@ async function causeAndAction() {
   await page.locator('[name="nextAction"]').fill('看到基期量，先核对时间和主体，再写现期÷(1+增长率)，最后检验数量级。');
 }
 async function saveAndWait(id, count) {
+  const working=page.locator('[data-redo="pane"][data-pane="working"]');if(await working.isVisible())await working.click();
   await button('save').click();
   await until(async () => (await archive()).reviewRecords.filter(r => r.wqid === id).length === count, 'Review was not persisted');
   await page.locator('#modal').waitFor({ state: 'hidden' });
@@ -251,7 +252,9 @@ try {
     await page.locator('[name="canExplain"]').check();
     assert.equal(await page.locator('[name="deep"]').isChecked(), false, 'Unknown answers must not force an invented error diagnosis');
     for (const [width, height] of [[834, 1194], [390, 844]]) {
-      await page.setViewportSize({ width, height }); await layout(`${width}px deep attribution`);
+      await page.setViewportSize({ width, height });
+      const working=page.locator('[data-redo="pane"][data-pane="working"]');if(await working.isVisible())await working.click();
+      await layout(`${width}px deep attribution`);
       await page.screenshot({ path: `${outputDirectory}/attribution-${width}.png`, fullPage: false });
     }
     await saveAndWait(ids[3], 1);
@@ -268,7 +271,7 @@ try {
   console.log(`PASS workbench browser checks; artifacts: ${outputDirectory}`);
 } catch (error) {
   await page.screenshot({ path: `${outputDirectory}/failure.png`, fullPage: false }).catch(() => {});
-  await writeFile(`${outputDirectory}/failure.txt`, `${error.stack}\n\n${await page.locator('body').innerText().catch(() => '')}`);
+  await writeFile(`${outputDirectory}/failure.txt`, `${error.stack}\nBrowser errors: ${errors.join("; ")}\n\n${await page.locator('body').innerText().catch(() => '')}`);
   console.error(`Workbench browser failure artifacts: ${outputDirectory}`);
   throw error;
 } finally {
