@@ -546,3 +546,21 @@ summary { cursor:pointer; min-height:44px; padding:10px 0; font-weight:600; }
 
 .task-time { display:inline; }
 @media (min-width:761px) and (max-width:1300px) { .task-actions { flex-direction:column; align-items:flex-end; } }
+
+/* Review room and import confirmation */
+.queue-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:20px; }
+.answer-options { display:grid; gap:10px; margin:20px 0; }
+.answer-option { justify-content:flex-start; text-align:left; white-space:normal; height:auto; min-height:48px; padding:14px; line-height:1.6; }
+.word-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin:14px 0; }
+.batch-candidates { display:grid; gap:18px; }
+.batch-candidates .review-card { min-width:0; }
+.calculation-prompt { font:600 36px/1.6 var(--font-display,serif); text-align:center; padding:28px 12px; }
+#word-list { max-height:360px; overflow-y:auto; overscroll-behavior:contain; }
+#word-detail { border-top:1px solid var(--line,#dce2e6); margin-top:20px; padding-top:20px; }
+#content > .backup-actions { margin:0 0 22px; }
+#study-batch-confirm fieldset { min-width:0; border:1px solid var(--line,#dce2e6); border-radius:14px; margin-bottom:18px; padding:18px; }
+#study-batch-confirm legend { font-weight:600; padding:0 8px; }
+#study-batch-confirm input, #study-question-form input { min-width:0; max-width:100%; }
+#modal input[type=file] { padding:10px; max-width:100%; }
+#modal .filters { flex-wrap:wrap; }
+@media (max-width:760px) { .queue-list { grid-template-columns:1fr; } .calculation-prompt { font-size:30px; } #content .card-header { flex-wrap:wrap; } }

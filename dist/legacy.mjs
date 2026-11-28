@@ -40,12 +40,20 @@ export function parseLegacy(data) {
             || Object.values(value).some(id => id !== null && typeof id !== 'string')))
         throw new TypeError(`第 ${index + 1} 条旧题的图片引用格式不正确`);
     }
+    for (const field of ['materialImageIds', 'stemImageIds']) {
+      const value = question[field];
+      if (value !== undefined && value !== null
+          && (!Array.isArray(value) || value.some(id => id !== null && typeof id !== 'string')))
+        throw new TypeError(`第 ${index + 1} 条旧题的附加图片引用必须是数组`);
+    }
 
     const refs = {
       material: question.materialImageId || null,
       stem: question.stemImageId || null,
       options: imageMap(question.optionImageIds),
       notes: imageMap(question.noteImageIds),
+      ...(Array.isArray(question.materialImageIds) ? { materialExtra: imageMap(question.materialImageIds) } : {}),
+      ...(Array.isArray(question.stemImageIds) ? { stemExtra: imageMap(question.stemImageIds) } : {}),
     };
     const flags = [];
     if (question.demo === true) flags.push('示例题');
@@ -54,6 +62,8 @@ export function parseLegacy(data) {
     const references = [
       ['material', refs.material, '缺少材料图片'],
       ['stem', refs.stem, '缺少题干图片'],
+      ...Object.entries(refs.materialExtra ?? {}).map(([key, id]) => [`materialExtra.${key}`, id, '缺少材料图片']),
+      ...Object.entries(refs.stemExtra ?? {}).map(([key, id]) => [`stemExtra.${key}`, id, '缺少题干图片']),
       ...Object.entries(refs.options).map(([key, id]) => [`options.${key}`, id, '缺少选项图片']),
       ...Object.entries(refs.notes).map(([key, id]) => [`notes.${key}`, id, '缺少笔记图片']),
     ];

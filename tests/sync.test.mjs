@@ -25,7 +25,7 @@ async function until(check, message = 'condition did not settle') {
 function server() {
   const accounts = new Map();
   const api = {
-    putCount: 0, activePuts: 0, maxActivePuts: 0, beforePut: null,
+    putCount: 0, activePuts: 0, maxActivePuts: 0, beforePut: null, afterPut: null,
     account(userId) {
       if (!accounts.has(userId)) accounts.set(userId, { revision: 0, state: null, archiveRevision: 0, archive: null });
       return accounts.get(userId);
@@ -50,7 +50,9 @@ function server() {
           if (body.revision !== account[revisionKey]) return response({ error: '版本已变化' }, 409);
           account[field] = copy(body[field]);
           account[revisionKey] += 1;
-          return response({ revision: account[revisionKey] });
+          const revision = account[revisionKey];
+          if (api.afterPut) await api.afterPut(path, account);
+          return response({ revision });
         } finally { api.activePuts -= 1; }
       };
     },
@@ -260,4 +262,46 @@ test('旧复盘身份改变时停止读取和上传，显式接收空远端供�
   assert.equal(api.account('user-b').archive, null);
   assert.deepEqual(await acceptArchiveRemote(), { archive: null, revision: 0 });
   assert.equal(a.meta().archiveUserId, 'user-b');
+});
+
+test('旧存档同设备连续保存串行执行，各自返回版本，旧响应不清除后续dirty', async () => {
+  const api = server();
+  const a = device(api);
+  const releases = [];
+  api.beforePut = async () => { await new Promise(resolve => releases.push(resolve)); };
+  const first = pushArchive({ wordStars: ['词语'], wordReviews: [] });
+  await until(() => releases.length === 1);
+  const second = pushArchive({ wordStars: ['词语'], wordReviews: [{ id: 'review-1' }] });
+  assert.equal(a.meta().archiveDirty, true);
+  releases[0]();
+  assert.deepEqual(await first, { archive: { wordStars: ['词语'], wordReviews: [] }, revision: 1 });
+  await until(() => releases.length === 2);
+  assert.equal(a.meta().archiveRevision, 1);
+  assert.equal(a.meta().archiveDirty, true);
+  assert.equal(api.maxActivePuts, 1);
+  releases[1]();
+  assert.deepEqual(await second, { archive: { wordStars: ['词语'], wordReviews: [{ id: 'review-1' }] }, revision: 2 });
+  assert.equal(a.meta().archiveRevision, 2);
+  assert.equal(a.meta().archiveDirty, false);
+  assert.equal(api.account('user-a').archive.wordReviews.length, 1);
+});
+
+test('旧存档已落服务端而写响应尚未返回时，读取等待写入确认而不制造版本冲突', async () => {
+  const api = server();
+  const a = device(api);
+  let release;
+  api.afterPut = async () => { await new Promise(resolve => { release = resolve; }); };
+  const writing = pushArchive({ wordStars: ['词语'], wordReviews: [] });
+  await until(() => Boolean(release));
+  assert.equal(api.account('user-a').archiveRevision, 1);
+  assert.equal(a.meta().archiveRevision, 0);
+  let readSettled = false;
+  const reading = loadArchive().finally(() => { readSettled = true; });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(readSettled, false);
+  release();
+  assert.equal((await writing).revision, 1);
+  assert.deepEqual(await reading, { archive: { wordStars: ['词语'], wordReviews: [] }, revision: 1 });
+  assert.equal(a.meta().archiveDirty, false);
+  assert.equal(a.meta().archiveRevision, 1);
 });

@@ -40,6 +40,8 @@ const accuracyOf = record => record.correct / record.total * 100;
 const familiar = record => record.familiarity ?? (record.isNew === true ? 'unseen' : record.isNew === false ? 'repeat' : 'unknown');
 const validRule = rule => isObject(rule) && Number.isInteger(rule.count) && rule.count > 0
   && positive(rule.accuracy) && rule.accuracy <= 100 && positive(rule.minutes) && versionNumber(rule.version);
+const validActionValidation = value => isObject(value) && Number.isInteger(value.count) && value.count > 0
+  && positive(value.accuracy) && value.accuracy <= 100 && positive(value.minutes);
 
 export function todayKey(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -109,6 +111,17 @@ export function validateRecord(record, { legacy = false } = {}) {
     if (lists.wrongQuestions.length !== record.total - record.correct - record.unanswered) errors.push('已确认完整的错题清单数量与整组结果不符');
     if (lists.blankQuestions.length !== record.unanswered) errors.push('已确认完整的未答清单数量与未答数不符');
     if (lists.guessQuestions.length !== record.guesses) errors.push('已确认完整的猜答清单数量与猜答数不符');
+  }
+  if (record.topic !== undefined && typeof record.topic !== 'string') errors.push('训练考点必须是文本');
+  if (record.actionIds !== undefined && (!Array.isArray(record.actionIds) || record.actionIds.length > 1 || record.actionIds.some(id => !isText(id))))
+    errors.push('一组训练至多关联一个改进动作，编号必须是非空文本');
+  for (const key of ['appliedAction', 'repeatedIssue'])
+    if (record[key] !== undefined && record[key] !== null && typeof record[key] !== 'boolean') errors.push(`${key} 必须是布尔值或 null`);
+  if (record.actionValidation !== undefined) {
+    if (!isObject(record.actionValidation)) errors.push('动作验证条件快照必须是对象');
+    else for (const [id, validation] of Object.entries(record.actionValidation))
+      if (!Array.isArray(record.actionIds) || !record.actionIds.includes(id) || !validActionValidation(validation))
+        errors.push('动作验证快照必须对应本组动作，并包含有效的题量、正确率及用时');
   }
   return errors;
 }
@@ -262,6 +275,11 @@ export function validateReview(review, records = []) {
     if (review.evaluationIds.some(id => !isText(id) || !records.some(record => record.id === id && record.exam === review.exam && record.module === review.module)))
       errors.push('复测记录必须存在，且属于相同考试和模块');
   }
+  if (review.legacyIds !== undefined && (!Array.isArray(review.legacyIds) || review.legacyIds.some(id => !isText(id))
+    || new Set(review.legacyIds).size !== review.legacyIds.length)) errors.push('关联旧题编号必须是无重复的文本数组');
+  if (review.validation !== undefined && review.validation !== null
+    && (!validActionValidation(review.validation) || review.validation.frozenAt !== undefined && !isISO(review.validation.frozenAt)))
+    errors.push('动作验证条件的题量、正确率、用时或冻结时间无效');
   return errors;
 }
 

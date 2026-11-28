@@ -1,0 +1,21 @@
+// Browser-side recognition: screenshots stay on this device during OCR.
+const SCRIPT='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+let library;
+function loadLibrary(){
+  if(globalThis.Tesseract)return Promise.resolve(globalThis.Tesseract);
+  if(!library)library=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=SCRIPT;script.onload=()=>resolve(globalThis.Tesseract);script.onerror=()=>{library=null;script.remove();reject(Error('识别组件未能下载。可重试，或使用iPad照片的实况文本复制到输入框。'));};document.head.append(script);});
+  return library;
+}
+export async function recognizeScreenshots(files,onProgress=()=>{},signal){
+  if(!files.length||files.length>6)throw Error('每批请选择1至6张截图');
+  if(files.some(f=>!/^image\/(png|jpeg|webp)$/.test(f.type)||f.size>10*1024*1024))throw Error('支持10MB以内的PNG、JPEG或WebP截图');
+  const Tesseract=await loadLibrary();let worker,aborted=false;
+  const abort=()=>{aborted=true;worker?.terminate();};signal?.addEventListener('abort',abort,{once:true});
+  try{
+    if(signal?.aborted)throw Error('已取消识别');
+    worker=await Tesseract.createWorker(['chi_sim','eng'],1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',logger:m=>onProgress({phase:m.status,progress:m.progress||0})});
+    const results=[];
+    for(let i=0;i<files.length;i++){if(aborted)throw Error('已取消识别');onProgress({index:i+1,total:files.length,phase:'正在识别截图',progress:0});const {data}=await worker.recognize(files[i]);results.push({name:files[i].name,text:data.text,confidence:data.confidence});}
+    return results;
+  }finally{signal?.removeEventListener('abort',abort);if(worker){try{await worker.terminate();}catch{}}}
+}

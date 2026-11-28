@@ -158,45 +158,67 @@ export function createSync({ getState, onRemoteState, onStatus = () => {}, onCon
   return { start: () => run(), push, pull: () => run(), useRemote, getStatus };
 }
 
+const archiveQueues = new WeakMap();
+function archiveQueue(storage) {
+  if (!archiveQueues.has(storage)) archiveQueues.set(storage, { tail: Promise.resolve(), changes: 0 });
+  return archiveQueues.get(storage);
+}
+function enqueueArchive(queue, operation) {
+  const result = queue.tail.then(operation);
+  queue.tail = result.catch(() => {});
+  return result;
+}
+
 export async function loadArchive() {
   const { storage, fetcher } = environment();
-  const account = await session(fetcher);
-  const saved = metadata(storage);
-  checkIdentity(saved.archiveUserId || saved.userId, account.userId);
-  const remote = await remoteValue(fetcher, '/api/legacy', 'archive');
-  if (saved.archiveDirty) {
-    if ((saved.archiveRevision === null && remote.archive !== null)
-        || (saved.archiveRevision !== null && saved.archiveRevision !== remote.revision))
-      throw conflict('revision', '服务器旧复盘资料已变化，本机待上传资料已保留。请先导出再处理冲突。', remote.revision);
-    throw Object.assign(new Error('本机旧复盘资料尚未上传，请重试上传或先使用本机资料'), { code: 'pending' });
-  }
-  remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision });
-  return remote;
+  return enqueueArchive(archiveQueue(storage), async () => {
+    const account = await session(fetcher);
+    const owner = metadata(storage);
+    checkIdentity(owner.archiveUserId || owner.userId, account.userId);
+    const remote = await remoteValue(fetcher, '/api/legacy', 'archive');
+    const saved = metadata(storage);
+    if (saved.archiveDirty) {
+      if ((saved.archiveRevision === null && remote.archive !== null)
+          || (saved.archiveRevision !== null && saved.archiveRevision !== remote.revision))
+        throw conflict('revision', '服务器旧复盘资料已变化，本机待上传资料已保留。请先导出再处理冲突。', remote.revision);
+      throw Object.assign(new Error('本机旧复盘资料尚未上传，请重试上传或先使用本机资料'), { code: 'pending' });
+    }
+    remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision });
+    return remote;
+  });
 }
 
 export async function pushArchive(raw) {
   if (!isObject(raw)) throw new TypeError('旧复盘备份必须是对象');
   const { storage, fetcher } = environment();
+  const queue = archiveQueue(storage);
+  const sentChanges = ++queue.changes;
   remember(storage, { archiveDirty: true });
-  const account = await session(fetcher);
-  let saved = metadata(storage);
-  checkIdentity(saved.archiveUserId || saved.userId, account.userId);
-  const remote = await remoteValue(fetcher, '/api/legacy', 'archive');
-  if (saved.archiveRevision === null && remote.archive !== null)
-    throw conflict('initial', '服务器已有旧复盘资料，本机导入内容已保留。请先导出再选择使用服务器资料。', remote.revision);
-  if (saved.archiveRevision !== null && saved.archiveRevision !== remote.revision)
-    throw conflict('revision', '服务器旧复盘资料已被其他设备更新，本机资料尚未覆盖服务器。', remote.revision);
-  if (saved.archiveRevision === null)
-    saved = remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision });
-  const result = checkRevision(await request(fetcher, '/api/legacy', { revision: saved.archiveRevision, archive: raw }, account.userId));
-  remember(storage, { archiveUserId: account.userId, archiveRevision: result.revision, archiveDirty: false });
-  return { archive: raw, revision: result.revision };
+  return enqueueArchive(queue, async () => {
+    const account = await session(fetcher);
+    let saved = metadata(storage);
+    checkIdentity(saved.archiveUserId || saved.userId, account.userId);
+    const remote = await remoteValue(fetcher, '/api/legacy', 'archive');
+    if (saved.archiveRevision === null && remote.archive !== null)
+      throw conflict('initial', '服务器已有旧复盘资料，本机导入内容已保留。请先导出再选择使用服务器资料。', remote.revision);
+    if (saved.archiveRevision !== null && saved.archiveRevision !== remote.revision)
+      throw conflict('revision', '服务器旧复盘资料已被其他设备更新，本机资料尚未覆盖服务器。', remote.revision);
+    if (saved.archiveRevision === null)
+      saved = remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision });
+    const result = checkRevision(await request(fetcher, '/api/legacy', { revision: saved.archiveRevision, archive: raw }, account.userId));
+    remember(storage, { archiveUserId: account.userId, archiveRevision: result.revision, archiveDirty: queue.changes !== sentChanges });
+    return { archive: raw, revision: result.revision };
+  });
 }
 
 export async function acceptArchiveRemote() {
   const { storage, fetcher } = environment();
-  const account = await session(fetcher);
-  const remote = await remoteValue(fetcher, '/api/legacy', 'archive');
-  remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision, archiveDirty: false });
-  return remote;
+  const queue = archiveQueue(storage);
+  const acceptedChanges = queue.changes;
+  return enqueueArchive(queue, async () => {
+    const account = await session(fetcher);
+    const remote = await remoteValue(fetcher, '/api/legacy', 'archive');
+    remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision, archiveDirty: queue.changes !== acceptedChanges });
+    return remote;
+  });
 }

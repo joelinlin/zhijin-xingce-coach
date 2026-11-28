@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { parseLegacy, loadLegacy, saveLegacy, clearLegacy } from '../dist/legacy.mjs';
+import { mergeArchives } from '../dist/repetition.mjs';
 
 const question = (overrides = {}) => ({
   id: 'legacy-q1', module: '资料分析', point: '单一基期计算', paper: '旧练习', qno: '3',
@@ -77,6 +78,38 @@ test('孤立复习日志与重复日志原样保留，不转换为新题成绩',
   assert.equal(parsed.summary.reviewCount, 3);
   assert.equal(parsed.summary.orphanReviewCount, 2);
   assert.deepEqual(parsed.reviewRecords, raw.reviewRecords);
+});
+
+test('附加材料图和题干图保留主图、校验引用并参与缺图摘要和导入冲突检测', () => {
+  const raw = backup({
+    wrongQuestions: [question({
+      materialImageId: 'main', stemImageId: 'main',
+      materialImageIds: ['extra-material', 'missing-material'],
+      stemImageIds: ['extra-stem', 'missing-stem'],
+    })],
+    _images: { main: 'data:image/png;base64,AAAA', 'extra-material': 'data:image/png;base64,BBBB', 'extra-stem': 'data:image/png;base64,CCCC' },
+  });
+  const parsed = parseLegacy(raw);
+  assert.equal(parsed.questions[0].images.material, 'main');
+  assert.equal(parsed.questions[0].images.stem, 'main');
+  assert.deepEqual(parsed.questions[0].images.materialExtra, { 0: 'extra-material', 1: 'missing-material' });
+  assert.deepEqual(parsed.questions[0].images.stemExtra, { 0: 'extra-stem', 1: 'missing-stem' });
+  assert.deepEqual(parsed.summary.missingImageReferences, [
+    { questionId: 'legacy-q1', field: 'materialExtra.1', imageId: 'missing-material' },
+    { questionId: 'legacy-q1', field: 'stemExtra.1', imageId: 'missing-stem' },
+  ]);
+  assert.deepEqual(parsed.questions[0].flags, ['缺少材料图片', '缺少题干图片']);
+  assert.ok(parsed.raw === raw);
+  for (const field of ['materialImageIds', 'stemImageIds'])
+    for (const invalid of ['not-an-array', { 0: 'image' }, [5]])
+      assert.throws(() => parseLegacy(backup({ wrongQuestions: [question({ [field]: invalid })] })), /附加图片引用/);
+  const existing = backup({ wrongQuestions: [], _images: { 'extra-material': 'existing-material', 'extra-stem': 'existing-stem' } });
+  const merged = mergeArchives(existing, raw);
+  assert.equal(merged.archive.wrongQuestions.length, 0);
+  assert.equal(merged.summary.skippedQuestions, 1);
+  assert.deepEqual(merged.summary.conflicts.find(item => item.type === 'question').imageIds, ['extra-material', 'extra-stem']);
+  assert.equal(merged.archive._images['extra-material'], 'existing-material');
+  assert.equal(merged.archive._images['extra-stem'], 'existing-stem');
 });
 
 test('材料疑点和示例标记只作提示，不重分类或丢弃题目', () => {
