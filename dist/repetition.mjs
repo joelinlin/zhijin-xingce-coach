@@ -68,9 +68,9 @@ export function validateQuestionPatch(patch, existing = {}) {
   if (!isObject(patch)) return ['题目修改内容必须是对象'];
   const question = { ...existing, ...patch };
   const errors = [];
-  if (!nonempty(question.stem) && !nonempty(question.stemImageId)) errors.push('请填写题干或提供题干图片');
-  if (!nonempty(question.module)) errors.push('请选择模块');
-  if (!nonempty(question.point)) errors.push('请填写考点');
+  if (!nonempty(question.stem) && ![question.stemImageId, question.questionImageId, question.combinedImageId,
+    ...Object.values(question.stemImageIds || {})].some(nonempty)) errors.push('请填写题干或提供题干图片');
+  // 收题时允许分类待定，独立重做后再核对考点。
   if (existing.id && patch.id !== undefined && patch.id !== existing.id) errors.push('原题编号不可修改');
   for (const field of ['stem', 'material', 'module', 'point', 'paper', 'myAnswer', 'correctAnswer', 'cause', 'calcCause'])
     if (question[field] !== undefined && typeof question[field] !== 'string') errors.push(`${field} 必须是文本`);
@@ -150,7 +150,7 @@ function applyReviewCause(question, attempt) {
   const previousCause = question.cause ?? '';
   const previousCalcCause = question.calcCause ?? '';
   for (const field of ['cause', 'calcCause']) if (attempt[field] !== undefined) question[field] = attempt[field];
-  if (nonempty(attempt.calcCause)) {
+  if (!attempt.correct && attempt.independent && /^[A-D]$/.test(normalizedAnswer(question.correctAnswer)) && nonempty(attempt.calcCause)) {
     if (question.lastCause2 === attempt.calcCause) question.causeRepeatCount = (question.causeRepeatCount || 0) + 1;
     else { question.lastCause2 = attempt.calcCause; question.causeRepeatCount = 1; }
     if (question.causeRepeatCount >= 2) question.stubbornCause = attempt.calcCause;
@@ -161,7 +161,8 @@ function applyReviewCause(question, attempt) {
 function reviewEvidence(question, attempt) {
   const explanation = (attempt.explanation ?? '').trim();
   const answerNeedsReview = !/^[A-D]$/.test(normalizedAnswer(question.correctAnswer));
-  const passed = attempt.correct && attempt.independent && attempt.explained && Boolean(explanation) && !answerNeedsReview;
+  const passed = attempt.correct && attempt.independent && attempt.explained && Boolean(explanation) && !answerNeedsReview
+    && !['remembered', 'guess', 'assisted'].includes(attempt.recallMode);
   return { explanation, answerNeedsReview, passed };
 }
 
@@ -173,13 +174,17 @@ export function recordOriginalReview(archive, id, attempt) {
   const { explanation, answerNeedsReview, passed } = reviewEvidence(question, attempt);
   const firstGate = question.status === '待复盘' || question.stage === 0 || question.stage === 1;
   const stage = firstGate ? 1 : question.stage;
+  const intervalReady = firstGate || validDate(question.nextReview) && attempt.date >= question.nextReview;
   const { previousCause, previousCalcCause } = applyReviewCause(question, attempt);
   question.lastReviewAt = attempt.date;
   // V4.1.3：首关通过后3天，二关通过后7天；二关错留关，三关错回待复盘。
-  if (passed) {
+  if (passed && intervalReady) {
     if (firstGate) { question.status = '复习中'; question.stage = 2; question.nextReview = plusDays(attempt.date, 3); }
     else if (question.stage === 2) { question.stage = 3; question.nextReview = plusDays(attempt.date, 7); }
     else if (question.stage === 3) { question.status = '已掌握'; question.stage = 5; question.nextReview = null; }
+  } else if (passed && !validDate(question.nextReview) && question.status === '复习中') {
+    // 老数据缺少间隔日期时，先以本次练习建立下一次日期，不直接判掌握。
+    question.nextReview = plusDays(attempt.date, question.stage === 2 ? 3 : 7);
   } else if (!attempt.correct && attempt.independent && !answerNeedsReview) {
     const note = stage === 2 ? `【${attempt.date} 关2重做做错】间隔缩回3天，重做原题` : `【${attempt.date} 关${stage}重做做错】打回待复盘重新走闭环`;
     question.notes = [...(question.notes ?? []), note];
@@ -190,7 +195,9 @@ export function recordOriginalReview(archive, id, attempt) {
   result.reviewRecords.push({
     wqid: id, date: attempt.date, correct: attempt.correct, stage, qtype: '原题',
     attemptId: attempt.attemptId, seconds: attempt.seconds, independent: attempt.independent,
-    explained: attempt.explained, explanation, passed, answerNeedsReview,
+    explained: attempt.explained, explanation, passed, answerNeedsReview, intervalReady,
+    ...(attempt.recallMode ? { recallMode: attempt.recallMode } : {}),
+    ...(typeof attempt.preAnswerExplanation === 'string' ? { preAnswerExplanation: attempt.preAnswerExplanation } : {}),
     cause: question.cause ?? '', calcCause: question.calcCause ?? '', previousCause, previousCalcCause,
   });
   result.daily ??= {};
@@ -215,6 +222,8 @@ export function recordRescreenReview(archive, id, attempt) {
     wqid: id, date: attempt.date, correct: attempt.correct, stage, qtype: '原题',
     attemptId: attempt.attemptId, seconds: attempt.seconds, independent: attempt.independent,
     explained: attempt.explained, explanation, passed, answerNeedsReview,
+    ...(attempt.recallMode ? { recallMode: attempt.recallMode } : {}),
+    ...(typeof attempt.preAnswerExplanation === 'string' ? { preAnswerExplanation: attempt.preAnswerExplanation } : {}),
     cause: question.cause ?? '', calcCause: question.calcCause ?? '', previousCause, previousCalcCause,
   });
   result.daily ??= {};

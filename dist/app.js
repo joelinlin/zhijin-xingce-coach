@@ -21,7 +21,9 @@ let timer=null;
 try { timer=JSON.parse(localStorage.getItem(TIMER_KEY)||'null'); if(timer&&(!Number.isFinite(timer.elapsed)||!Number.isFinite(timer.startedAt)))timer=null; }catch{}
 let legacy=null, legacyLoading=true, legacyError='';
 let history=null, historyError=false, historyPage=1, historyQuery='', historyFilter='all';
-let recordFilter='all', reviewTab='actions', reviewQuery='', selectedLegacy=null, legacyPage=1;
+let recordFilter='all', reviewTab='legacy', reviewQuery='', selectedLegacy=null, legacyPage=1;
+try{if(localStorage.getItem('zhijin.review.tab')==='actions')reviewTab='actions';}catch{}
+function rememberReviewTab(tab){reviewTab=tab;try{localStorage.setItem('zhijin.review.tab',tab);}catch{}}
 let modalContext={}, toastTimeout;
 const routes=[['today','今日训练','home'],['records','训练记录','chart'],['review','全题复盘','book'],['tactics','模考战术','clock'],['report','周验收','spark']];
 const auxRoutes={plan:'学习设置',history:'历史线索',practice:'练习室',causes:'错因与训练统计'};
@@ -91,7 +93,13 @@ function renderToday(){
   return header('TODAY / 全科提分工作台','把练习，变成考场得分。',`${esc(p.name)}，今天围绕资料、言语与判断推进；用新题和整卷验证效果。`,addButton)+`
   <div class="dashboard-grid"><section class="hero-card"><div class="hero-top"><span class="pill on-blue">${esc(examLabel(state.exam))}</span><span>${e.examDate?`计划考试 ${esc(e.examDate)}`:'3月上中旬备考窗口 · 日期待确认'}</span></div><h2 class="hero-title">全科协同，稳步接近目标。</h2><p class="hero-subtitle">${esc(a.label)} · 当前 ${a.sampleCount} 份同口径整卷证据</p><div class="hero-metrics"><div class="hero-metric"><span>整卷目标</span><strong class="value">${e.targetScore}<small>/ ${EXAMS.find(x=>x.id===state.exam).fullScore}</small></strong><span>连续3份同模板限时新卷验证</span></div><div class="hero-metric"><span>作答预算</span><strong class="value">${e.totalMinutes?e.totalMinutes-e.cardMinutes:'待定'}<small>${e.totalMinutes?'分钟':''}</small></strong><span>${e.totalMinutes?`另留 ${e.cardMinutes} 分钟涂卡核对`:'请确认对应卷型时限'}</span></div></div><div class="hero-footer">${button('查看模考战术','route','data-route="tactics"','on-blue')}<span>粉笔练题 · 知进反馈</span></div></section>
   <section class="card"><div class="card-header"><h2>今日容量</h2>${button('调整','settings','','ghost small')}</div><div class="card-body"><div class="daily-total"><strong>${done.length}<span> / ${tasks.length}</span></strong><span>项任务完成</span></div><div class="progress-track"><div class="progress-fill" style="width:${done.length/tasks.length*100}%"></div></div><div class="stat-pair"><span>计划用时</span><strong>${p.dailyMinutes} 分钟</strong></div><div class="stat-pair"><span>实际已记录</span><strong>${number(actual)} 分钟</strong></div><div class="stat-pair"><span>到期复盘动作</span><strong>${due} 条</strong></div><label class="field"><span>今日安排</span><select id="day-mode">${options([['practice','专项训练日'],['mock','整卷模考日']],dayMode())}</select></label><p class="hint">休息另行安排，模考日替换专项。</p></div></section></div>
-  ${features.priorityPanel()}<div class="section-heading"><div><h2>今天练什么，为什么练</h2><p>粉笔选题后练习；纸卷可配合计时。</p></div><a class="btn secondary" href="https://www.fenbi.com/spa/tiku" target="_blank" rel="noopener noreferrer">打开粉笔</a></div><div class="task-list">${tasks.map(t=>`<article class="task-row ${state.completed[t.key]?'completed':''}"><button class="task-check ${state.completed[t.key]?'checked':''}" data-action="complete" data-key="${t.key}" aria-label="${state.completed[t.key]?'取消完成':'标记完成'}：${esc(t.title)}" aria-pressed="${!!state.completed[t.key]}">${state.completed[t.key]?icon('check'):''}</button><div class="task-main"><h3>${esc(t.title)}</h3><p>${esc(t.reason)}</p>${t.detail?`<p>${esc(t.detail)}</p>`:""}<div class="task-meta">完成条件：${esc(t.accept)}</div></div><div class="task-actions"><span class="task-time">${t.minutes} 分钟</span>${button(t.module==='复测与总结'?'去复盘':t.module==='机动'?'记录反馈':'开始',t.module==='复测与总结'?'route':t.module==='机动'?'record':'start',t.module==='复测与总结'?'data-route="review"':`data-module="${esc(t.module)}"`,'secondary small')}</div></article>`).join('')}</div>`;
+  ${dailyReminder()}${features.priorityPanel()}<div class="section-heading"><div><h2>今天练什么，为什么练</h2><p>粉笔选题后练习；纸卷可配合计时。</p></div><a class="btn secondary" href="https://www.fenbi.com/spa/tiku" target="_blank" rel="noopener noreferrer">打开粉笔</a></div><div class="task-list">${tasks.map(t=>`<article class="task-row ${state.completed[t.key]?'completed':''}"><button class="task-check ${state.completed[t.key]?'checked':''}" data-action="complete" data-key="${t.key}" aria-label="${state.completed[t.key]?'取消完成':'标记完成'}：${esc(t.title)}" aria-pressed="${!!state.completed[t.key]}">${state.completed[t.key]?icon('check'):''}</button><div class="task-main"><h3>${esc(t.title)}</h3><p>${esc(t.reason)}</p>${t.detail?`<p>${esc(t.detail)}</p>`:""}<div class="task-meta">完成条件：${esc(t.accept)}</div></div><div class="task-actions"><span class="task-time">${t.minutes} 分钟</span>${button(t.module==='复测与总结'?'去复盘':t.module==='机动'?'记录反馈':'开始',t.module==='复测与总结'?'route':t.module==='机动'?'record':'start',t.module==='复测与总结'?'data-route="review"':`data-module="${esc(t.module)}"`,'secondary small')}</div></article>`).join('')}</div>`;
+}
+function dailyReminder(){
+  let dismissed=false;try{dismissed=localStorage.getItem('zhijin.reminder.day')===todayKey();}catch{}
+  if(dismissed)return '';
+  const questions=legacy?.raw.wrongQuestions||[],due=questions.filter(q=>q.status==='待复盘'||q.status==='复习中'&&q.nextReview&&q.nextReview<=todayKey()).length;
+  return `<section class="notice daily-reminder"><strong>今日复习提醒</strong><p>${due}道待复盘或到期原题。先独立做一小组，再记录具体问题；不要求一次清空。</p><div class="backup-actions">${button('开始原题复习','study:practice','','primary small')}${button('提醒已读','reminder-dismiss','','secondary small')}${button('试发系统通知','reminder-notify','','ghost small')}</div><p class="hint">每日打开时提醒；关闭应用后的定时推送尚未启用。iPad／iPhone 如不支持系统通知，仍使用页内提醒。</p></section>`;
 }
 function renderRecords(){
   const rows=state.records.filter(r=>r.exam===state.exam&&(recordFilter==='all'||r.module===recordFilter)).slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
@@ -104,7 +112,7 @@ function assessmentCard(module){
 function renderReport(){
   const w=weeklySummary(state.records,state.exam),a=paperAssessment(state.records,state.profile,state.exam);
   const reviews=state.reviews.filter(r=>r.exam===state.exam),verified=reviews.filter(r=>evaluateAction(r,state.records).status==='pass');
-  return header('EVIDENCE / 周验收','方法有效，要看新题结果。',`最近7天 · ${esc(examLabel(state.exam))}。正确率以全部题量为分母；不同卷型不合并。`)+`
+  return header('EVIDENCE / 周验收','方法有效，要看新题结果。',`最近7天 · ${esc(examLabel(state.exam))}。正确率以全部题量为分母；不同卷型不合并。`)+features.weekPanel()+`
   <div class="metric-grid">${metric('实际记录用时',`${number(w.minutes)}<small>分钟</small>`,`${w.count}组记录 · ${w.unknownMinutesCount||0}组用时未知`)}${metric('本组验证通过的动作',`${verified.length}<small>条</small>`,`${reviews.length}条动作；单组通过仍需保持`)}${metric('整卷阶段验收',`${a.passCount}<small>/ 3份</small>`,esc(a.label))}</div>
   <section class="card"><div class="card-header"><h2>四种题目口径，分别查看</h2></div><div class="card-body module-grid">${Object.entries(familiarityLabels).map(([key,label])=>{const list=w.records.filter(r=>r.familiarity===key&&r.validity==='valid'),total=list.reduce((n,r)=>n+r.total,0),right=list.reduce((n,r)=>n+r.correct,0);return `<div><h3>${label}</h3><strong>${total?number(right/total*100)+'%':'—'}</strong><p class="hint">${list.length}组 · ${total}题<br>模块与题源可能不同，仅作过程汇总。</p></div>`;}).join('')}</div></section>
   <div class="module-grid">${['资料分析','言语理解','判断推理','政治理论与常识'].map(assessmentCard).join('')}</div>
@@ -248,6 +256,12 @@ function render(){
 }
 async function performAction(b){
   const action=b.dataset.action,id=b.dataset.id;
+  if(action==='reminder-dismiss'){try{localStorage.setItem('zhijin.reminder.day',todayKey());}catch{}render();}
+  if(action==='reminder-notify'){
+    if(!('Notification' in window)){notify('此浏览器不支持系统通知，今日提醒保留在页面内。');return;}
+    try{const permission=await Notification.requestPermission();if(permission==='granted'){new Notification('知进 · 今日复习',{body:'先独立重做，再归因；到期题目已在练习室。'});notify('已发送本次通知。');}else notify('未授权通知，继续使用页内提醒。');}
+    catch{notify('此设备无法发送网页系统通知，继续使用页内提醒。');}
+  }
   if(action==='close')$('#modal').close();
   if(action==='route')location.hash=b.dataset.route;
   if(action==='settings'){location.hash='plan';render();}
@@ -274,7 +288,7 @@ async function performAction(b){
   if(action==='group-review'){const r=state.records.find(r=>r.id===id);openReview(null,{recordId:id,exam:r.exam,module:r.module==='整卷模考'?'资料分析':r.module,cause:r.reason});}
   if(action==='review-legacy'){const q=legacy.questions.find(q=>q.id===id);openReview(null,{legacyId:id,module:MODULES.includes(q.module)?q.module:'资料分析',question:String(q.qno||''),topic:q.topic,cause:textValue(q.cause),evidence:textValue(q.notes)});}
   if(action==='evaluate-review')openEvaluation(id);
-  if(action==='review-tab'){reviewTab=b.dataset.tab;render();}
+  if(action==='review-tab'){rememberReviewTab(b.dataset.tab);render();}
   if(action==='select-legacy'){selectedLegacy=id;render();if(innerWidth<761)$('.review-detail')?.scrollIntoView({behavior:'smooth'});}
   if(action==='legacy-page'){legacyPage=Number(b.dataset.page);selectedLegacy=null;render();}
   if(action==='rule')openRule(b.dataset.module);
@@ -337,7 +351,7 @@ document.addEventListener('submit',event=>{
     if(values.some(Boolean))r.validation=modalContext.frozen?modalContext.review.validation:{count:Number(values[0]),accuracy:Number(values[1]),minutes:Number(values[2]),frozenAt:new Date().toISOString()};else delete r.validation;
     for(const key of ['validationCount','validationAccuracy','validationMinutes'])delete r[key];
     errors=validateReview(r,state.records);
-    if(!errors.length){if(modalContext.id)state.reviews=state.reviews.map(t=>t.id===r.id?r:t);else state.reviews.push(r);save();$('#modal').close();location.hash='review';render();notify('复盘动作已保存，按约定条件安排新题验证。');}
+    if(!errors.length){if(modalContext.id)state.reviews=state.reviews.map(t=>t.id===r.id?r:t);else state.reviews.push(r);save();rememberReviewTab('actions');$('#modal').close();location.hash='review';render();notify('复盘动作已保存，按约定条件安排新题验证。');}
   }
   if(f.id==='evaluation-form'){const r=state.reviews.find(r=>r.id===modalContext.id);r.evaluationIds=Object.keys(data).filter(k=>k.startsWith('evidence:')).map(k=>k.slice(9));save();$('#modal').close();render();notify('已关联实际复测记录。');}
   if(f.id==='profile-form'){

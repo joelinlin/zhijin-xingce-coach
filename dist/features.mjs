@@ -1,14 +1,18 @@
 import { todayKey, MODULES, validateRecord, validateBackup } from './engine.mjs';
 import { parseBatchReport, evidenceTasks, evaluateAction, aggregateCauses } from './study.mjs';
-import { getReviewQueue, editQuestion, addQuestion, validateQuestionPatch, recordOriginalReview, recordRescreenReview, mergeArchives } from './repetition.mjs';
+import { getReviewQueue, addQuestion, mergeArchives } from './repetition.mjs';
 import { readStudyFiles } from './import-files.mjs';
 import { calculationItem, isCalculationCorrect } from './drills.mjs';
+import { createRedoWorkbench } from './redo-workbench.mjs';
+import { createQuestionCapture } from './question-capture.mjs';
+import { createReviewInsights } from './review-insights.mjs';
+import { linkReviewAction } from './coaching-link.mjs';
 
 export function createStudyFeatures(ctx){
   const {esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid}=ctx;
   const $=s=>document.querySelector(s),S=()=>ctx.state(),L=()=>ctx.legacy();
   const raw=()=>L()?.raw||{version:'4.1.3',wrongQuestions:[],reviewRecords:[],findRecords:[],trainRecords:[],rescreenRecords:[],idioms:[],_images:{}};
-  let mode='due',module='all',point='',cause='',queuePage=1,questionContext=null,reviewSession=null,wordBank=null,findBank=null,drill=null,batch=null,ocrController=null,wordContext=null,drillTimer=null,drillOwner=null;
+  let mode='due',module='all',point='',cause='',queuePage=1,wordBank=null,findBank=null,drill=null,batch=null,ocrController=null,wordContext=null,drillTimer=null,drillOwner=null;
   function stopDrillTimer(){if(drillTimer!==null)clearInterval(drillTimer);drillTimer=null;}
   function stopDrill(){stopDrillTimer();drillOwner=null;drill=null;}
   const modal=$('#modal');
@@ -20,19 +24,18 @@ export function createStudyFeatures(ctx){
   const datePlus=(date,days)=>{const d=new Date(`${date}T00:00:00Z`);d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
   const mark=(label,action,extra='',style='secondary')=>button(label,`study:${action}`,extra,style);
   const finish=label=>`<div class="form-error" role="alert"></div><div class="form-actions">${button('取消','close')}<button class="btn primary" type="submit">${label}</button></div>`;
-  const explanation='只记录本次真实表现。原题关卡通过不代表新题或整卷达标。';
   async function persistArchive(next){await ctx.saveArchive(next);ctx.render();}
   async function loadBanks(){if(!wordBank)wordBank=await fetch('./data/word-bank.json').then(r=>{if(!r.ok)throw Error('词库暂未加载，请重试');return r.json();});if(!findBank)findBank=await fetch('./data/find-bank.json').then(r=>{if(!r.ok)throw Error('找数素材暂未加载');return r.json();});}
   function priorities(){return evidenceTasks(known(),S().reviews,raw(),S().profile,S().exam,new Date());}
   function priorityPanel(){const tasks=priorities();return `<section class="card"><div class="card-header"><h2>下一步，针对具体问题</h2>${mark('进入练习室','practice','','ghost small')}</div><div class="card-body">${tasks.length?tasks.map(t=>`<article class="review-card"><span class="pill ${t.evidenceLevel==='diagnose'?'amber':'blue'}">${t.evidenceLevel==='diagnose'?'先诊断':'有训练证据'}</span><h3>${esc(t.module)} · ${esc(t.topic||'原题复习')}</h3><p>${esc(t.why)}</p><p><strong>现在做：</strong>${esc(t.nextAction)}</p><div class="backup-actions">${t.legacyIds?.length?mark(`复习相关原题（${t.legacyIds.length}题）`,'priority-review',`data-ids="${esc(t.legacyIds.join(','))}"`):mark('记录同类新题验证','priority-record',`data-module="${esc(t.module)}" data-topic="${esc(t.topic)}" data-action-id="${esc(t.actionIds?.[0]||'')}"`)}</div></article>`).join(''):empty('先取得具体训练证据','记录一组新题的考点与结果，或导入旧复盘资料，才能提出具体任务。')}</div></section>`;}
-  function libraryToolbar(){return `<div class="backup-actions">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('批量添加题目','question-batch')}${mark('错因与复习统计','causes')}${mark('成语与词语','words')}</div>`;}
+  function libraryToolbar(){return `<div class="backup-actions">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('批量添加题目','question-batch')}${mark('错因与复习统计','causes')}${mark('成语与词语','words')}${mark('方法库与提示卡','methods')}${mark('统计／导出','insights')}</div>`;}
   const queueFilters=()=>({status:mode,...(module==='all'?{}:{module}),...(point?{point}:{}),...(cause?{cause}:{})});
   function renderPractice(){
     const all=getReviewQueue(raw(),todayKey(),{status:'all',...(module==='all'?{}:{module})});
     const queue=getReviewQueue(raw(),todayKey(),queueFilters()),pages=Math.max(1,Math.ceil(queue.length/12));queuePage=Math.min(queuePage,pages);const related=all.map(x=>x.question);
     return header('PRACTICE ROOM / 把旧积累接着用','今天，该把哪些题练稳。','复盘、关卡复习、找数与词语练习在同一处；每次记录继续保留。',mark('新增题目','add-question','','primary'))+`
     <div class="metric-grid"><div class="metric"><span>待复盘</span><strong class="metric-value">${all.filter(x=>x.question.status==='待复盘').length}</strong><span>先复原过程，确认具体问题</span></div><div class="metric"><span>到期原题</span><strong class="metric-value">${all.filter(x=>x.isDue).length}</strong><span>按原进度继续，不要求一次清空</span></div><div class="metric"><span>原题关卡已过</span><strong class="metric-value">${all.filter(x=>x.question.stage>=5||x.question.status==='已掌握').length}</strong><span>仍需未见题和整卷验证</span></div></div>
-    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(related.map(q=>q.cause).filter(Boolean))],cause)}${mark('开始本组5题','queue-start','','primary')}${mark('成语与词语','words')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}${mark('训练与错因统计','causes')}</div>
+    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(related.map(q=>q.cause).filter(Boolean))],cause)}${mark('开始本组5题','queue-start','','primary')}${mark('成语与词语','words')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}${mark('训练与错因统计','causes')}${mark('方法库','methods')}${mark('批量收题','question-batch')}${mark('统计／导出','insights')}</div>
     <div class="review-list queue-list">${queue.length?queue.slice((queuePage-1)*12,queuePage*12).map(({question:q,isDue,isStubborn,latestReview})=>`<article class="review-card"><div class="split"><span class="pill ${isStubborn?'amber':'muted'}">${q.stage>=5?'原题关卡通过':q.status==='待复盘'?'待复盘':`第${q.stage}关${isDue?' · 到期':''}`}</span><span class="hint">${esc(q.nextReview||'复盘后安排')}</span></div><h3>${esc(q.module)} · ${esc(q.point||'考点待确认')}</h3><p>${esc(q.paper)} · 第${esc(q.qno||'—')}题</p><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><div class="backup-actions">${mark('独立复习','original',`data-id="${esc(q.id)}"`,'primary small')}${mark('编辑复盘','edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${mark('重刷此题','rescreen',`data-id="${esc(q.id)}"`,'ghost small')}</div></article>`).join(''):empty('当前范围没有待处理题目','可以切换范围，或从旧备份批量导入已有题目。')}</div><div class="pagination">${mark('上一页','queue-page',`data-page="${queuePage-1}" ${queuePage===1?'disabled':''}`)}<span>${queuePage} / ${pages} · ${queue.length}题</span>${mark('下一页','queue-page',`data-page="${queuePage+1}" ${queuePage===pages?'disabled':''}`)}</div>`;
   }
   function renderCauses(){
@@ -40,21 +43,17 @@ export function createStudyFeatures(ctx){
     return header('FEEDBACK / 复盘与训练统计','把反复的问题，变成一次改进。','题目出现次数与原题复习日志分开统计；错题占比不能当作整个考点错误率。',mark('回练习室','practice'))+`
     <div class="metric-grid"><div class="metric"><span>原题复习记录</span><strong class="metric-value">${logs.length}</strong><span>旧记录与新练习均保留</span></div><div class="metric"><span>找数／计算记录</span><strong class="metric-value">${find.length+train.length}</strong><span>基本功练习，不纳入新题分数</span></div><div class="metric"><span>词语复习记录</span><strong class="metric-value">${words.length}</strong><span>回忆与辨析分别练习</span></div></div><div class="module-grid">${stats.groups.map(g=>`<article class="card review-card"><h3>${esc(g.cause||'错因待诊断')}${g.calcCause?` · ${esc(g.calcCause)}`:''}</h3><p>${g.count}道题；${g.reviewFailureCount}次复习未通过；${g.recentFailureCount}道题最近仍失败。</p><div class="backup-actions">${mark('复习这些题','priority-review',`data-ids="${esc(g.legacyIds.join(','))}"`)}${mark('共用一个改进动作','shared-action',`data-ids="${esc(g.legacyIds.join(','))}" data-cause="${esc(g.calcCause||g.cause)}"`)}</div></article>`).join('')}</div><section class="card"><div class="card-header"><h2>最近基本功练习</h2></div><div class="card-body">${[...find.map(x=>({...x,label:'找数'})),...train.map(x=>({...x,label:'计算'}))].slice(-12).reverse().map(x=>`<p>${esc(x.date||'旧记录')} · ${x.label} · ${esc(x.correct??x.right??'—')}/${esc(x.total??'—')} · ${esc(x.seconds??'未知')}秒</p>`).join('')||'<p>尚无基本功练习记录。</p>'}</div></section>`;
   }
-  function questionImage(id,label){if(!id)return '';return raw()._images?.[id]?ctx.imageMarkup(id,label):`<p class="notice amber">${esc(label)}暂缺，原引用 ${esc(id)} 已保留，需补回图片后核对。</p>`;}
-  function questionImages(q,type){const primary=q[`${type}ImageId`],additional=Object.values(q[`${type}ImageIds`]||{});return [...new Set([primary,...additional].filter(Boolean))].map(id=>questionImage(id,type==='material'?'材料图片':'题干图片')).join('');}
-  function noteImages(q){return [...new Set(Object.values(q.noteImageIds||{}).filter(Boolean))].map(id=>questionImage(id,'复盘笔记图片')).join('');}
-  function renderQuestion(q,hiddenAnswer=true){return `<p class="muted">${esc(q.paper||'个人题目')} · 第${esc(q.qno||'—')}题 · ${esc(q.point||'考点待确认')}</p><div class="original-stem">${esc(q.material||'')}</div>${questionImages(q,'material')}<div class="original-stem">${esc(q.stem||'')}</div>${questionImages(q,'stem')}<div class="answer-options">${Array.from({length:4},(_,i)=>`${mark(`${'ABCD'[i]}. ${esc(q.options?.[i]||'')}`,'choose-answer',`data-value="${'ABCD'[i]}"`,'secondary answer-option')}${questionImage(q.optionImageIds?.[i]||q.optionImageIds?.['ABCD'[i]],`选项${'ABCD'[i]}图片`)}`).join('')}</div>${hiddenAnswer?'':`<div class="notice"><strong>原答案：${esc(q.correctAnswer)}</strong><p>原作答：${esc(q.myAnswer)}</p>${Object.entries(q.steps||{}).filter(([,value])=>value).map(([key,value])=>`<p>${esc(({time:'时间条件',subject:'主体／对象',qtype:'题型／关系'})[key]||key)}：${esc(value)}</p>`).join('')}<p>${esc((q.notes||[]).join('\n'))}</p>${noteImages(q)}</div>`}`;}
-  function openOriginal(ids,index=0){const q=raw().wrongQuestions.find(q=>q.id===ids[index]);if(!q){notify('没有可复习的题目');return;}reviewSession={ids,index,id:q.id,start:Date.now(),answer:null,attemptId:uuid(),revealed:false};openModal(`原题独立复习 · ${index+1}/${ids.length}`,`${renderQuestion(q)}<p id="chosen-answer" class="hint">先独立选择答案，再查看原解析；没有选项的图片题可以在下方填写。</p><div class="form-grid">${select('我的答案','original-answer',[['','选择A／B／C／D'],...'ABCD'], '')}</div><div class="backup-actions">${mark('作答后查看依据','reveal-original','','primary')}${mark('暂时跳过','skip-original')}</div><p class="hint">${explanation}</p>`);}
-  function revealOriginal(){
-    if(!reviewSession)return;const input=$('[name="original-answer"]');reviewSession.answer=input?.value??reviewSession.answer;if(!reviewSession.answer){notify('请先选择本次答案');return;}
-    const q=raw().wrongQuestions.find(q=>q.id===reviewSession.id),answer=String(q.correctAnswer||'').trim().toUpperCase(),standard=/^[ABCD]$/.test(answer),correct=standard&&reviewSession.answer===answer;reviewSession.revealed=true;
-    openModal('核对依据，再确认本次结果',`${renderQuestion(q,false)}<p class="notice ${correct?'':'amber'}">本次选择 ${reviewSession.answer}；${standard?(correct?'答案正确，继续核对依据。':'答案不一致，请复原哪一步出了问题。'):'原答案格式待核对，本次不升级关卡。'}</p><form id="study-original-form"><div class="form-grid">${field('本次用时（秒，未知留空）','seconds',Math.max(1,Math.round((Date.now()-reviewSession.start)/1000)),'number','min="1" step="1"')}${select('本次主要错因','cause',['',...new Set([...causeOptions(q.module),q.cause].filter(Boolean))],q.cause||'')}${field('细分原因（选填）','calcCause',q.calcCause||'')}</div>${check('我是在查看答案之前独立完成的','independent')}${area('关键依据或下次动作','explanation','','说明条件、关系、列式或误选项，不能只写“会了”。')}<p class="hint">${reviewSession.kind==='rescreen'?'重刷仅记录筛查结果，不升级原题关卡或改动原复习日期。':'只有独立作答正确，并写出关键依据，才推进原题关卡。'}</p>${finish('保存本次复习')}</form>`);
+  async function saveReviewAction(payload){
+    const result=linkReviewAction(S(),payload,uuid());
+    if(result){ctx.saveState();ctx.render();}
+    return result;
   }
-  function causeOptions(module){return module==='资料分析'?['审题错','找错数据','公式错','方法错','计算错','知识空白','方向搞反']:['审题错','知识空白','关系识别错','依据定位错','选项辨析错','方法错','时间分配'];}
-  function openQuestion(id=null){
-    const q=raw().wrongQuestions.find(q=>q.id===id)||{id:uuid(),createdAt:todayKey(),module:'资料分析',point:'',paper:'',qno:'',stem:'',material:'',options:['','','',''],myAnswer:'',correctAnswer:'',cause:'',calcCause:'',steps:{time:'',subject:'',qtype:''},notes:[],status:'待复盘',stage:0};questionContext={id,q,new:!id,images:{}};
-    openModal(id?'编辑题目与复盘':'新增题目：粘贴文字或选择截图',`<form id="study-question-form"><div class="form-grid">${select('模块','module',MODULES.filter(m=>m!=='整卷模考'),q.module)}${field('考点','point',q.point,'text','required')}${field('来源／试卷','paper',q.paper)}${field('原题号','qno',q.qno)}${area('题干（有题图可留空）','stem',q.stem)}${area('共享材料（选填）','material',q.material)}${questionImages(q,'material')}<label class="field full-width"><span>新增材料截图（已有图片保留）</span><input type="file" name="materialImage" accept="image/png,image/jpeg,image/webp"></label>${questionImages(q,'stem')}<label class="field full-width"><span>题干截图（保留图片，可识别后核对）</span><input type="file" name="stemImage" accept="image/png,image/jpeg,image/webp"></label>${(q.options||['','','','']).map((o,i)=>field(`选项 ${'ABCD'[i]}`,`option${i}`,o)).join('')}${select('我的原作答','myAnswer',[['','未记录'],...'ABCD'],q.myAnswer)}${select('正确答案','correctAnswer',[['','待核对'],...'ABCD'],q.correctAnswer)}${select('主要错因','cause',[['','待诊断'],...new Set([...causeOptions(q.module),q.cause].filter(Boolean))],q.cause)}${field('计算／判断细分原因','calcCause',q.calcCause||'')}${field('时间条件','stepTime',q.steps?.time||'')}${field('主体／对象','stepSubject',q.steps?.subject||'')}${field('题型／关系','stepType',q.steps?.qtype||'')}${area('原解法、依据与笔记','notes',(q.notes||[]).join('\n'))}${noteImages(q)}<label class="field full-width"><span>新增笔记图片（可多选，已有引用保留）</span><input type="file" name="noteImages" multiple accept="image/png,image/jpeg,image/webp"></label></div><div class="backup-actions">${mark('识别已选题图','question-ocr')}</div><p id="question-ocr-status" class="hint">已导入的原材料图、选项图和笔记图继续保留。</p>${finish('保存题目与复盘')}</form>`);
-  }
+  const workbench=createRedoWorkbench({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,
+    onSaved:saveReviewAction,openTransfer:async payload=>{const action=await saveReviewAction(payload);if(action)ctx.openReview(action.id);else notify('先留下具体改进动作，再确定同类新题的验证条件。');}});
+  const capture=createQuestionCapture({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,onSaved:()=>ctx.render()});
+  const insights=createReviewInsights({getArchive:raw,imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>workbench.open(ids)});
+  const openOriginal=(ids,index=0,kind='original')=>workbench.open(ids,index,kind);
+  const openQuestion=id=>capture.open(id);
   function openBatch(kind='reports'){
     batch={kind,candidates:[],images:[],sourceText:''};
     openModal(kind==='reports'?'整组录入：粘贴报告或选择文件':'批量添加题目：保留原题与原始来源',`<form id="study-batch-source"><div class="form-grid">${field('这批资料的共同来源（可补充）','source','','text','placeholder="如：粉笔某场模考"')}${field('练习日期','date',todayKey(),'date','required')}${area(kind==='reports'?'粘贴报告文字或表格':'粘贴含表头的题目表格','text','',kind==='reports'?'模块\t题量\t答对\t分钟\n资料分析\t20\t17\t25\n言语理解\t30\t21\t28':'模块\t考点\t来源\t题号\t题干\tA\tB\tC\tD\t正确答案\t我的答案')}<label class="field full-width"><span>截图／PDF／Excel／CSV／文本（可多选）</span><input id="study-batch-files" type="file" multiple accept="image/png,image/jpeg,image/webp,.pdf,.xlsx,.xls,.csv,.tsv,.txt"></label></div><p class="hint">先提取文字，再核对候选内容。未读出的题量、答案、耗时保持待补；截图识别在本设备运行，首次需要下载识别组件。</p><div id="batch-progress" role="status"></div><div class="form-error" role="alert"></div><div class="form-actions">${mark('读取所选文件','read-files')}${mark('取消识别','cancel-read','','ghost')}<button class="btn primary" type="submit">生成核对清单</button></div></form>`);
@@ -118,7 +117,6 @@ export function createStudyFeatures(ctx){
       stopDrill();openModal('本组基本功练习已保存',`<p>${record.correct}/${record.total} 正确 · ${record.seconds}秒。</p><p>查看错误环节，随后在未见题中验证是否有改善。</p>${mark('查看训练统计','causes')}`);
     }finally{session.saving=false;}
   }
-  async function fileData(file){if(!file)return null;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>10*1024*1024)throw Error('请选择10MB以内的PNG、JPEG或WebP图片');return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
   async function act(b){
     const name=b.dataset.action.slice(6),id=b.dataset.id;
     if(name==='practice'){document.querySelector('#modal').close();location.hash='practice';ctx.render();}
@@ -126,26 +124,21 @@ export function createStudyFeatures(ctx){
     if(name==='add-question')openQuestion();
     if(name==='edit-question')openQuestion(id);
     if(name==='batch')openBatch();
-    if(name==='question-batch')openBatch('questions');
+    if(name==='question-batch')capture.openImport();
+    if(name==='methods')workbench.openMethods();
+    if(name==='insights')insights.open();
     if(name==='original')openOriginal([id]);
-    if(name==='rescreen'){openOriginal([id]);reviewSession.kind='rescreen';}
+    if(name==='rescreen')openOriginal([id],0,'rescreen');
     if(name==='queue-page'){queuePage=Number(b.dataset.page);ctx.render();}
-    if(name==='queue-start'){const ids=getReviewQueue(raw(),todayKey(),queueFilters()).slice(0,5).map(x=>x.question.id);if(!ids.length){notify('当前没有符合范围的题目');return;}openOriginal(ids);if(mode==='rescreen')reviewSession.kind='rescreen';}
+    if(name==='queue-start'){const ids=getReviewQueue(raw(),todayKey(),queueFilters()).slice(0,5).map(x=>x.question.id);if(!ids.length){notify('当前没有符合范围的题目');return;}openOriginal(ids,0,mode==='rescreen'?'rescreen':'original');}
     if(name==='priority-review')openOriginal(b.dataset.ids.split(',').slice(0,5));
     if(name==='priority-record')ctx.openRecord(null,{module:MODULES.includes(b.dataset.module)?b.dataset.module:'资料分析',topic:b.dataset.topic||'',actionIds:b.dataset.actionId?[b.dataset.actionId]:[]});
     if(name==='shared-action'){const ids=b.dataset.ids.split(','),questions=raw().wrongQuestions.filter(q=>ids.includes(q.id)),topics=[...new Set(questions.map(q=>q.point))];ctx.openReview(null,{module:questions[0]?.module||'资料分析',topic:topics.length===1?topics[0]:'',cause:b.dataset.cause,legacyIds:ids,legacyId:ids[0],evidence:`关联${ids.length}道原题：${questions.map(q=>`${q.paper}第${q.qno}题`).join('、')}`});}
-    if(name==='choose-answer'&&reviewSession&&!reviewSession.revealed){reviewSession.answer=b.dataset.value;$('[name="original-answer"]').value=b.dataset.value;$('#chosen-answer').textContent=`已选择 ${b.dataset.value}，确认完成后再查看依据。`;}
-    if(name==='reveal-original')revealOriginal();
-    if(name==='skip-original'&&reviewSession){const {ids,index,kind}=reviewSession;if(index+1<ids.length){openOriginal(ids,index+1);reviewSession.kind=kind;}else{$('#modal').close();reviewSession=null;notify('本组已结束，跳过的题目保留原进度。');}}
     if(name==='read-files'){
       const files=$('#study-batch-files').files;if(!files.length){notify('请先选择文件');return;}b.disabled=true;ocrController=new AbortController();
       try{const result=await readStudyFiles(files,p=>{if($('#batch-progress'))$('#batch-progress').textContent=`${p.phase} ${Math.round((p.progress||0)*100)}%`;},ocrController.signal);if(!$('#study-batch-source'))return;const f=$('#study-batch-source');f.elements.text.value=[f.elements.text.value,result.text].filter(Boolean).join('\n');batch.images.push(...result.images);$('#batch-progress').textContent=result.warnings.join('；')||'已提取文字，请核对后生成清单。';}finally{b.disabled=false;ocrController=null;}
     }
     if(name==='cancel-read'){ocrController?.abort();notify('已取消读取；已经提取的文字保留。');}
-    if(name==='question-ocr'){
-      const form=$('#study-question-form'),file=form.elements.stemImage.files[0];if(!file){notify('请先选择题干截图');return;}b.disabled=true;
-      try{const result=await readStudyFiles([file],p=>{if($('#question-ocr-status'))$('#question-ocr-status').textContent=p.phase;});if(!$('#study-question-form'))return;form.elements.stem.value=[form.elements.stem.value,result.text].filter(Boolean).join('\n');$('#question-ocr-status').textContent='已提取文字。请自行核对题干、选项、数字和单位，原图会一并保存。';}finally{b.disabled=false;}
-    }
     if(name==='words')await openWords();
     if(name==='word')openWord(b.dataset.term);
     if(name==='word-reveal')revealWord();
@@ -162,24 +155,8 @@ export function createStudyFeatures(ctx){
   document.addEventListener('change',event=>{const el=event.target;if(el.name==='queue-mode'){mode=el.value;queuePage=1;ctx.render();}if(el.name==='queue-module'){module=el.value;point='';cause='';queuePage=1;ctx.render();}if(el.name==='queue-point'){point=el.value;queuePage=1;ctx.render();}if(el.name==='queue-cause'){cause=el.value;queuePage=1;ctx.render();}if(el.id==='word-filter')renderWordList();const candidate=/^(\d+):(selected|module)$/.exec(el.name||'');if(candidate&&el.closest('#study-batch-confirm'))syncBatchCandidate(Number(candidate[1]));});
   document.addEventListener('input',event=>{if(event.target.id==='word-search')renderWordList();});
   document.addEventListener('submit',async event=>{
-    const form=event.target;if(!['study-question-form','study-original-form','study-batch-source','study-batch-confirm','study-calc-form'].includes(form.id))return;event.preventDefault();if(form.dataset.saving==='true')return;form.dataset.saving='true';const data=Object.fromEntries(new FormData(form)),submit=form.querySelector('[type="submit"]');if(submit)submit.disabled=true;
+    const form=event.target;if(!['study-batch-source','study-batch-confirm','study-calc-form'].includes(form.id))return;event.preventDefault();if(form.dataset.saving==='true')return;form.dataset.saving='true';const data=Object.fromEntries(new FormData(form)),submit=form.querySelector('[type="submit"]');if(submit)submit.disabled=true;
     try{
-      if(form.id==='study-question-form'){
-        const editing=questionContext;
-        const patch={module:data.module,point:data.point.trim(),paper:data.paper.trim(),qno:data.qno.trim(),stem:data.stem,material:data.material,options:[0,1,2,3].map(i=>data[`option${i}`]||''),myAnswer:data.myAnswer,correctAnswer:data.correctAnswer,cause:data.cause,calcCause:data.calcCause,steps:{...editing.q.steps,time:data.stepTime,subject:data.stepSubject,qtype:data.stepType},notes:data.notes.split('\n').filter(Boolean)};
-        const images={};
-        for(const type of ['stem','material']){const image=await fileData(form.elements[`${type}Image`]?.files[0]);if(image){const id=`img-${uuid()}`;images[id]=image;if(editing.q[`${type}ImageId`])patch[`${type}ImageIds`]=[...Object.values(editing.q[`${type}ImageIds`]||{}),id];else patch[`${type}ImageId`]=id;}}
-        const notes=Array.from(form.elements.noteImages?.files||[]);if(notes.length){const refs=Array.isArray(editing.q.noteImageIds)?[...editing.q.noteImageIds]:{...(editing.q.noteImageIds||{})};let index=Math.max(-1,...Object.keys(refs).filter(key=>/^\d+$/.test(key)).map(Number))+1;for(const file of notes){const image=await fileData(file),id=`img-${uuid()}`;images[id]=image;refs[index++]=id;}patch.noteImageIds=refs;}
-        if(Object.keys(images).length)patch.images=images;
-        const errors=validateQuestionPatch(patch,editing.q);if(errors.length)throw Error(errors.join('；'));
-        const next=editing.new?addQuestion(raw(),{...editing.q,...patch}):editQuestion(raw(),editing.id,patch);await persistArchive(next);if(form.isConnected)$('#modal').close();notify('题目与复盘已保存，已有图片和关联保持。');
-      }
-      if(form.id==='study-original-form'){
-        const q=raw().wrongQuestions.find(q=>q.id===reviewSession.id),answer=String(q.correctAnswer||'').trim().toUpperCase(),correct=/^[ABCD]$/.test(answer)&&answer===reviewSession.answer;
-        const attempt={attemptId:reviewSession.attemptId,date:todayKey(),correct,seconds:data.seconds===''?null:Number(data.seconds),independent:!!data.independent,explained:!!data.explanation?.trim(),explanation:data.explanation?.trim()||'',cause:data.cause,calcCause:data.calcCause};
-        const next=reviewSession.kind==='rescreen'?recordRescreenReview(raw(),q.id,attempt):recordOriginalReview(raw(),q.id,attempt);await persistArchive(next);
-        const {ids,index,kind}=reviewSession;if(index+1<ids.length){openOriginal(ids,index+1);reviewSession.kind=kind;}else{$('#modal').close();reviewSession=null;notify(kind==='rescreen'?'本组重刷结果已记录，请按筛查结果继续复盘。':'本组原题复习已记录，下一次日期已按实际结果更新。');}
-      }
       if(form.id==='study-batch-source'){
         batch.source=data.source.trim();batch.date=data.date;batch.sourceText=data.text;
         if(!data.text.trim())throw Error('请粘贴文字，或先读取所选文件');
@@ -192,5 +169,5 @@ export function createStudyFeatures(ctx){
     }catch(error){const box=form.querySelector('.form-error');if(box)box.textContent=error.message;else notify(error.message);}
     finally{delete form.dataset.saving;if(submit?.isConnected)submit.disabled=false;}
   });
-  return {renderPractice,renderCauses,priorityPanel,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords};
+  return {renderPractice,renderCauses,priorityPanel,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords,weekPanel:insights.weekPanel};
 }

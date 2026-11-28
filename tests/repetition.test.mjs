@@ -79,10 +79,10 @@ test('编辑保留未知字段、缺图引用及原日志，步骤局部更新�
   assert.deepEqual(raw, before);
 });
 
-test('题目编辑校验必须的题干/图片、模块、考点、四选项和笔记数组', () => {
+test('收题可暂不分类，仍校验题干/图片、四选项和笔记数组', () => {
   const existing = question();
   for (const patch of [
-    { stem: '' }, { module: '' }, { point: '' }, { id: 'changed' },
+    { stem: '' }, { id: 'changed' },
     { options: ['仅一个'] }, { options: ['A', 'B', 'C', 4] },
     { notes: '不能用单个字符串替代笔记数组' }, { notes: null }, { steps: { time: 12 } },
   ]) {
@@ -90,8 +90,41 @@ test('题目编辑校验必须的题干/图片、模块、考点、四选项和�
     assert.throws(() => editQuestion(backup(), 'q1', patch), TypeError);
   }
   assert.deepEqual(validateQuestionPatch({ stem: '', stemImageId: 'image', notes: [] }, existing), []);
+  assert.deepEqual(validateQuestionPatch({ stem: '', questionImageId: 'whole-image' }, existing), []);
   assert.deepEqual(validateQuestionPatch({ cause: '审题错' }, existing), []);
+  assert.deepEqual(validateQuestionPatch({ module: '', point: '' }, existing), []);
   assert.throws(() => editQuestion(backup(), 'absent', { cause: '' }), /没有找到/);
+});
+
+test('记忆、猜答、提示作答即使答案正确也不能升级关卡', () => {
+  for (const recallMode of ['remembered', 'guess', 'assisted']) {
+    const result = recordOriginalReview(backup(), 'q1', attempt({ recallMode, preAnswerExplanation: '冻结的原始依据' }));
+    assert.equal(q(result).stage, 0);
+    assert.equal(result.reviewRecords[0].passed, false);
+    assert.equal(result.reviewRecords[0].recallMode, recallMode);
+    assert.equal(result.reviewRecords[0].preAnswerExplanation, '冻结的原始依据');
+  }
+});
+
+test('正确复习不累加旧错因复发次数', () => {
+  const raw = backup({ wrongQuestions: [question({ causeRepeatCount: 1, lastCause2: '截位不统一' })] });
+  const result = recordOriginalReview(raw, 'q1', attempt({ calcCause: '截位不统一' }));
+  assert.equal(q(result).causeRepeatCount, 1);
+  assert.equal(q(result).stubbornCause, undefined);
+});
+
+test('未到间隔日期的正确重做只能练习，不能同日连闯三关', () => {
+  const first = recordOriginalReview(backup(), 'q1', attempt());
+  const early = recordOriginalReview(first, 'q1', attempt({ attemptId: 'early' }));
+  assert.equal(q(early).stage, 2);
+  assert.equal(q(early).nextReview, '2026-12-01');
+  assert.equal(early.reviewRecords.at(-1).passed, true);
+  assert.equal(early.reviewRecords.at(-1).intervalReady, false);
+  const due = recordOriginalReview(early, 'q1', attempt({ attemptId: 'due', date: '2026-12-01' }));
+  assert.equal(q(due).stage, 3);
+  const retry = recordOriginalReview(due, 'q1', attempt({ attemptId: 'retry', date: '2026-12-01' }));
+  assert.equal(q(retry).stage, 3);
+  assert.equal(q(retry).nextReview, '2026-12-08');
 });
 
 test('文字或图片录入从待复盘开始，不凭录入增加练习数，重复ID不重复添加', () => {
