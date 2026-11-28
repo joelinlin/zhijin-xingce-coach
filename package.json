@@ -1,0 +1,17 @@
+{
+  "name": "zhijin-xingce-coach",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check dist/app.js && node --check dist/engine.mjs && node --check dist/legacy.mjs && node --check server.mjs && node --check backend/api.mjs && node --check backend/cloud-store.mjs && node --check backend/local-store.mjs && node --check dist/sync.mjs",
+    "build": "node scripts/build.mjs",
+    "db:generate": "drizzle-kit generate"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.10",
+    "drizzle-orm": "0.45.2"
+  }
+}

@@ -1,0 +1,68 @@
+import { validateBackup } from '../dist/engine.mjs';
+import { parseLegacy } from '../dist/legacy.mjs';
+
+export class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+const json = (value, status = 200) => new Response(JSON.stringify(value), {
+  status,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+});
+
+async function readJson(request, limit) {
+  if (!/^application\/json(?:;|$)/i.test(request.headers.get('content-type') || ''))
+    throw new HttpError(415, '请使用 JSON 格式提交');
+  if (Number(request.headers.get('content-length')) > limit) throw new HttpError(413, '上传内容超过容量限制');
+  const reader = request.body?.getReader();
+  if (!reader) throw new HttpError(400, '请求内容不能为空');
+  let size = 0, source = '';
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) { await reader.cancel(); throw new HttpError(413, '上传内容超过容量限制'); }
+    source += decoder.decode(value, { stream: true });
+  }
+  source += decoder.decode();
+  try { return JSON.parse(source); }
+  catch { throw new HttpError(400, 'JSON 格式不正确'); }
+}
+
+export function createApiHandler(store, identify, mode = 'cloud') {
+  return async request => {
+    try {
+      const url = new URL(request.url);
+      const userId = identify(request);
+      if (typeof userId !== 'string' || !userId.trim()) throw new HttpError(401, '请先登录后再同步');
+      if (url.pathname === '/api/session') {
+        if (request.method !== 'GET') throw new HttpError(405, '不支持此请求方式');
+        return json({ authenticated: true, mode, userId });
+      }
+      const kind = url.pathname === '/api/state' ? 'state' : url.pathname === '/api/legacy' ? 'legacy' : null;
+      if (!kind) throw new HttpError(404, '接口不存在');
+      if (request.method === 'GET') return json(await store.get(userId, kind));
+      if (request.method !== 'PUT') throw new HttpError(405, '不支持此请求方式');
+      if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site')
+        throw new HttpError(403, '请从当前应用内保存数据');
+      if (request.headers.has('x-sync-user-id') && request.headers.get('x-sync-user-id') !== userId)
+        throw new HttpError(409, '登录身份已变化，请确认当前账号后再同步');
+      const body = await readJson(request, (kind === 'state' ? 4 : 40) * 1024 * 1024);
+      if (!body || !Number.isSafeInteger(body.revision) || body.revision < 0)
+        throw new HttpError(400, '同步版本无效，请先读取最新数据');
+      const value = body[kind === 'state' ? 'state' : 'archive'];
+      if (kind === 'state') {
+        const errors = validateBackup(value);
+        if (errors.length) throw new HttpError(400, errors.slice(0, 3).join('；'));
+      } else {
+        try { parseLegacy(value); }
+        catch (error) { throw new HttpError(400, error.message); }
+      }
+      const revision = await store.put(userId, kind, body.revision, value);
+      return json({ revision });
+    } catch (error) {
+      return json({ error: error instanceof HttpError ? error.message : '同步服务暂时不可用，请保留本机数据后重试' }, error instanceof HttpError ? error.status : 500);
+    }
+  };
+}

@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+.env*
+test-results/
+.local-data/
+dist/server/
+dist/.openai/
