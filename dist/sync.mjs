@@ -59,7 +59,7 @@ async function remoteValue(fetcher, path, field) {
   return data;
 }
 function hasLocalEvidence(state) {
-  return ['records', 'reviews', 'reviewRecords', 'verified'].some(key => {
+  return ['records', 'reviews', 'reviewRecords', 'verified', 'reviewDrafts'].some(key => {
     const value = state?.[key];
     return Array.isArray(value) ? value.length > 0 : isObject(value) && Object.keys(value).length > 0;
   });

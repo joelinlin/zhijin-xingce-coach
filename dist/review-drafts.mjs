@@ -5,7 +5,7 @@ export function createReviewDraftBridge({ getState, saveState, notify = () => {}
   function changed(payload) {
     if (!payload?.questionId || !payload.draft?.attemptId || completed.has(payload.draft.attemptId)) return;
     const signature = JSON.stringify({ questionId: payload.questionId, kind: payload.kind,
-      draft: { ...payload.draft, elapsedMs: 0, updatedAt: null }, ink: payload.ink });
+      draft: { ...payload.draft, elapsedMs: 0, updatedAt: null }, ink: payload.ink, questionInk: payload.questionInk });
     const state = getState();
     state.reviewDrafts ??= {};
     state.reviewDrafts[payload.questionId] = { ...structuredClone(payload), updatedAt: new Date().toISOString() };

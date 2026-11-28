@@ -112,7 +112,7 @@ try {
     if (hasReal) { assert.equal(original.wrongQuestions.length, 70); assert.equal(original.reviewRecords.length, 69); assert.equal(Object.keys(original._images).length, 30); }
   });
   await navigatePractice();
-  await step('real question material images load with zoom and drawing backgrounds', async () => {
+  await step('real question material images load with zoom and direct annotation', async () => {
     const q = original.wrongQuestions.find(q => q.point && original._images[q.materialImageId || q.stemImageId]);
     if (!q) return;
     await page.locator('[name="queue-point"]').selectOption(q.point);
@@ -126,8 +126,8 @@ try {
     await button('zoom-in').click();
     assert.equal(await page.locator('.rw-zoom img').evaluate(img => img.style.width), '125%');
     await button('zoom-close').click();
-    await button('background').first().click();
-    assert.equal(await page.locator('.ink-background').isVisible(), true);
+    await button('annotate').first().click();
+    assert.equal(await page.locator('[data-rw-question-surface]').isVisible(), true);
     await layout('real material with drawing background');
     await closeModal();
     await page.locator('[name="queue-point"]').selectOption(point);
@@ -147,6 +147,7 @@ try {
     assert.equal(await page.locator('.rw-result').count(), 0);
   });
   await step('canvas pen, undo/redo, reversible clear and touch-versus-pen modes preserve vectors', async () => {
+    await page.locator('.rw-ink-details > summary').click();
     const canvas = page.locator('.ink-sheet canvas');
     await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
@@ -200,10 +201,10 @@ try {
   await step('submitted answer is frozen and independent evidence advances the original gate once', async () => {
     await button('commit').click(); await page.locator('.rw-result').waitFor();
     assert.match(await page.locator('.rw-result').innerText(), /本次 A.*正确答案 A/);
-    assert.equal(await button('answer').count(), 0);
+    assert.equal(await button('answer', ':enabled').count(), 0);
     const submitted = (await draft(ids[0])).committed;
     await page.reload({ waitUntil: 'networkidle' }); await navigatePractice(); await open(ids[0]);
-    assert.equal(await button('answer').count(), 0);
+    assert.equal(await button('answer', ':enabled').count(), 0);
     assert.deepEqual((await draft(ids[0])).committed, submitted);
     await page.locator('[name="canExplain"]').check();
     await saveAndWait(ids[0], 1);

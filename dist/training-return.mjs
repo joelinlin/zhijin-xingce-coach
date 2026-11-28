@@ -25,3 +25,19 @@ export function returnTrainingMistakes(archive, session, date, uid) {
   }
   return { archive: result, ids, added };
 }
+
+
+export function findTrainingQuestion(archive, recordId, questionNo) {
+  return (archive.wrongQuestions || []).find(q => (q.sourceTrainingId === recordId && String(q.sourceTrainingQuestion) === String(questionNo)) || (q.trainingLinks || []).some(link => link.recordId === recordId && String(link.question) === String(questionNo)));
+}
+
+export function linkTrainingQuestion(archive, questionId, recordId, questionNo) {
+  if (!recordId || !Number.isInteger(Number(questionNo)) || Number(questionNo) < 1) throw Error('请确认训练记录和原题号');
+  const result = structuredClone(archive), question = result.wrongQuestions.find(q => q.id === questionId);
+  if (!question) throw Error('未找到要关联的原题，请先补齐题面');
+  const linked = findTrainingQuestion(result, recordId, questionNo);
+  if (linked && linked.id !== questionId) throw Error('这道训练题已关联另一道原题，请从回流清单继续');
+  question.trainingLinks ||= [];
+  if (!linked) question.trainingLinks.push({ recordId, question: Number(questionNo) });
+  return result;
+}

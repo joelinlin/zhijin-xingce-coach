@@ -144,6 +144,28 @@ export function applyMaterialEdit(raw, id, patch, relatedIds = []) {
 }
 const readBlob = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(Error('图片读取失败')); reader.readAsDataURL(blob); });
 function check(signal) { if (signal?.aborted) throw new DOMException('已取消读取', 'AbortError'); }
+export async function readQuestionOriginalPage(file, pageNo = 1, signal) {
+  if (!file || file.size > 10 * 1024 * 1024) throw Error('请选择10MB以内的原PDF或原页截图');
+  check(signal);
+  if (/^image\/(png|jpeg|webp)$/.test(file.type)) return { dataUrl: await readBlob(file), label: file.name };
+  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw Error('仅支持PDF、PNG、JPEG或WebP');
+  let pdfjs;
+  try { pdfjs = globalThis.pdfjsLib || await import(STUDY_FILE_DEPENDENCIES.pdf); } catch { throw Error('PDF组件下载失败，请联网重试或上传原页截图'); }
+  pdfjs.GlobalWorkerOptions.workerSrc = STUDY_FILE_DEPENDENCIES.pdfWorker;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false });
+  const abort = () => Promise.resolve(task.destroy()).catch(() => {});
+  signal?.addEventListener('abort', abort, { once: true });
+  let page, canvas;
+  try {
+    const pdf = await task.promise;
+    if (!Number.isInteger(Number(pageNo)) || Number(pageNo) < 1 || Number(pageNo) > pdf.numPages) throw Error(`此PDF共${pdf.numPages}页，请填写1—${pdf.numPages}之间的页码`);
+    check(signal); page = await pdf.getPage(Number(pageNo));
+    const viewport = page.getViewport({ scale: 1.5 }); canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise; check(signal);
+    return { dataUrl: canvas.toDataURL('image/jpeg', .9), label: `${file.name} · 第${pageNo}页`, pageNo:Number(pageNo), pages:pdf.numPages };
+  } finally { if(canvas){canvas.width=1;canvas.height=1;}page?.cleanup();signal?.removeEventListener('abort',abort);await Promise.resolve(task.destroy()).catch(()=>{}); }
+}
 async function readQuestionPdf(file, progress, signal) {
   let pdfjs;
   try { pdfjs = globalThis.pdfjsLib || await import(STUDY_FILE_DEPENDENCIES.pdf); } catch { throw Error('PDF组件下载失败，请联网重试或改用截图'); }

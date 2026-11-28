@@ -9,13 +9,13 @@ import { createReviewInsights } from './review-insights.mjs';
 import { linkReviewAction } from './coaching-link.mjs';
 import { createLearningCards } from './learning-cards.mjs';
 import { createReviewDraftBridge } from './review-drafts.mjs';
-import { returnTrainingMistakes } from './training-return.mjs';
+import { returnTrainingMistakes, findTrainingQuestion, linkTrainingQuestion } from './training-return.mjs';
 
 export function createStudyFeatures(ctx){
   const {esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid}=ctx;
   const $=s=>document.querySelector(s),S=()=>ctx.state(),L=()=>ctx.legacy();
   const raw=()=>L()?.raw||{version:'4.1.3',wrongQuestions:[],reviewRecords:[],findRecords:[],trainRecords:[],rescreenRecords:[],idioms:[],_images:{}};
-  let mode='due',module='all',point='',cause='',queuePage=1,wordBank=null,findBank=null,drill=null,batch=null,ocrController=null,wordContext=null,drillTimer=null,drillOwner=null;
+  let mode='due',module='all',point='',cause='',queuePage=1,wordBank=null,findBank=null,drill=null,batch=null,ocrController=null,wordContext=null,drillTimer=null,drillOwner=null,pendingTrainingCapture=null;
   function stopDrillTimer(){if(drillTimer!==null)clearInterval(drillTimer);drillTimer=null;}
   function stopDrill(){stopDrillTimer();drillOwner=null;drill=null;}
   const modal=$('#modal');
@@ -30,16 +30,53 @@ export function createStudyFeatures(ctx){
   async function persistArchive(next){await ctx.saveArchive(next);ctx.render();}
   async function loadBanks(){if(!wordBank)wordBank=await fetch('./data/word-bank.json').then(r=>{if(!r.ok)throw Error('词库暂未加载，请重试');return r.json();});if(!findBank)findBank=await fetch('./data/find-bank.json').then(r=>{if(!r.ok)throw Error('找数素材暂未加载');return r.json();});}
   function priorities(){return evidenceTasks(known(),S().reviews,raw(),S().profile,S().exam,new Date());}
+  function draftEntries(){
+    const finished=new Set([...(raw().reviewRecords||[]),...(raw().rescreenRecords||[])].map(r=>r.attemptId));
+    return raw().wrongQuestions.map(question=>{
+      let payload=draftBridge.load(question.id),local;
+      try{local=JSON.parse(localStorage.getItem(`zhijin.redo.draft.v1:${question.id}`));}catch{}
+      if(local?.attemptId&&!finished.has(local.attemptId)&&(!payload||String(local.updatedAt||'')>String(payload.updatedAt||''))){payload={questionId:question.id,kind:payload?.kind||'original',draft:local,updatedAt:local.updatedAt};for(const [field,prefix] of [['ink','zhijin.ink.v1:'],['questionInk','zhijin.question-ink.v1:']])try{payload[field]=JSON.parse(localStorage.getItem(prefix+encodeURIComponent(`${question.id}:${local.attemptId}`)));}catch{}}
+      return payload?.draft?.attemptId&&!finished.has(payload.draft.attemptId)?{question,payload}:null;
+    }).filter(Boolean).sort((a,b)=>String(b.payload.updatedAt||'').localeCompare(String(a.payload.updatedAt||'')));
+  }
+  const trainingNumbers=record=>[...new Set(['wrongQuestions','blankQuestions','guessQuestions','slowQuestions'].flatMap(key=>String(record[key]||'').split(/[\s,，、;；]+/).filter(Boolean).map(Number)))].filter(n=>Number.isInteger(n)&&n>0&&n<=record.total).sort((a,b)=>a-b);
+  function taskPanel(){
+    const drafts=draftEntries(),words=raw().wordNotes||[],knowledge=raw().knowledgeCards||[],due=cards=>cards.filter(c=>!c.nextReview||c.nextReview<=todayKey()).length;
+    const pending=known().filter(r=>r.exam===S().exam).reduce((n,r)=>n+trainingNumbers(r).filter(q=>!findTrainingQuestion(raw(),r.id,q)).length,0);
+    return `<section class="card study-continuity"><div class="card-header"><h2>接着上次继续</h2><span class="hint">题目、草稿与个人积累</span></div><div class="card-body module-grid"><article><h3>复盘草稿 <span class="pill muted">${drafts.length}</span></h3><p class="hint">保存本轮答案、归因与笔迹；同一账号可接着做。</p>${mark(drafts.length?'查看并继续草稿':'查看草稿','drafts','','secondary small')}</article><article><h3>训练错题回流</h3><p class="hint">${pending?`${pending}道已登记异常题尚未关联原题。`:'找数、计算和外部训练的错题统一收回。'}先收齐题面，再独立重做。</p>${mark('打开回流清单','training-inbox','','secondary small')}</article><article><h3>个人词语／知识卡</h3><p class="hint">词语 ${words.length} 张（待回忆 ${due(words)}） · 知识 ${knowledge.length} 张（待回忆 ${due(knowledge)}）</p><div class="backup-actions">${mark('我的积累卡','personal-words','','secondary small')}${mark('知识问答卡','knowledge-cards','','secondary small')}</div></article></div></section>`;
+  }
+  function openDrafts(){
+    const entries=draftEntries();
+    openModal('复盘草稿 · 接着上次继续',`<p class="notice">${esc(ctx.syncStatus?.()||'草稿先保存本机，联网后随学习记录同步。')}。跨设备请使用同一账号；未上传的本机修改不会自动出现在另一台设备。</p><div class="review-list">${entries.map(({question:q,payload:p})=>`<article class="review-card"><span class="pill muted">${p.draft.committed?'已作答 · 待完成归因':'尚未提交独立作答'}</span><h3>${esc(q.paper||'个人题目')} · 第${esc(q.qno||'—')}题</h3><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><p class="hint">最近保存：${esc(p.updatedAt?new Date(p.updatedAt).toLocaleString('zh-CN'):'时间未记录')}</p>${mark('继续这份草稿','resume-draft',`data-id="${esc(q.id)}"`,'primary')}</article>`).join('')||'<p class="notice">当前没有未完成的复盘草稿。重做时选择“暂存”后，可从这里继续。</p>'}</div><div class="backup-actions">${button('立即同步','sync')}${button('关闭','close')}</div>`);
+  }
+  function openTrainingInbox(){
+    const basic=[...(raw().findRecords||[]),...(raw().trainRecords||[])].filter(r=>r.items&&r.results?.some(x=>!x.correct)).slice(-12).reverse();
+    const records=known().filter(r=>r.exam===S().exam).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,20);
+    openModal('训练错题回流 · 收题后再独立重做',`<p class="notice">已经有题面的练习可直接回流。粉笔报告只有题号与成绩时，需要补材料、题干和选项；不会根据统计数字编造题目。</p><h3>找数／计算基本功</h3>${basic.map(r=>`<article class="review-card"><p>${esc(r.date)} · ${r.type==='find'?'找数':'计算'} · ${r.correct}/${r.total}正确</p>${mark('错题回到独立复盘','drill-return',`data-id="${esc(r.id)}"`,'primary small')}</article>`).join('')||'<p class="hint">暂无保存了题面的基本功错题。</p>'}<h3>当前考试的训练与模考报告</h3>${records.map(r=>{const numbers=trainingNumbers(r);return `<article class="review-card"><h4>${esc(r.source)}</h4><p class="hint">${esc(r.date)} · ${esc(r.module)} · ${r.correct}/${r.total}正确</p><div class="backup-actions">${numbers.map(n=>mark(`第${n}题 · ${findTrainingQuestion(raw(),r.id,n)?'继续重做':'收齐原题'}`,'training-question',`data-record="${esc(r.id)}" data-question="${n}"`,'secondary small')).join('')}${mark(numbers.length?'补录其他题号':'补录错题题面','training-question',`data-record="${esc(r.id)}"`,'ghost small')}</div></article>`;}).join('')||'<p class="hint">当前考试暂无训练报告。先记录粉笔训练结果，或直接新增题目。</p>'}<div class="backup-actions">${mark('新增题目／截图','add-question')}${mark('批量添加原题','question-batch')}</div>`);
+  }
+  function openTrainingReturn(recordId,questionNo){
+    const record=known().find(r=>r.id===recordId);if(!record){notify('未找到这组训练记录。');return;}
+    const number=Number(questionNo)||'',linked=number&&findTrainingQuestion(raw(),recordId,number);
+    if(linked){openOriginal([linked.id]);return;}
+    const candidates=raw().wrongQuestions.slice().sort((a,b)=>Number(b.paper===record.source)-Number(a.paper===record.source));
+    openModal('关联原题 · 保留训练来源',`<p>${esc(record.source)} · ${esc(record.module)}</p><p class="notice">选择已有题不会重复收录；尚未收题可拍图或粘贴补齐。请亲自核对材料、题干和选项是否为同一道题。</p><label class="field"><span>这组训练中的原题号</span><input id="training-return-number" type="number" min="1" max="${record.total}" value="${number}" placeholder="1—${record.total}"></label>${candidates.length?`<label class="field"><span>关联已经收录的原题（请核对）</span><select id="training-return-existing"><option value="">请选择原题</option>${candidates.map(q=>`<option value="${esc(q.id)}">${esc(q.paper||'个人题目')} · 第${esc(q.qno||'—')}题 · ${esc(String(q.stem||'图片题').slice(0,50))}</option>`).join('')}</select></label><div class="backup-actions">${mark('确认同题，独立重做','training-link',`data-record="${esc(recordId)}"`,'primary')}</div>`:''}<div class="backup-actions">${mark('补录这道题的材料／题干／选项','training-capture',`data-record="${esc(recordId)}"`)}${mark('回到回流清单','training-inbox')}</div>`);
+  }
+  async function capturedQuestion(payload){
+    const context=pendingTrainingCapture;pendingTrainingCapture=null;ctx.render();
+    if(!context||payload.ids?.length!==1)return;
+    try{await persistArchive(linkTrainingQuestion(raw(),payload.ids[0],context.recordId,context.question));openOriginal(payload.ids);}
+    catch(error){notify(`题目已保存，训练关联待补：${error.message}`);}
+  }
   function priorityPanel(){const tasks=priorities();return `<section class="card"><div class="card-header"><h2>下一步，针对具体问题</h2>${mark('进入练习室','practice','','ghost small')}</div><div class="card-body">${tasks.length?tasks.map(t=>`<article class="review-card"><span class="pill ${t.evidenceLevel==='diagnose'?'amber':'blue'}">${t.evidenceLevel==='diagnose'?'先诊断':'有训练证据'}</span><h3>${esc(t.module)} · ${esc(t.topic||'原题复习')}</h3><p>${esc(t.why)}</p><p><strong>现在做：</strong>${esc(t.nextAction)}</p><div class="backup-actions">${t.legacyIds?.length?mark(`复习相关原题（${t.legacyIds.length}题）`,'priority-review',`data-ids="${esc(t.legacyIds.join(','))}"`):mark('记录同类新题验证','priority-record',`data-module="${esc(t.module)}" data-topic="${esc(t.topic)}" data-action-id="${esc(t.actionIds?.[0]||'')}"`)}</div></article>`).join(''):empty('先取得具体训练证据','记录一组新题的考点与结果，或导入旧复盘资料，才能提出具体任务。')}</div></section>`;}
-  function libraryToolbar(){return `<div class="backup-actions">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('批量添加题目','question-batch')}${mark('错因与复习统计','causes')}${mark('成语与词语','words')}${mark('我的积累卡','personal-words')}${mark('知识问答卡','knowledge-cards')}${mark('方法库与提示卡','methods')}${mark('统计／导出','insights')}</div>`;}
+  function libraryToolbar(){return taskPanel()+`<div class="backup-actions">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('批量添加题目','question-batch')}${mark('错因与复习统计','causes')}${mark('成语与词语','words')}${mark('方法库与提示卡','methods')}${mark('统计／导出','insights')}</div>`;}
   const queueFilters=()=>({status:mode,...(module==='all'?{}:{module}),...(point?{point}:{}),...(cause?{cause}:{})});
   function renderPractice(){
     const all=getReviewQueue(raw(),todayKey(),{status:'all',...(module==='all'?{}:{module})});
     const queue=getReviewQueue(raw(),todayKey(),queueFilters()),pages=Math.max(1,Math.ceil(queue.length/12));queuePage=Math.min(queuePage,pages);const related=all.map(x=>x.question);
-    return header('PRACTICE ROOM / 把旧积累接着用','今天，该把哪些题练稳。','复盘、关卡复习、找数与词语练习在同一处；每次记录继续保留。',mark('新增题目','add-question','','primary'))+`
+    return header('PRACTICE ROOM / 把旧积累接着用','今天，该把哪些题练稳。','复盘、关卡复习、找数与词语练习在同一处；每次记录继续保留。',mark('新增题目','add-question','','primary'))+taskPanel()+`
     <div class="metric-grid"><div class="metric"><span>待复盘</span><strong class="metric-value">${all.filter(x=>x.question.status==='待复盘').length}</strong><span>先复原过程，确认具体问题</span></div><div class="metric"><span>到期原题</span><strong class="metric-value">${all.filter(x=>x.isDue).length}</strong><span>按原进度继续，不要求一次清空</span></div><div class="metric"><span>原题关卡已过</span><strong class="metric-value">${all.filter(x=>x.question.stage>=5||x.question.status==='已掌握').length}</strong><span>仍需未见题和整卷验证</span></div></div>
-    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(related.map(q=>q.cause).filter(Boolean))],cause)}${mark('开始本组5题','queue-start','','primary')}${mark('成语与词语','words')}${mark('我的积累卡','personal-words')}${mark('知识问答卡','knowledge-cards')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}${mark('训练与错因统计','causes')}${mark('方法库','methods')}${mark('批量收题','question-batch')}${mark('统计／导出','insights')}</div>
-    <div class="review-list queue-list">${queue.length?queue.slice((queuePage-1)*12,queuePage*12).map(({question:q,isDue,isStubborn,latestReview})=>`<article class="review-card"><div class="split"><span class="pill ${isStubborn?'amber':'muted'}">${q.stage>=5?'原题关卡通过':q.status==='待复盘'?'待复盘':`第${q.stage}关${isDue?' · 到期':''}`}</span><span class="hint">${esc(q.nextReview||'复盘后安排')}</span></div><h3>${esc(q.module)} · ${esc(q.point||'考点待确认')}</h3><p>${esc(q.paper)} · 第${esc(q.qno||'—')}题</p><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><div class="backup-actions">${mark('独立复习','original',`data-id="${esc(q.id)}"`,'primary small')}${mark('编辑复盘','edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${mark('重刷此题','rescreen',`data-id="${esc(q.id)}"`,'ghost small')}</div></article>`).join(''):empty('当前范围没有待处理题目','可以切换范围，或从旧备份批量导入已有题目。')}</div><div class="pagination">${mark('上一页','queue-page',`data-page="${queuePage-1}" ${queuePage===1?'disabled':''}`)}<span>${queuePage} / ${pages} · ${queue.length}题</span>${mark('下一页','queue-page',`data-page="${queuePage+1}" ${queuePage===pages?'disabled':''}`)}</div>`;
+    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(related.map(q=>q.cause).filter(Boolean))],cause)}${mark('开始本组5题','queue-start','','primary')}${mark('成语与词语','words')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}${mark('训练与错因统计','causes')}${mark('方法库','methods')}${mark('批量收题','question-batch')}${mark('统计／导出','insights')}</div>
+    <div class="review-list queue-list">${queue.length?queue.slice((queuePage-1)*12,queuePage*12).map(({question:q,isDue,isStubborn,latestReview})=>`<article class="review-card"><div class="split"><span class="pill ${isStubborn?'amber':'muted'}">${q.stage>=5?'原题关卡通过':q.status==='待复盘'?'待复盘':`第${q.stage}关${isDue?' · 到期':''}`}</span><span class="hint">${esc(q.nextReview||'复盘后安排')}</span></div><h3>${esc(q.module)} · ${esc(q.point||'考点待确认')}</h3><p>${esc(q.paper)} · 第${esc(q.qno||'—')}题</p><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><div class="backup-actions">${mark('独立复习','original',`data-id="${esc(q.id)}"`,'primary small')}${mark('编辑复盘','edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${mark('选项图片补录','repair-options',`data-id="${esc(q.id)}"`,'ghost small')}${mark('PDF裁切修正','repair-crop',`data-id="${esc(q.id)}"`,'ghost small')}${mark('重刷此题','rescreen',`data-id="${esc(q.id)}"`,'ghost small')}</div></article>`).join(''):empty('当前范围没有待处理题目','可以切换范围，或从旧备份批量导入已有题目。')}</div><div class="pagination">${mark('上一页','queue-page',`data-page="${queuePage-1}" ${queuePage===1?'disabled':''}`)}<span>${queuePage} / ${pages} · ${queue.length}题</span>${mark('下一页','queue-page',`data-page="${queuePage+1}" ${queuePage===pages?'disabled':''}`)}</div>`;
   }
   function renderCauses(){
     const stats=aggregateCauses(raw()),logs=raw().reviewRecords||[],find=raw().findRecords||[],train=raw().trainRecords||[],words=raw().wordReviews||[];
@@ -53,16 +90,16 @@ export function createStudyFeatures(ctx){
     return result;
   }
   const draftBridge=createReviewDraftBridge({getState:S,saveState:ctx.saveState,notify});
-  const learningCards=createLearningCards({getArchive:raw,saveArchive:persistArchive,openModal,notify,onSaved:()=>ctx.render()});
+  const learningCards=createLearningCards({getArchive:raw,saveArchive:persistArchive,openModal,notify,onSaved:()=>ctx.render(),resumeQuestion:id=>openOriginal([id])});
   const workbench=createRedoWorkbench({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,
-    openQuestion:id=>capture.open(id),captureLearning:q=>learningCards.capture(q),loadDraft:draftBridge.load,onDraftChanged:draftBridge.changed,
+    openQuestion:(id,options)=>capture.open(id,options),captureLearning:q=>learningCards.capture(q),loadDraft:draftBridge.load,onDraftChanged:draftBridge.changed,
     onSaved:saveReviewAction,openTransfer:async payload=>{const action=await saveReviewAction(payload);if(action)ctx.openReview(action.id);else notify('先留下具体改进动作，再确定同类新题的验证条件。');}});
   window.addEventListener('pagehide',draftBridge.flush);
-  modal.addEventListener('close',draftBridge.flush);
-  const capture=createQuestionCapture({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,onSaved:()=>ctx.render()});
+  modal.addEventListener('close',()=>{draftBridge.flush();ctx.render();});
+  const capture=createQuestionCapture({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,onSaved:capturedQuestion});
   const insights=createReviewInsights({getArchive:raw,imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>workbench.open(ids)});
   const openOriginal=(ids,index=0,kind='original')=>workbench.open(ids,index,kind);
-  const openQuestion=id=>capture.open(id);
+  const openQuestion=id=>{pendingTrainingCapture=null;capture.open(id);};
   function openBatch(kind='reports'){
     batch={kind,candidates:[],images:[],sourceText:''};
     openModal(kind==='reports'?'整组录入：粘贴报告或选择文件':'批量添加题目：保留原题与原始来源',`<form id="study-batch-source"><div class="form-grid">${field('这批资料的共同来源（可补充）','source','','text','placeholder="如：粉笔某场模考"')}${field('练习日期','date',todayKey(),'date','required')}${area(kind==='reports'?'粘贴报告文字或表格':'粘贴含表头的题目表格','text','',kind==='reports'?'模块\t题量\t答对\t分钟\n资料分析\t20\t17\t25\n言语理解\t30\t21\t28':'模块\t考点\t来源\t题号\t题干\tA\tB\tC\tD\t正确答案\t我的答案')}<label class="field full-width"><span>截图／PDF／Excel／CSV／文本（可多选）</span><input id="study-batch-files" type="file" multiple accept="image/png,image/jpeg,image/webp,.pdf,.xlsx,.xls,.csv,.tsv,.txt"></label></div><p class="hint">先提取文字，再核对候选内容。未读出的题量、答案、耗时保持待补；截图识别在本设备运行，首次需要下载识别组件。</p><div id="batch-progress" role="status"></div><div class="form-error" role="alert"></div><div class="form-actions">${mark('读取所选文件','read-files')}${mark('取消识别','cancel-read','','ghost')}<button class="btn primary" type="submit">生成核对清单</button></div></form>`);
@@ -132,6 +169,13 @@ export function createStudyFeatures(ctx){
     if(name==='causes'){document.querySelector('#modal').close();location.hash='causes';ctx.render();}
     if(name==='add-question')openQuestion();
     if(name==='edit-question')openQuestion(id);
+    if(name==='repair-options'||name==='repair-crop'){pendingTrainingCapture=null;capture.open(id,{section:name==='repair-options'?'options':'crop'});}
+    if(name==='drafts')openDrafts();
+    if(name==='resume-draft'){const entry=draftEntries().find(x=>x.question.id===id);if(entry)workbench.resumeDraft(entry.payload);else notify('这份草稿已完成或暂未同步到本机。');}
+    if(name==='training-inbox')openTrainingInbox();
+    if(name==='training-question')openTrainingReturn(b.dataset.record,b.dataset.question);
+    if(name==='training-capture'){const record=known().find(r=>r.id===b.dataset.record),number=Number($('#training-return-number').value);if(!record||!Number.isInteger(number)||number<1||number>record.total)throw Error('请输入本组范围内的原题号');pendingTrainingCapture={recordId:record.id,question:number};capture.open(null,{defaults:{paper:record.source,qno:String(number),module:record.module==='整卷模考'?'':record.module,sourceTrainingId:record.id,sourceTrainingQuestion:number}});}
+    if(name==='training-link'){const recordId=b.dataset.record,number=Number($('#training-return-number').value),record=known().find(r=>r.id===recordId),qid=$('#training-return-existing').value;if(!record||!Number.isInteger(number)||number<1||number>record.total)throw Error('请输入本组范围内的原题号');await persistArchive(linkTrainingQuestion(raw(),qid,recordId,number));openOriginal([qid]);}
     if(name==='batch')openBatch();
     if(name==='question-batch')capture.openImport();
     if(name==='methods')workbench.openMethods();
@@ -185,5 +229,5 @@ export function createStudyFeatures(ctx){
     }catch(error){const box=form.querySelector('.form-error');if(box)box.textContent=error.message;else notify(error.message);}
     finally{delete form.dataset.saving;if(submit?.isConnected)submit.disabled=false;}
   });
-  return {renderPractice,renderCauses,priorityPanel,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords,weekPanel:insights.weekPanel};
+  return {renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords,weekPanel:insights.weekPanel};
 }

@@ -94,7 +94,7 @@ test('干净默认设备接受远端；初次已有本地证据时提示冲突�
   await clean.sync.start();
   assert.equal(clean.state().records[0].id, 'remote');
   assert.equal(api.putCount, 0);
-  for (const initial of [withRecord('local'), { ...emptyState(), reviews: [{ id: 'review' }] }, { ...emptyState(), verified: { q1: { note: 'local' } } }]) {
+  for (const initial of [withRecord('local'), { ...emptyState(), reviews: [{ id: 'review' }] }, { ...emptyState(), verified: { q1: { note: 'local' } } }, { ...emptyState(), reviewDrafts: { q1: { draft: { attemptId: 'a', fields: { reason: '本机尚未提交' } } } } }]) {
     const local = device(api, initial);
     await local.sync.start();
     assert.equal(local.sync.getStatus().phase, 'conflict');

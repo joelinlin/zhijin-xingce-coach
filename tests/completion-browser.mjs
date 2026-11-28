@@ -50,6 +50,7 @@ async function closeModal() { if (await page.locator('#modal').evaluate(el => el
 async function route(hash) { await closeModal(); await page.goto(`${url}/#${hash}`, { waitUntil: 'networkidle' }); if (hash === 'practice') await page.locator('[name="queue-mode"]').selectOption('all'); }
 async function open(id) { await page.locator(`[data-action="study:original"][data-id="${id}"]`).click(); await page.locator('.rw-workbench').waitFor(); }
 async function draw() {
+  if(!await page.locator('.rw-ink-details').evaluate(el=>el.open))await page.locator('.rw-ink-details > summary').click();
   const canvas = page.locator('.ink-sheet canvas'); await canvas.scrollIntoViewIfNeeded();
   const box = await canvas.boundingBox(); assert.ok(box?.width && box?.height, 'Canvas must be visible for an actual stroke');
   await page.mouse.move(box.x + box.width * .15, box.y + box.height * .3); await page.mouse.down();

@@ -17,3 +17,11 @@ test('计时tick不反复写同一草稿，文字与画布变化才保存',()=>{
   assert.equal(state.reviewDrafts.q.draft.elapsedMs,5000);assert.equal(saves,1);
   bridge.clear('q','a');
 });
+test('题面批注变化会触发草稿保存且跨设备保留布局坐标',async()=>{
+  const state={};let saves=0;const bridge=createReviewDraftBridge({getState:()=>state,saveState:()=>++saves},5);
+  const payload={questionId:'q',draft:{attemptId:'a',fields:{}},questionInk:{layoutWidth:600,layoutHeight:900,strokes:[]}};
+  bridge.changed(payload);bridge.flush();
+  payload.questionInk.strokes=[{points:[{x:.1,y:.4},{x:.3,y:.4}]}];bridge.changed(payload);
+  await new Promise(resolve=>setTimeout(resolve,20));assert.equal(saves,2);
+  assert.deepEqual(bridge.load('q').questionInk,payload.questionInk);
+});
