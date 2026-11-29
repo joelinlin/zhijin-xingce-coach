@@ -21,6 +21,17 @@ export class LocalStore {
     }
   }
 
+  async history(userId, kind, revision) {
+    let rows;
+    try { rows = JSON.parse(await fs.readFile(this.filename(userId, `${kind}-history`), 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; rows = []; }
+    if (revision === undefined) return rows.map(({ revision, capturedAt }) => ({ revision, capturedAt }));
+    const row = rows.find(row => row.revision === revision);
+    if (!row) throw new HttpError(404, '历史版本不存在或已超过保留范围');
+    try { return JSON.parse(await fs.readFile(this.filename(userId, `${kind}-version-${revision}`), 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') throw new HttpError(404, '历史版本已超过保留范围'); throw error; }
+  }
+
   async put(userId, kind, revision, value) {
     const filename = this.filename(userId, kind);
     const previous = this.pending.get(filename) || Promise.resolve();
@@ -28,6 +39,20 @@ export class LocalStore {
       const current = await this.get(userId, kind);
       if (current.revision !== revision) throw new HttpError(409, '另一台设备已更新，请先查看云端版本再选择合并方式');
       await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
+      if (revision > 0 && ['state', 'legacy'].includes(kind)) {
+        const historyFile = this.filename(userId, `${kind}-history`);
+        let rows;
+        try { rows = JSON.parse(await fs.readFile(historyFile, 'utf8')); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; rows = []; }
+        const historyTemp = `${historyFile}.${randomUUID()}.tmp`;
+        try {
+          await fs.copyFile(filename, this.filename(userId, `${kind}-version-${revision}`));
+          rows = [{ revision, capturedAt: new Date().toISOString() }, ...rows.filter(row => row.revision !== revision)].slice(0, 20);
+          await fs.writeFile(historyTemp, JSON.stringify(rows), { mode: 0o600 });
+          await fs.rename(historyTemp, historyFile);
+        } finally { await fs.rm(historyTemp, { force: true }); }
+        if (revision > 20) await fs.rm(this.filename(userId, `${kind}-version-${revision - 20}`), { force: true }).catch(() => {});
+      }
       const temporary = `${filename}.${randomUUID()}.tmp`;
       const document = { revision: revision + 1, [kind === 'state' ? 'state' : 'archive']: value };
       try {

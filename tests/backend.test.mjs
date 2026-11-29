@@ -183,3 +183,44 @@ test('HTTP local server ignores spoofed identity headers and serves Apple resour
   assert.equal((await fetch(localOrigin + '/.openai/hosting.json')).status, 404);
   assert.equal((await fetch(localOrigin + '/server/index.js')).status, 404);
 });
+
+for (const type of ['local', 'cloud']) test(`${type}: history preview, restore and undo preserve payloads and isolate owners`, async t => {
+  const store = type === 'local' ? new LocalStore(await temporary(t)) : (await cloud(t)).store;
+  const handler = createApiHandler(store, identify);
+  for (const kind of ['state', 'legacy']) {
+    const field = kind === 'state' ? 'state' : 'archive';
+    const first = kind === 'state' ? state() : structuredClone(archive);
+    const second = { ...first, marker: 'accidental-edit' };
+    await store.put('alice', kind, 0, first);
+    await store.put('alice', kind, 1, second);
+    const rows = await (await handler(request(`/api/history/${kind}`))).json();
+    assert.equal(rows.length, 1);assert.equal(rows[0].revision, 1);assert.ok(Date.parse(rows[0].capturedAt));
+    const preview = await (await handler(request(`/api/history/${kind}/1`))).json();
+    assert.deepEqual(preview[field], first);
+    assert.equal((await store.get('alice', kind)).revision, 2, 'preview is read-only');
+    assert.deepEqual(await (await handler(request(`/api/history/${kind}`, { user: 'bob' }))).json(), []);
+    assert.equal((await handler(request(`/api/history/${kind}/1`, { user: 'bob' }))).status, 404);
+    assert.equal((await handler(request(`/api/history/${kind}/1`, { user: null }))).status, 401);
+    const restore = async (version, revision, headers) => handler(request(`/api/history/${kind}/${version}`, { method: 'PUT', body: { revision }, headers }));
+    assert.equal((await restore(1, 1)).status, 409, 'stale preview cannot overwrite');
+    assert.equal((await restore(1, 2, { origin: 'https://other.test' })).status, 403);
+    assert.equal((await restore(1, 2, { 'x-sync-user-id': 'bob' })).status, 409);
+    const restored = await restore(1, 2);assert.equal(restored.status, 200);
+    assert.deepEqual(await restored.json(), { revision: 3, [field]: first });
+    assert.deepEqual((await store.history('alice', kind, 2))[field], second, 'pre-restore copy retained');
+    assert.equal((await restore(2, 3)).status, 200);
+    assert.deepEqual((await store.get('alice', kind))[field], second);
+    assert.equal((await restore(777, 4)).status, 404);
+  }
+});
+
+for (const type of ['local', 'cloud']) test(`${type}: history retains twenty previous versions; stale writes add no version`, async t => {
+  const store = type === 'local' ? new LocalStore(await temporary(t)) : (await cloud(t)).store;
+  for (let n = 0; n < 23; n++) await store.put('alice', 'state', n, { ...state(), marker: n });
+  const rows = await store.history('alice', 'state');
+  assert.equal(rows.length, 20);assert.equal(rows[0].revision, 22);assert.equal(rows.at(-1).revision, 3);
+  await assert.rejects(store.history('alice', 'state', 1), error => error.status === 404);
+  await assert.rejects(store.put('alice', 'state', 22, state()), error => error.status === 409);
+  assert.deepEqual(await store.history('alice', 'state'), rows);
+  assert.equal((await store.get('alice', 'state')).revision, 23);
+});

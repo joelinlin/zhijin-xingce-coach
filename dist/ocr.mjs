@@ -3,7 +3,13 @@ const SCRIPT='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min
 let library;
 function loadLibrary(){
   if(globalThis.Tesseract)return Promise.resolve(globalThis.Tesseract);
-  if(!library)library=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=SCRIPT;script.onload=()=>resolve(globalThis.Tesseract);script.onerror=()=>{library=null;script.remove();reject(Error('识别组件未能下载。可重试，或使用iPad照片的实况文本复制到输入框。'));};document.head.append(script);});
+  if(!library)library=new Promise((resolve,reject)=>{
+    if(globalThis.navigator?.onLine===false){reject(Error('当前离线，识别组件尚未加载。保留原文件，联网后重新生成清单；也可粘贴文字补题。'));return;}
+    const script=document.createElement('script');let timer;
+    const fail=()=>{clearTimeout(timer);script.remove();reject(Error('识别组件下载失败或超时。原文件可在批量收题中读取重试，也可使用照片实况文本复制补题。'));};
+    script.src=SCRIPT;script.onload=()=>{clearTimeout(timer);globalThis.Tesseract?resolve(globalThis.Tesseract):fail();};script.onerror=fail;
+    timer=setTimeout(fail,30000);document.head.append(script);
+  }).catch(error=>{library=null;throw error;});
   return library;
 }
 export async function recognizeScreenshots(files,onProgress=()=>{},signal){

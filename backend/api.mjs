@@ -41,9 +41,13 @@ export function createApiHandler(store, identify, mode = 'cloud', reminders = nu
         if (request.method !== 'GET') throw new HttpError(405, '不支持此请求方式');
         return json({ authenticated: true, mode, userId });
       }
-      const kind = url.pathname === '/api/state' ? 'state' : url.pathname === '/api/legacy' ? 'legacy' : null;
+      const history = url.pathname.match(/^\/api\/history\/(state|legacy)(?:\/([1-9]\d*))?$/);
+      const kind = history?.[1] || (url.pathname === '/api/state' ? 'state' : url.pathname === '/api/legacy' ? 'legacy' : null);
       if (!kind) throw new HttpError(404, '接口不存在');
-      if (request.method === 'GET') return json(await store.get(userId, kind));
+      const historicalRevision = history?.[2] ? Number(history[2]) : undefined;
+      if (historicalRevision !== undefined && !Number.isSafeInteger(historicalRevision)) throw new HttpError(400, '历史版本无效');
+      if (request.method === 'GET') return json(history ? await store.history(userId, kind, historicalRevision) : await store.get(userId, kind));
+      if (history && historicalRevision === undefined) throw new HttpError(405, '请先选择历史版本');
       if (request.method !== 'PUT') throw new HttpError(405, '不支持此请求方式');
       if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site')
         throw new HttpError(403, '请从当前应用内保存数据');
@@ -52,7 +56,8 @@ export function createApiHandler(store, identify, mode = 'cloud', reminders = nu
       const body = await readJson(request, (kind === 'state' ? 4 : 40) * 1024 * 1024);
       if (!body || !Number.isSafeInteger(body.revision) || body.revision < 0)
         throw new HttpError(400, '同步版本无效，请先读取最新数据');
-      const value = body[kind === 'state' ? 'state' : 'archive'];
+      const field = kind === 'state' ? 'state' : 'archive';
+      const value = history ? (await store.history(userId, kind, historicalRevision))[field] : body[field];
       if (kind === 'state') {
         const errors = validateBackup(value);
         if (errors.length) throw new HttpError(400, errors.slice(0, 3).join('；'));
@@ -61,7 +66,7 @@ export function createApiHandler(store, identify, mode = 'cloud', reminders = nu
         catch (error) { throw new HttpError(400, error.message); }
       }
       const revision = await store.put(userId, kind, body.revision, value);
-      return json({ revision });
+      return json(history ? { revision, [field]: value } : { revision });
     } catch (error) {
       return json({ error: error instanceof HttpError ? error.message : '同步服务暂时不可用，请保留本机数据后重试' }, error instanceof HttpError ? error.status : 500);
     }

@@ -1,4 +1,4 @@
-import { readStudyFiles, STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
+import { loadPdfLibrary, readStudyFiles, STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
 import { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGenericStructured, reorderPdfItemsDetailed, detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
 import { capturePdfCompositeImages } from './import-legacy/pdf-images.mjs';
 import { editQuestion } from './repetition.mjs';
@@ -158,7 +158,7 @@ export async function readQuestionOriginalPage(file, pageNo = 1, signal) {
   if (/^image\/(png|jpeg|webp)$/.test(file.type)) return { dataUrl: await readBlob(file), label: file.name };
   if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw Error('仅支持PDF、PNG、JPEG或WebP');
   let pdfjs;
-  try { pdfjs = globalThis.pdfjsLib || await import(STUDY_FILE_DEPENDENCIES.pdf); } catch { throw Error('PDF组件下载失败，请联网重试或上传原页截图'); }
+  pdfjs = await loadPdfLibrary(signal);
   pdfjs.GlobalWorkerOptions.workerSrc = STUDY_FILE_DEPENDENCIES.pdfWorker;
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false });
   const abort = () => Promise.resolve(task.destroy()).catch(() => {});
@@ -185,7 +185,7 @@ async function pdfImageRegions(page,pdfjs,viewport){
 }
 async function readQuestionPdf(file, progress, signal) {
   let pdfjs;
-  try { pdfjs = globalThis.pdfjsLib || await import(STUDY_FILE_DEPENDENCIES.pdf); } catch { throw Error('PDF组件下载失败，请联网重试或改用截图'); }
+  pdfjs = await loadPdfLibrary(signal);
   pdfjs.GlobalWorkerOptions.workerSrc = STUDY_FILE_DEPENDENCIES.pdfWorker;
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/cmaps/', cMapPacked: true, standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/standard_fonts/' });
   const abort = () => Promise.resolve(task.destroy()).catch(() => {}); signal?.addEventListener('abort', abort, { once: true });

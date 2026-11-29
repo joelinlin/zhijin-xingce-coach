@@ -13,3 +13,11 @@ export const stateChunks = sqliteTable('state_chunks', {
   part: integer('part').notNull(),
   payload: text('payload').notNull(),
 }, table => [primaryKey({ columns: [table.userId, table.snapshot, table.part] })]);
+
+export const syncHistory = sqliteTable('sync_history', {
+  userId: text('user_id').notNull(),
+  kind: text('kind').notNull(),
+  revision: integer('revision').notNull(),
+  snapshot: text('snapshot').notNull(),
+  capturedAt: text('captured_at').notNull(),
+}, table => [primaryKey({ columns: [table.userId, table.kind, table.revision] })]);

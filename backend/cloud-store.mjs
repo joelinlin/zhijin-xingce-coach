@@ -11,6 +11,10 @@ export class CloudStore {
 
   async get(userId, kind) {
     const head = await this.head(userId, kind);
+    return this.readSnapshot(userId, kind, head);
+  }
+
+  async readSnapshot(userId, kind, head) {
     const field = kind === 'state' ? 'state' : 'archive';
     if (!head) return { revision: 0, [field]: null };
     let source;
@@ -23,6 +27,16 @@ export class CloudStore {
       source = await object.text();
     }
     return { revision: head.revision, [field]: JSON.parse(source) };
+  }
+
+  async history(userId, kind, revision) {
+    if (revision === undefined) {
+      const rows = await this.db.prepare('SELECT revision, captured_at AS capturedAt FROM sync_history WHERE user_id = ? AND kind = ? ORDER BY revision DESC LIMIT 20').bind(userId, kind).all();
+      return rows.results;
+    }
+    const head = await this.db.prepare('SELECT revision, snapshot FROM sync_history WHERE user_id = ? AND kind = ? AND revision = ?').bind(userId, kind, revision).first();
+    if (!head) throw new HttpError(404, '历史版本不存在或已超过保留范围');
+    return this.readSnapshot(userId, kind, head);
   }
 
   async put(userId, kind, revision, value) {
@@ -40,6 +54,10 @@ export class CloudStore {
         offset = end;
       }
     } else await this.bucket.put(snapshot, source, { httpMetadata: { contentType: 'application/json' } });
+    if (oldHead && ['state', 'legacy'].includes(kind)) {
+      statements.push(this.db.prepare('INSERT OR IGNORE INTO sync_history (user_id, kind, revision, snapshot, captured_at) SELECT user_id, kind, revision, snapshot, ? FROM sync_heads WHERE user_id = ? AND kind = ? AND revision = ?').bind(new Date().toISOString(), userId, kind, revision));
+      statements.push(this.db.prepare('DELETE FROM sync_history WHERE user_id = ? AND kind = ? AND revision NOT IN (SELECT revision FROM sync_history WHERE user_id = ? AND kind = ? ORDER BY revision DESC LIMIT 20)').bind(userId, kind, userId, kind));
+    }
     const update = revision === 0
       ? this.db.prepare('INSERT INTO sync_heads (user_id, kind, revision, snapshot) VALUES (?, ?, 1, ?) ON CONFLICT (user_id, kind) DO NOTHING').bind(userId, kind, snapshot)
       : this.db.prepare('UPDATE sync_heads SET revision = ?, snapshot = ? WHERE user_id = ? AND kind = ? AND revision = ?').bind(revision + 1, snapshot, userId, kind, revision);

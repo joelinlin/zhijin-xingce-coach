@@ -155,7 +155,24 @@ export function createSync({ getState, onRemoteState, onStatus = () => {}, onCon
     } catch (error) { handleError(error); }
     return getStatus();
   }
-  return { start: () => run(), push, pull: () => run(), useRemote, getStatus };
+  async function restoreHistory(revision, expectedRevision) {
+    if (inFlight || timer || metadata(storage).dirty) throw Error('还有未完成的同步，请先同步后重新预览历史版本');
+    const before = changes;
+    inFlight = (async () => {
+      const account = await session(fetcher);
+      const saved = metadata(storage);
+      checkIdentity(saved.userId, account.userId);
+      if (saved.dirty || saved.revision !== expectedRevision) throw Error('本机版本已变化，请重新预览');
+      const remote = await request(fetcher, `/api/history/state/${revision}`, { revision: expectedRevision }, account.userId);
+      if (changes !== before) throw conflict('revision', '恢复期间本机有新改动，已保留本机内容。请导出后处理同步冲突。', remote.revision);
+      applyRemote(remote, account.userId);
+      return remote;
+    })();
+    try { return await inFlight; }
+    catch (error) { handleError(error); throw error; }
+    finally { inFlight = null; }
+  }
+  return { start: () => run(), push, pull: () => run(), useRemote, getStatus, restoreHistory };
 }
 
 const archiveQueues = new WeakMap();
@@ -219,6 +236,30 @@ export async function acceptArchiveRemote() {
     const account = await session(fetcher);
     const remote = await remoteValue(fetcher, '/api/legacy', 'archive');
     remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision, archiveDirty: queue.changes !== acceptedChanges });
+    return remote;
+  });
+}
+
+export async function readHistory(kind, revision) {
+  if (!['state', 'legacy'].includes(kind)) throw Error('请选择学习记录或原题资料');
+  const { storage, fetcher } = environment();
+  const account = await session(fetcher), saved = metadata(storage);
+  checkIdentity(kind === 'state' ? saved.userId : saved.archiveUserId || saved.userId, account.userId);
+  return request(fetcher, `/api/history/${kind}${revision ? `/${revision}` : ''}`);
+}
+
+export function historyStatus() { return metadata(globalThis.localStorage); }
+
+export async function restoreArchiveHistory(revision, expectedRevision) {
+  const { storage, fetcher } = environment(), queue = archiveQueue(storage);
+  const before = queue.changes;
+  return enqueueArchive(queue, async () => {
+    const account = await session(fetcher), saved = metadata(storage);
+    checkIdentity(saved.archiveUserId || saved.userId, account.userId);
+    if (saved.archiveDirty || saved.archiveRevision !== expectedRevision || queue.changes !== before) throw Error('原题资料有新改动，请先同步后重新预览');
+    const remote = await request(fetcher, `/api/history/legacy/${revision}`, { revision: expectedRevision }, account.userId);
+    if (queue.changes !== before) throw conflict('revision', '恢复期间原题资料有新改动，本机内容已保留，请导出后处理同步冲突。', remote.revision);
+    remember(storage, { archiveUserId: account.userId, archiveRevision: remote.revision, archiveDirty: false });
     return remote;
   });
 }

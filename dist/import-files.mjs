@@ -46,12 +46,16 @@ function loadLibrary(key, url, signal) {
   return abortable(libraries.get(key), signal);
 }
 function sourceText(name, text) { return `【来源：${name}】\n${text.trim()}`; }
-function loadPdfLibrary(signal) {
+export function loadPdfLibrary(signal) {
   if (globalThis.pdfjsLib) return Promise.resolve(globalThis.pdfjsLib);
-  if (!pdfLibrary) pdfLibrary = import(STUDY_FILE_DEPENDENCIES.pdf).catch(() => {
-    pdfLibrary = null;
-    throw Error('PDF读取组件下载失败，请重试或粘贴报告文字');
-  });
+  if (!pdfLibrary) {
+    if (globalThis.navigator?.onLine === false) return Promise.reject(Error('当前离线，PDF组件尚未加载。请保留原文件，联网后读取待导入副本重试，或粘贴文字补题'));
+    let timer;
+    pdfLibrary = Promise.race([import(STUDY_FILE_DEPENDENCIES.pdf), new Promise((_, reject) => { timer = setTimeout(() => reject(Error('timeout')), 30000); })]).catch(() => {
+      pdfLibrary = null;
+      throw Error('PDF组件下载失败或超时。请保留原文件，联网后重新生成清单，或粘贴文字补题');
+    }).finally(() => clearTimeout(timer));
+  }
   return abortable(pdfLibrary, signal);
 }
 function pageText(items) {

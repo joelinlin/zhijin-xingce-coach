@@ -7,7 +7,7 @@ import { createStudyFeatures } from './features.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 import { mockDayTasks, comparePaperModules } from './paper-feedback.mjs';
 import { evaluateAction } from './study.mjs';
-import { createSync, loadArchive, pushArchive, acceptArchiveRemote } from './sync.mjs';
+import { readHistory, historyStatus, restoreArchiveHistory, createSync, loadArchive, pushArchive, acceptArchiveRemote } from './sync.mjs';
 
 const KEY='zhijin.study.v1', TIMER_KEY='zhijin.timer.v1';
 const $=selector=>document.querySelector(selector);
@@ -162,7 +162,7 @@ function renderPlan(){
   const p=state.profile;
   return header('SETTINGS / 我的备考空间','按你的时间，安排学习。','国考、海南与职测 A / C 独立验收；修改计划不会把旧记录自动算作新标准达标。')+`
   <section class="card settings-card"><div class="card-header"><h2>每日学习设置</h2></div><form id="profile-form" class="card-body"><div class="form-grid">${field('称呼','name',p.name,'text','required maxlength="30"')}${field('每天可用时间（分钟）','dailyMinutes',p.dailyMinutes,'number','required min="1" max="960" step="1"')}${field('备考窗口开始','windowStart',p.windowStart,'date','required')}${field('备考窗口结束','windowEnd',p.windowEnd,'date','required')}</div>${check('启用数量关系专项训练（默认关闭，整卷仍可记录数量）','quantityEnabled',p.quantityEnabled)}<div class="form-error" role="alert"></div><div class="form-actions"><button class="btn primary" type="submit">保存学习设置</button></div></form></section>
-  <section class="card"><div class="card-header"><h2>iPad 与 iPhone 同步</h2><span id="sync-status" class="pill blue">${esc(syncLabel)}</span></div><div class="card-body"><p>登录同一账号后，训练、复盘与计划保存到服务端。两台设备同时编辑时会提示冲突，保留本机备份再选择服务端版本。</p><div class="backup-actions">${button('立即同步','sync')}${button('导出学习备份','backup')}${button('恢复学习备份','import')}${button('导出旧复盘原始备份','legacy-export')}${button('上传本机旧复盘资料','legacy-upload')}</div><p class="hint">Safari 中点击“分享”，再选“添加到主屏幕”，可像应用一样打开。网络异常时本机暂存，恢复网络后再同步。</p></div></section>
+  <section class="card"><div class="card-header"><h2>iPad 与 iPhone 同步</h2><span id="sync-status" class="pill blue">${esc(syncLabel)}</span></div><div class="card-body"><p>登录同一账号后，训练、复盘与计划保存到服务端。两台设备同时编辑时会提示冲突，保留本机备份再选择服务端版本。</p><div class="backup-actions">${button('立即同步','sync')}${button('导出学习备份','backup')}${button('恢复学习备份','import')}${button('历史版本恢复','history-recovery')}${button('导出旧复盘原始备份','legacy-export')}${button('上传本机旧复盘资料','legacy-upload')}</div><p class="hint">Safari 中点击“分享”，再选“添加到主屏幕”，可像应用一样打开。网络异常时本机暂存，恢复网络后再同步。</p></div></section>
   <section class="card"><div class="card-header"><h2>保留原有资料</h2></div><div class="card-body"><p>旧复盘 JSON 中的原题、材料图、笔记和复习日志可导入，旧题成绩不会进入新题验收。</p><div class="backup-actions">${button('导入旧复盘 JSON','legacy-import')}${button('查看旧复盘资料','route','data-route="review"')}${button('核对805条历史线索','route','data-route="history"')}${button('设置卷型与涂卡预算','route','data-route="tactics"')}</div></div></section>`;
 }
 const textValue=value=>typeof value==='string'?value:value==null?'':Array.isArray(value)?value.join('\n'):JSON.stringify(value,null,2);
@@ -338,6 +338,7 @@ async function performAction(b){
   if(action==='confirm-focus'){state.profile.weeklyFocus={...state.profile.weeklyFocus,[state.exam]:id};save();$('#modal').close();render();notify('已采用这项周计划安排。');}
   if(action==='verify')openVerify(id);
   if(action==='history-page'){historyPage=Number(b.dataset.page);render();}
+  if(action==='history-recovery')await openHistoryRecovery();
   if(action==='backup'){download({kind:'zhijin-complete',version:1,state,legacyArchive:legacy?.raw||null},`知进完整备份_${todayKey()}.json`);notify('已导出学习数据与当前旧题资料。');}
   if(action==='raw-backup')download(localStorage.getItem(KEY)||'{}',`知进本机原始数据_${todayKey()}.json`);
   if(action==='import')$('#backup-input').click();
@@ -473,3 +474,46 @@ sync=createSync({getState:()=>state,onRemoteState:persistRemote,onStatus:updateS
 if(!storageBlocked)sync.start().then(async()=>{if(sync.getStatus().conflict)return;const remote=await loadArchive();if(remote.archive){legacy=parseLegacy(remote.archive);await saveLegacy(legacy);if(['review','practice','causes','today'].includes(activeRoute()))render();}}).catch(error=>notify(`服务端暂不可用，本机数据保留：${error.message}`));
 window.addEventListener('online',()=>synchronizeAll().catch(handleSyncError));
 window.addEventListener('focus',()=>{if(!$('#modal').open)synchronizeAll().catch(handleSyncError);});
+
+async function openHistoryRecovery() {
+  openModal('历史版本恢复', `<p>分别查看学习记录与原题资料最近20个被替换的版本。仅记录本功能启用后的更新；频繁同步会推进版本，不按天保留。其他类别不会随本次恢复回退。</p><label class="field"><span>选择资料类别</span><select id="recovery-kind"><option value="state">学习记录 · 计划 · 草稿</option><option value="legacy">原题 · 图片 · 复盘笔记</option></select></label><div id="recovery-list" role="status"></div><div id="recovery-preview"></div>`);
+  const kindInput=$('#recovery-kind'), list=$('#recovery-list'), preview=$('#recovery-preview');
+  const showList=async()=>{
+    const kind=kindInput.value;preview.innerHTML='';list.textContent='正在读取历史版本…';
+    try {
+      const rows=await readHistory(kind);if(kindInput.value!==kind||!list.isConnected)return;
+      list.innerHTML=rows.length?rows.map(row=>`<button class="btn secondary" data-recovery-version="${row.revision}">版本 ${row.revision} · ${esc(new Date(row.capturedAt).toLocaleString())} 留存</button>`).join(' '):'<p class="empty-state">还没有可恢复的历史版本。首次同步仅建立当前版本，再次保存后开始留存。</p>';
+    } catch(error){list.textContent=error.message;}
+  };
+  kindInput.onchange=showList;
+  list.onclick=async event=>{
+    const button=event.target.closest('[data-recovery-version]');if(!button)return;
+    const kind=kindInput.value, revision=Number(button.dataset.recoveryVersion), saved=historyStatus();
+    preview.textContent='正在预览…';
+    try {
+      const snapshot=await readHistory(kind,revision);if(kindInput.value!==kind||!preview.isConnected)return;
+      const field=kind==='state'?'state':'archive', next=snapshot[field], current=kind==='state'?state:legacy?.raw;
+      const expectedRevision=kind==='state'?saved.revision:saved.archiveRevision;
+      const fields=kind==='state'?['records','reviews','reviewDrafts']:['wrongQuestions','reviewRecords','_images'];
+      const labels={records:'训练记录',reviews:'纠正动作',reviewDrafts:'重做草稿',wrongQuestions:'原题',reviewRecords:'复盘记录',_images:'图片'};
+      const count=value=>value&&typeof value==='object'?Object.keys(value).length:0;
+      preview.innerHTML=`<section class="card"><div class="card-body"><h3>版本 ${revision} · 恢复预览</h3><p>数量仅供核对，内容差异请下载选中版本查看。恢复会替换所选类别，不合并；关联到另一类别的记录也请核对。</p><table><thead><tr><th>内容</th><th>本机当前</th><th>选中版本</th></tr></thead><tbody>${kind==='state'?`<tr><td>学习名称</td><td>${esc(current?.profile?.name)}</td><td>${esc(next?.profile?.name)}</td></tr>`:''}${fields.map(key=>`<tr><td>${labels[key]}</td><td>${count(current?.[key])}</td><td>${count(next?.[key])}</td></tr>`).join('')}</tbody></table><div class="backup-actions"><button class="btn secondary" data-history-download>下载选中版本</button><button class="btn secondary" data-history-backup>下载恢复前完整副本</button></div><label class="checklist"><input type="checkbox" data-history-confirm><span>我已保存恢复前副本、核对版本，并确认替换这一类资料</span></label><button class="btn primary" data-history-restore disabled>确认恢复</button><p role="status" data-history-message>先下载恢复前副本，再确认恢复。服务端也会保留被替换版本。</p></div></section>`;
+      let backedUp=false;
+      const confirm=preview.querySelector('[data-history-confirm]'),restore=preview.querySelector('[data-history-restore]'),message=preview.querySelector('[data-history-message]');
+      const update=()=>{restore.disabled=!(backedUp&&confirm.checked);};
+      preview.querySelector('[data-history-download]').onclick=()=>download(next,`知进历史_${kind}_版本${revision}.json`);
+      preview.querySelector('[data-history-backup]').onclick=()=>{download({kind:'zhijin-complete',version:1,state,legacyArchive:legacy?.raw||null},`知进恢复前完整副本_${Date.now()}.json`);backedUp=true;update();};confirm.onchange=update;
+      restore.onclick=async()=>{
+        restore.disabled=true;kindInput.disabled=true;message.textContent='正在恢复，请稍候…';
+        try {
+          if(historyStatus().dirty||historyStatus().archiveDirty)throw Error('本机还有未上传改动，请先同步，再重新预览和备份');
+          if(kind==='state')await sync.restoreHistory(revision,expectedRevision);
+          else { const remote=await restoreArchiveHistory(revision,expectedRevision);legacy=parseLegacy(remote.archive);await saveLegacy(legacy); }
+          render();message.textContent='已恢复。恢复前的版本仍可在历史列表中找回。';confirm.disabled=true;
+        } catch(error){message.textContent=error.message+'；请关闭后重新预览。';}
+        finally {kindInput.disabled=false;}
+      };
+    } catch(error){preview.textContent=error.message;}
+  };
+  await showList();
+}

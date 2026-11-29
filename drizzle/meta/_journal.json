@@ -8,6 +8,13 @@
       "when": 1795849470177,
       "tag": "0000_condemned_toro",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795923103879,
+      "tag": "0001_mature_darkhawk",
+      "breakpoints": true
     }
   ]
 }

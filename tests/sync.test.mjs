@@ -305,3 +305,24 @@ test('旧存档已落服务端而写响应尚未返回时，读取等待写入�
   assert.equal(a.meta().archiveDirty, false);
   assert.equal(a.meta().archiveRevision, 1);
 });
+
+test('history recovery refuses pending edits and stale previews, and never applies over edits made during restore', async () => {
+  const saved = storage(); globalThis.localStorage = saved;
+  saved.setItem(KEY, JSON.stringify({ userId: 'user-a', revision: 3, dirty: false }));
+  let applied = null, writes = 0, release;
+  globalThis.fetch = async (path, options = {}) => {
+    if (path === '/api/session') return response({ authenticated: true, userId: 'user-a' });
+    if (path.startsWith('/api/history/')) { writes++; if (release) await new Promise(resolve => { release.resolve = resolve; }); return response({ revision: 4, state: withRecord('old') }); }
+    return response({ revision: 3, state: emptyState() });
+  };
+  const sync = createSync({ getState: emptyState, onRemoteState: value => { applied = value; } });
+  await assert.rejects(sync.restoreHistory(1, 2), /版本已变化/);assert.equal(writes, 0);
+  saved.setItem(KEY, JSON.stringify({ userId: 'user-a', revision: 3, dirty: true }));
+  await assert.rejects(sync.restoreHistory(1, 3), /未完成的同步/);assert.equal(writes, 0);
+  saved.setItem(KEY, JSON.stringify({ userId: 'user-a', revision: 3, dirty: false }));
+  await sync.restoreHistory(1, 3);assert.equal(applied.records[0].id, 'old');assert.equal(sync.getStatus().revision, 4);
+  applied = null;release = {};saved.setItem(KEY, JSON.stringify({ userId: 'user-a', revision: 3, dirty: false }));
+  const pending = sync.restoreHistory(1, 3);await until(() => !!release.resolve);sync.push();release.resolve();
+  await assert.rejects(pending, /本机有新改动/);assert.equal(applied, null);assert.equal(sync.getStatus().dirty, true);
+  await new Promise(resolve => setTimeout(resolve, 280));
+});
