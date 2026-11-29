@@ -1,12 +1,12 @@
 import { createWordLibrary } from './word-library.mjs';
 import { todayKey, MODULES, validateRecord, validateBackup } from './engine.mjs';
-import { parseBatchReport, diagnosticClues, evidenceTasks, evaluateAction, aggregateCauses } from './study.mjs';
+import { parseBatchReport, diagnosticClues, evidenceTasks, evaluateAction } from './study.mjs';
 import { getReviewQueue, addQuestion, mergeArchives } from './repetition.mjs';
 import { readStudyFiles } from './import-files.mjs';
 import { calculationItem, isCalculationCorrect } from './drills.mjs';
 import { createRedoWorkbench } from './redo-workbench.mjs';
 import { createQuestionCapture } from './question-capture.mjs';
-import { createReviewInsights } from './review-insights.mjs';
+import { createReviewInsights, reviewInsights } from './review-insights.mjs';
 import { linkReviewAction } from './coaching-link.mjs';
 import { createLearningCards } from './learning-cards.mjs';
 import { createReviewDraftBridge } from './review-drafts.mjs';
@@ -81,9 +81,9 @@ export function createStudyFeatures(ctx){
     <div class="review-list queue-list">${queue.length?queue.slice((queuePage-1)*12,queuePage*12).map(({question:q,isDue,isStubborn,latestReview})=>`<article class="review-card"><div class="split"><span class="pill ${isStubborn?'amber':'muted'}">${q.stage>=5?'原题关卡通过':q.status==='待复盘'?'待复盘':`第${q.stage}关${isDue?' · 到期':''}`}</span><span class="hint">${esc(q.nextReview||'复盘后安排')}</span></div><h3>${esc(q.module)} · ${esc(q.point||'考点待确认')}</h3><p>${esc(q.paper)} · 第${esc(q.qno||'—')}题</p><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><div class="backup-actions">${mark('独立复习','original',`data-id="${esc(q.id)}"`,'primary small')}${mark('编辑复盘','edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${mark('选项图片补录','repair-options',`data-id="${esc(q.id)}"`,'ghost small')}${mark('PDF裁切修正','repair-crop',`data-id="${esc(q.id)}"`,'ghost small')}${mark('重刷此题','rescreen',`data-id="${esc(q.id)}"`,'ghost small')}</div></article>`).join(''):empty('当前范围没有待处理题目','可以切换范围，或从旧备份批量导入已有题目。')}</div><div class="pagination">${mark('上一页','queue-page',`data-page="${queuePage-1}" ${queuePage===1?'disabled':''}`)}<span>${queuePage} / ${pages} · ${queue.length}题</span>${mark('下一页','queue-page',`data-page="${queuePage+1}" ${queuePage===pages?'disabled':''}`)}</div>`;
   }
   function renderCauses(){
-    const stats=aggregateCauses(raw()),logs=raw().reviewRecords||[],find=raw().findRecords||[],train=raw().trainRecords||[],words=raw().wordReviews||[];
+    const model=reviewInsights(raw(),todayKey(),{},S()),logs=raw().reviewRecords||[],find=raw().findRecords||[],train=raw().trainRecords||[],words=raw().wordReviews||[];
     return header('FEEDBACK / 复盘与训练统计','把反复的问题，变成一次改进。','题目出现次数与原题复习日志分开统计；错题占比不能当作整个考点错误率。',mark('回练习室','practice'))+`
-    <div class="metric-grid"><div class="metric"><span>原题复习记录</span><strong class="metric-value">${logs.length}</strong><span>旧记录与新练习均保留</span></div><div class="metric"><span>找数／计算记录</span><strong class="metric-value">${find.length+train.length}</strong><span>基本功练习，不纳入新题分数</span></div><div class="metric"><span>词语复习记录</span><strong class="metric-value">${words.length}</strong><span>回忆与辨析分别练习</span></div></div><div class="module-grid">${stats.groups.map(g=>`<article class="card review-card"><h3>${esc(g.cause||'错因待诊断')}${g.calcCause?` · ${esc(g.calcCause)}`:''}</h3><p>${g.count}道题；${g.reviewFailureCount}次复习未通过；${g.recentFailureCount}道题最近仍失败。</p><div class="backup-actions">${mark('复习这些题','priority-review',`data-ids="${esc(g.legacyIds.join(','))}"`)}${mark('共用一个改进动作','shared-action',`data-ids="${esc(g.legacyIds.join(','))}" data-cause="${esc(g.calcCause||g.cause)}"`)}</div></article>`).join('')}</div><section class="card"><div class="card-header"><h2>最近基本功练习</h2></div><div class="card-body">${[...find.map(x=>({...x,label:'找数'})),...train.map(x=>({...x,label:'计算'}))].slice(-12).reverse().map(x=>`<p>${esc(x.date||'旧记录')} · ${x.label} · ${esc(x.correct??x.right??'—')}/${esc(x.total??'—')} · ${esc(x.seconds??'未知')}秒 ${x.items&&x.correct<x.total?mark('错题回流','drill-return',`data-id="${esc(x.id)}"`,'ghost small'):''}</p>`).join('')||'<p>尚无基本功练习记录。</p>'}</div></section>`;
+    <div class="metric-grid"><div class="metric"><span>原题复习记录</span><strong class="metric-value">${logs.length}</strong><span>旧记录与新练习均保留</span></div><div class="metric"><span>找数／计算记录</span><strong class="metric-value">${find.length+train.length}</strong><span>基本功练习，不纳入新题分数</span></div><div class="metric"><span>词语复习记录</span><strong class="metric-value">${words.length}</strong><span>回忆与辨析分别练习</span></div></div><div class="insight-module-grid">${model.modules.map(m=>`<button class="insight-module" data-insight="module" data-module="${esc(m.module)}"><b>${esc(m.module)}</b><strong>${m.count}<small> 道</small></strong><span>${m.points.length} 个考点 · ${m.unconfirmed} 道归因待核对</span></button>`).join('')}</div><p class="hint">点击模块查看全部考点、一级与二级错因、做题习惯和纠正进展。</p>${mark('分模块统计与分类导出','insights')}<section class="card"><div class="card-header"><h2>最近基本功练习</h2></div><div class="card-body">${[...find.map(x=>({...x,label:'找数'})),...train.map(x=>({...x,label:'计算'}))].slice(-12).reverse().map(x=>`<p>${esc(x.date||'旧记录')} · ${x.label} · ${esc(x.correct??x.right??'—')}/${esc(x.total??'—')} · ${esc(x.seconds??'未知')}秒 ${x.items&&x.correct<x.total?mark('错题回流','drill-return',`data-id="${esc(x.id)}"`,'ghost small'):''}</p>`).join('')||'<p>尚无基本功练习记录。</p>'}</div></section>`;
   }
   async function saveReviewAction(payload){
     draftBridge.clear(payload.question.id,payload.attempt.attemptId);
@@ -100,7 +100,7 @@ export function createStudyFeatures(ctx){
   window.addEventListener('pagehide',draftBridge.flush);
   modal.addEventListener('close',()=>{draftBridge.flush();ctx.render();});
   const capture=createQuestionCapture({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,onSaved:capturedQuestion});
-  const insights=createReviewInsights({getArchive:raw,imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>workbench.open(ids)});
+  const insights=createReviewInsights({getArchive:raw,getState:S,openAction:id=>ctx.openReview(id),imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>workbench.open(ids)});
   const openOriginal=(ids,index=0,kind='original')=>workbench.open(ids,index,kind);
   const openQuestion=id=>{pendingTrainingCapture=null;capture.open(id);};
   function openBatch(kind='reports'){

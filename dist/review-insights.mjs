@@ -1,3 +1,4 @@
+import { normalizeInsightQuestion, insightModule, INSIGHT_MODULES, buildModuleStats, CORRECTION_LABELS } from './module-insights.mjs';
 import { todayKey } from './engine.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 import { STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
@@ -5,10 +6,10 @@ import { STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
 const shift = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const within = (date, from, to) => typeof date === 'string' && date >= from && date <= to;
 const mastered = q => q.stage >= 5 || q.status === '已掌握';
-export function reviewInsights(raw, today, { from = '', to = today, module = '', status = '', point = '', cause = '' } = {}) {
-  const all = raw.wrongQuestions || [], questions = all.filter(q => (!module || q.module === module) && (!status || q.status===status) && (!point || (q.point||'').includes(point)) && (!cause || [q.cause,q.calcCause].join(' ').includes(cause)) && (!from || within(q.createdAt, from, to)) && (!q.createdAt || q.createdAt <= to));
+export function reviewInsights(raw, today, { from = '', to = today, module = '', status = '', point = '', cause = '' } = {}, learning = {}) {
+  const all = (raw.wrongQuestions || []).map(normalizeInsightQuestion), questions = all.filter(q => (!module || q.module === insightModule(module)) && (!status || q.status===status) && (!point || (q.point||'').includes(point)) && (!cause || [q.cause,q.calcCause].join(' ').includes(cause)) && (!from || within(q.createdAt, from, to)) && (!q.createdAt || q.createdAt <= to));
   const ids = new Set(questions.map(q => q.id));
-  const logs = (raw.reviewRecords || []).filter(r => ids.has(r.wqid) && within(r.date, from, to));
+  const logs = [...(raw.reviewRecords || []).map(r=>({...r,logType:'间隔复习'})),...(raw.rescreenRecords || []).map(r=>({...r,logType:'错题重刷'}))].filter(r => ids.has(r.wqid) && within(r.date, from, to));
   const groups = new Map();
   for (const q of questions) {
     const fields = [q.module || '模块待确认', q.point || '考点待确认', q.cause || '错因待诊断', q.calcCause || ''];
@@ -27,7 +28,7 @@ export function reviewInsights(raw, today, { from = '', to = today, module = '',
       attempts: attempts.length,
     };
   };
-  return { questions, logs, groups: [...groups.values()].sort((a, b) => b.ids.length - a.ids.length),
+  return { ...buildModuleStats(questions, logs, learning, to), questions, logs, groups: [...groups.values()].sort((a, b) => b.ids.length - a.ids.length),
     closure: questions.length ? questions.filter(mastered).length / questions.length * 100 : null,
     pending: questions.filter(q => q.status === '待复盘').length,
     reviewing: questions.filter(q => q.status === '复习中').length,
@@ -39,30 +40,39 @@ export function questionExportRows(questions) {
   return [headers, ...questions.map(q => [q.id, q.module, q.point, q.paper, q.qno, q.stem, q.material, ...Array.from({ length: 4 }, (_, i) => q.options?.[i] || ''), q.correctAnswer, q.myAnswer, q.cause, q.calcCause, (q.notes || []).join('\n'), q.stage, q.status, q.nextReview, ...['fault','nextAction','originalMethod','alternativeMethod'].map(k => q.workbenchReview?.fields?.[k])].map(x => x ?? ''))];
 }
 export function reviewExportRows(shown){
- const counts=new Map();for(const q of shown.questions){const m=q.module||'待分类',r=counts.get(m)||[m,0,0,0,0];r[1]++;r[q.status==='待复盘'?2:mastered(q)?4:3]++;counts.set(m,r);}
- return {'原题复盘':questionExportRows(shown.questions),'模块汇总':[['模块','收题数','待复盘','复习中或待核对','原题关卡通过'],...counts.values()],
- '考点错因':[['模块','考点','一级错因','二级错因','题数','期内复习答错次数'],...shown.groups.map(g=>[...g.fields,g.ids.length,g.failures])],
- '复习日志':[['日期','原题编号','本次答案','答对','作答方式','用时秒','具体断点','下次动作'],...shown.logs.map(r=>[r.date,r.wqid,r.answer,r.correct,r.answerMode,r.seconds,r.process?.fault,r.process?.nextAction].map(v=>v??''))]};
+ const sheets={'原题复盘':questionExportRows(shown.questions),
+ '模块汇总':[['模块','收题数','考点数','待复盘','复习中或待核对','原题关卡通过','归因待核对'],...shown.modules.map(m=>[m.module,m.count,m.points.length,m.pending,m.reviewing,m.mastered,m.unconfirmed])],
+ '考点汇总':[['模块','考点','题数','错因组合数','归因待核对'],...shown.modules.flatMap(m=>m.points.map(p=>[m.module,p.point,p.ids.length,p.causes.length,p.causes.reduce((n,c)=>n+c.unconfirmed,0)]))],
+ '考点错因':[['模块','考点','一级错因','二级错因','题数','关联题期内答错次数'],...shown.groups.map(g=>[...g.fields,g.ids.length,g.failures])],
+ '做题习惯':[['模块','习惯核对线索','关联题数','归因待核对','明确同类错因的失败次数','同题同类错因重复失败题数','建议纠正动作'],...shown.habits.map(h=>[h.module,h.label,h.ids.length,h.unconfirmed,h.failures,h.repeatIds.length,h.suggestion])],
+ '纠正进展':[['编号','模块','考点','具体错因','细分错因','核对线索','已记录动作','进展','验证说明'],...shown.corrections.map(c=>[c.id,c.module,c.point,c.cause,c.detail,c.habit,c.action,c.label,c.why])],
+ '复习日志':[['日期','记录类型','原题编号','本次答案','答对','作答方式','用时秒','具体断点','下次动作'],...shown.logs.map(r=>[r.date,r.logType,r.wqid,r.answer,r.correct,r.answerMode,r.seconds,r.process?.fault,r.process?.nextAction].map(v=>v??''))]};
+ shown.modules.filter(m=>m.count).forEach((m,i)=>{sheets[`${i+1}_${m.module.replace(/[\\/?*:[\]]/g,'_').slice(0,24)}`]=[['考点','一级错因','二级错因','题数','归因待核对','关联题期内答错次数'],...m.points.flatMap(p=>p.causes.map(c=>[p.point,c.cause,c.detail,c.ids.length,c.unconfirmed,c.failures]))];});
+ return sheets;
 }
+
 export function learningExportRows(raw){return {'个人词语':[['词语','释义','语境','易混','来源','核对日期','下次复习'],...(raw.wordNotes||[]).map(c=>[c.term,c.meaning,c.context,c.contrast,c.source,c.sourceDate,c.nextReview])], '知识问答':[['问题','答案','语境','易混','来源','核对日期','下次复习'],...(raw.knowledgeCards||[]).map(c=>[c.prompt,c.answer,c.context,c.contrast,c.source,c.sourceDate,c.nextReview])], '旧词汇摘录':[['日期','类别','原文'],...(raw.idioms||[]).map(c=>[c.date,c.kind,c.text])]};}
 export function createReviewInsights(ctx) {
   const { esc, openModal, notify } = ctx;
   let filter = { from: '', to: todayKey(), module: '',status:'',point:'',cause:'' }, shown = null;
   const btn = (text, action, attrs = '') => `<button class="btn secondary" data-insight="${action}" ${attrs}>${text}</button>`;
   const fmt = n => n == null ? '—' : Math.round(n * 10) / 10;
-  const get = () => reviewInsights(ctx.getArchive(), todayKey(), filter);
+  const get = () => reviewInsights(ctx.getArchive(), todayKey(), filter, ctx.getState?.() || {});
   function weekPanel() {
     const s = reviewInsights(ctx.getArchive(), todayKey());
     return `<section class="card"><div class="card-header"><h2>原题复盘 · 近7天与前7天</h2>${btn('查看统计与导出', 'open')}</div><div class="card-body"><div class="table-wrap"><table><thead><tr><th>指标</th><th>近7天</th><th>前7天</th></tr></thead><tbody>${[['reviews','复盘次数（原每日计数）'],['accuracy','原题作答正确率 %'],['added','新增收题'],['mastered','期内复习且当前关卡通过']].map(([key,label]) => `<tr><td>${label}</td><td>${fmt(s.current[key])}</td><td>${fmt(s.previous[key])}</td></tr>`).join('')}</tbody></table></div><p class="hint">保留旧版四指标口径；原题正确率包含记忆与猜答，不能视为新题能力。最后一项为当前状态快照，不能还原首次掌握日期。新题和整卷验收见下方独立报告。</p></div></section>`;
   }
   function open() {
     shown = get(); const all = ctx.getArchive().wrongQuestions || [];
-    openModal('统计与导出 · 明确范围再查看', `<div class="library-intro"><small>复盘证据</small><h3>把问题归类，把进步分开看。</h3><p>原题复习、未见题成绩、词语记忆各有口径，不混算为提分。</p></div><nav class="insight-tabs"><button type="button" data-insight="section" data-section="insight-overview">原题概览</button><button type="button" data-insight="section" data-section="insight-causes">考点与错因</button><button type="button" data-insight="section" data-section="insight-exports">分类导出</button><button type="button" data-insight="report">新题与整卷周报</button></nav><form id="insight-filter"><div class="form-grid"><label class="field"><span>收题起始日期</span><input name="from" type="date" value="${esc(filter.from)}"></label><label class="field"><span>收题截止日期</span><input name="to" type="date" value="${esc(filter.to)}"></label><label class="field"><span>模块</span><select name="module"><option value="">全部</option>${[...new Set(all.map(q => q.module).filter(Boolean))].map(m => `<option ${m === filter.module ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label><label class="field"><span>原题状态</span><select name="status"><option value="">全部状态</option>${['待复盘','复习中','已掌握'].map(v=>`<option ${filter.status===v?'selected':''}>${v}</option>`).join('')}</select></label><label class="field"><span>考点包含</span><input name="point" value="${esc(filter.point)}" placeholder="如：基期"></label><label class="field"><span>一级／二级错因包含</span><input name="cause" value="${esc(filter.cause)}" placeholder="如：单位"></label></div><button class="btn primary" type="submit">筛选统计</button><p class="form-error" role="alert"></p></form>
+    openModal('统计与导出', `<div class="library-intro"><small>复盘证据</small><h3>把问题归类，把进步分开看。</h3><p>原题复习、未见题成绩、词语记忆各有口径，不混算为提分。</p></div><nav class="insight-tabs"><button type="button" data-insight="section" data-section="insight-overview">原题概览</button><button type="button" data-insight="section" data-section="insight-causes">分模块统计</button><button type="button" data-insight="section" data-section="insight-habits">习惯与纠正</button><button type="button" data-insight="section" data-section="insight-exports">分类导出</button><button type="button" data-insight="report">新题与整卷周报</button></nav><form id="insight-filter"><div class="form-grid"><label class="field"><span>收题起始日期</span><input name="from" type="date" value="${esc(filter.from)}"></label><label class="field"><span>收题截止日期</span><input name="to" type="date" value="${esc(filter.to)}"></label><label class="field"><span>模块</span><select name="module"><option value="">全部</option>${[...new Set(INSIGHT_MODULES.concat(all.map(q => insightModule(q.module))))].map(m => `<option ${m === filter.module ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label><label class="field"><span>原题状态</span><select name="status"><option value="">全部状态</option>${['待复盘','复习中','已掌握'].map(v=>`<option ${filter.status===v?'selected':''}>${v}</option>`).join('')}</select></label><label class="field"><span>考点包含</span><input name="point" value="${esc(filter.point)}" placeholder="如：基期"></label><label class="field"><span>一级／二级错因包含</span><input name="cause" value="${esc(filter.cause)}" placeholder="如：单位"></label></div><button class="btn primary" type="submit">筛选统计</button><p class="form-error" role="alert"></p></form>
       <div id="insight-overview" class="metric-grid"><div class="metric"><span>所选收题</span><strong class="metric-value">${shown.questions.length}</strong></div><div class="metric"><span>原题闭环率</span><strong class="metric-value">${fmt(shown.closure)}${shown.closure == null ? '' : '%'}</strong></div><div class="metric"><span>原题日志</span><strong class="metric-value">${shown.logs.length}</strong></div></div>
       <p class="notice">待复盘 ${shown.pending} → 复习中 ${shown.reviewing} → 原题关卡通过 ${shown.mastered}。这是所选题目的当前状态分布，不代表各阶段转化率，也不代表新题掌握率。</p>
-      <section id="insight-exports" class="export-center"><h3>分类导出</h3><p class="hint">当前题目范围 ${shown.questions.length} 道 · ${filter.module||'全部模块'} · ${filter.status||'全部状态'}。复习日志仅含这些题在所选日期内的记录。</p><div class="export-grid"><article><b>学习分析表</b><p>题目明细、模块汇总、考点错因、复习日志分表。</p>${btn('导出 Excel','xlsx')}${btn('题目 CSV','csv')}</article><article><b>打印复盘</b><p>当前筛选题目、材料图片与复盘笔记。</p>${btn('打印题目与复盘','print')}</article><article><b>个人积累</b><p>全量词语、知识卡、旧词汇摘录，独立于题目筛选。</p>${btn('积累本 Excel','cards')}</article><article><b>迁移与恢复</b><p>复盘 JSON 含全部原图和原题日志；完整备份另含成绩与计划。</p>${btn('复盘 JSON','json')}<button class="btn secondary" data-action="backup">完整应用备份</button></article></div></section>
-      <h3 id="insight-causes">考点 × 错因</h3><div class="table-wrap"><table><thead><tr><th>模块／考点</th><th>一级／二级错因</th><th>题目数</th><th>选定期内复习答错</th><th>回到题目</th></tr></thead><tbody>${shown.groups.map((g,i) => `<tr><td>${esc(g.fields[0])}<br>${esc(g.fields[1])}</td><td>${esc(g.fields[2])}<br>${esc(g.fields[3])}</td><td>${g.ids.length}</td><td>${g.failures}</td><td>${btn('查看', 'group', `data-index="${i}"`)}</td></tr>`).join('')}</tbody></table></div>`);
+      ${modulePanel()}${habitPanel()}
+      <section id="insight-exports" class="export-center"><h3>分类导出</h3><p class="hint">当前题目范围 ${shown.questions.length} 道 · ${filter.module||'全部模块'} · ${filter.status||'全部状态'}。日志含这些题在所选日期内的间隔复习与错题重刷，导出标明记录类型。</p><div class="export-grid"><article><b>学习分析表</b><p>按模块分表，含全部已收录考点、错因、习惯线索与纠正进展。</p>${btn('导出 Excel','xlsx')}${btn('题目 CSV','csv')}</article><article><b>打印复盘</b><p>当前筛选题目、材料图片与复盘笔记。</p>${btn('打印题目与复盘','print')}</article><article><b>个人积累</b><p>全量词语、知识卡、旧词汇摘录，独立于题目筛选。</p>${btn('积累本 Excel','cards')}</article><article><b>迁移与恢复</b><p>复盘 JSON 含全部原图和原题日志；完整备份另含成绩与计划。</p>${btn('复盘 JSON','json')}<button class="btn secondary" data-action="backup">完整应用备份</button></article></div></section>
+`);
   }
+  function modulePanel(){return `<section id="insight-causes" class="insight-section"><h3>按模块，看清失分线索</h3><p class="hint">展示当前范围内全部已收录考点，保留自定义分类。没有题目的模块不计算错误率；最新已提交归因优先，旧标签仍需核对。</p><div class="insight-module-grid">${shown.modules.map(m=>`<button type="button" class="insight-module" data-insight="module" data-module="${esc(m.module)}" aria-pressed="${filter.module===m.module}"><b>${esc(m.module)}</b><strong>${m.count}<small> 道</small></strong><span>${m.points.length} 个考点 · ${m.unconfirmed} 道归因待核对</span></button>`).join('')}</div>${filter.module?btn('查看全部模块','module'):''}${shown.modules.filter(m=>m.count).map(m=>`<details class="insight-module-detail" ${m.module===(filter.module||shown.modules.find(v=>v.count)?.module)?'open':''}><summary>${esc(m.module)} <span>${m.points.length} 个考点 · ${m.count} 道题</span></summary>${m.points.map((p,pi)=>`<details class="insight-point" ${pi===0?'open':''}><summary>${esc(p.point)} <span>${p.ids.length} 道 · ${p.causes.length} 类错因组合</span></summary><div class="table-wrap"><table><thead><tr><th>一级 / 二级错因</th><th>题数</th><th>归因待核对</th><th>关联题期内答错</th><th></th></tr></thead><tbody>${p.causes.map(c=>{const index=shown.groups.findIndex(g=>g.fields[0]===m.module&&g.fields[1]===p.point&&g.fields[2]===c.cause&&g.fields[3]===c.detail);return `<tr><td>${esc(c.cause)}${c.detail?`<br><small>${esc(c.detail)}</small>`:''}</td><td>${c.ids.length}</td><td>${c.unconfirmed}</td><td>${c.failures}</td><td>${btn('查看原题','group',`data-index="${index}"`)}</td></tr>`;}).join('')}</tbody></table></div></details>`).join('')}</details>`).join('')||'<p class="notice">当前范围还没有题目。导入或调整筛选后，自动按模块和考点归类。</p>'}<p class="hint">“关联题期内答错”包含该题不同轮次的失败，不等于当前错因复发次数。</p></section>`;}
+  function habitPanel(){return `<section id="insight-habits" class="insight-section"><h3>做题习惯 · 从线索到纠正</h3><p class="hint">以下按模块和具体错因归类，只提供核对线索。只有日志明确记录同类错因的失败，才计为复发证据；不会用旧标签自动确认错因。</p><div class="insight-habit-grid">${shown.habits.map((h,i)=>`<article class="insight-habit"><small>${esc(h.module)}</small><h4>${esc(h.label)}</h4><p>${h.ids.length} 道关联题 · ${h.unconfirmed} 道归因待核对</p><p class="${h.repeatIds.length?'habit-repeat':'hint'}">${h.failures} 次明确同类失败 · ${h.repeatIds.length} 道题重复出现</p><p><b>建议动作</b><br>${esc(h.suggestion)}</p>${btn('核对这些题','habit',`data-index="${i}"`)}</article>`).join('')}</div><h3>纠正进展</h3><div class="correction-counts">${Object.entries(CORRECTION_LABELS).map(([key,label])=>`<div><strong>${shown.corrections.filter(c=>c.status===key).length}</strong><span>${label}</span></div>`).join('')}</div><p class="hint">写下动作、原题答对不等于纠正成功。“通过”仅指符合事先条件的本组新题验证，不推断长期稳定掌握。</p><details class="insight-module-detail"><summary>逐题查看动作与验证 <span>${shown.corrections.length} 道</span></summary>${shown.corrections.map(c=>`<article class="correction-row"><small>${esc(c.module)} · ${esc(c.point)}</small><h4>${esc(c.label)}</h4><p>${esc(c.action||'尚未记录纠正动作')}</p><p class="hint">${esc(c.why)}</p>${c.actionId?btn('查看动作与新题验证','action',`data-id="${esc(c.actionId)}"`):btn('独立重做后归因','redo',`data-id="${esc(c.id)}"`)}</article>`).join('')}</details></section>`;}
   function download(blob, name) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
   async function exportXlsx(cards=false) {
     if (!globalThis.XLSX) await new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = STUDY_FILE_DEPENDENCIES.xlsx; s.onload = resolve; s.onerror = () => { s.remove(); reject(Error('Excel组件下载失败，可先导出完整JSON')); }; document.head.append(s); });
@@ -88,14 +98,16 @@ export function createReviewInsights(ctx) {
     if(action==='section')document.getElementById(b.dataset.section)?.scrollIntoView({block:'start',behavior:'smooth'});
     if(action==='report'){document.querySelector('#modal').close();location.hash='report';}
     if (action === 'open') open();
+    if (action === 'module'){filter.module=b.dataset.module||'';open();document.getElementById('insight-causes')?.scrollIntoView();}
+    if (action === 'action') ctx.openAction?.(b.dataset.id);
     if(action==='cards')exportXlsx(true).catch(e=>notify(e.message));
     if(action==='csv')download(new Blob(['\ufeff'+questionExportRows(shown.questions).map(row=>row.map(v=>'"'+String(v).replace(/^[=+@-]/,c=>"'"+c).replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),`知进题目_${todayKey()}.csv`);
     if (action === 'xlsx') exportXlsx().catch(e => notify(e.message));
     if (action === 'print') print();
     if (action === 'json') download(new Blob([JSON.stringify(ctx.getArchive())], { type: 'application/json' }), `知进完整复盘_${todayKey()}.json`);
-    if (action === 'group') {
-      const g = shown.groups[Number(b.dataset.index)];
-      openModal('此类问题的原题', `<p>${g.fields.map(esc).join(' · ')}</p>${shown.questions.filter(q => g.ids.includes(q.id)).map(q => `<article class="review-card"><p>${esc(q.paper)} · 第${esc(q.qno)}题</p><p>${esc(q.stem || '图片题')}</p>${btn('独立重做', 'redo', `data-id="${esc(q.id)}"`)}</article>`).join('')}`);
+    if (action === 'group'||action==='habit') {
+      const h=shown.habits[Number(b.dataset.index)],g=action==='group'?shown.groups[Number(b.dataset.index)]:{fields:[h.module,h.label],ids:h.ids};
+      openModal('此类问题的原题', `${btn('返回统计','open')}<p>${g.fields.map(esc).join(' · ')}</p><div class="backup-actions"><button class="btn secondary" data-action="study:priority-review" data-ids="${esc(g.ids.join(','))}">重做本组前5题</button>${action==='group'?`<button class="btn secondary" data-action="study:shared-action" data-ids="${esc(g.ids.join(','))}" data-cause="${esc(g.fields[3]||g.fields[2])}">共用一个改进动作</button>`:''}</div>${shown.questions.filter(q => g.ids.includes(q.id)).map(q => `<article class="review-card"><p>${esc(q.paper)} · 第${esc(q.qno)}题</p><p>${esc(q.stem || '图片题')}</p>${btn('独立重做', 'redo', `data-id="${esc(q.id)}"`)}</article>`).join('')}`);
     }
     if (action === 'redo') ctx.openOriginal([b.dataset.id]);
   });

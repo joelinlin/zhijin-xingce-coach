@@ -61,7 +61,7 @@ try{
   await page.screenshot({path:`${artifacts}/ipad-methods.png`,animations:'disabled'});
   await explorer.locator('[data-rw-method-search]').fill('不存在的题型xyz');assert.ok(await explorer.locator('[data-method-empty]').isVisible());
   await explorer.locator('[data-rw-method-search]').fill('');await explorer.locator('[data-method-module="资料分析"]').click();await explorer.locator('[data-method-kind-filter="formula"]').click();assert.equal(await explorer.locator('[data-method-card]:visible').count(),41);
-  await explorer.locator('.rw-method-archive > summary').click();assert.equal(await explorer.locator('[data-method-archive] .rw-method').count(),41);
+  assert.equal(await explorer.locator('.rw-method-archive').count(),0);assert.equal(await explorer.locator('[data-method-card]').count(),41);
  });
  await step('phone method navigation and cards remain within viewport',async()=>{
   await page.setViewportSize({width:390,height:844});const explorer=page.locator('.rw-method-explorer');await explorer.locator('[data-method-module="判断推理"]').click();await explorer.locator('[data-method-kind-filter="steps"]').click();
