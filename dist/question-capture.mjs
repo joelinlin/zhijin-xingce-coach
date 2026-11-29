@@ -148,13 +148,14 @@ export function createQuestionCapture(ctx) {
     if(section==='options')focusSection('options',option);
     if(section==='crop')form.querySelector('[data-capture="crop"]').click();
   }
-  function openImport() {
+  function openImport(seed={}) {
     let pending = { candidates: [], images: {}, source: '', warnings: [] };
-    let queued=[];
+    let queued=Array.from(seed.files||[]);
     show('批量收题 · 核对后一次保存', `<header class="capture-welcome"><small>01 选择来源　→　02 逐题核对　→　03 收进复盘</small><h3>把题目交给这里，<br>把时间留给思考。</h3><p>PDF套卷、多张截图、单图多题、表格与文字，都从同一个入口整理。</p></header><div class="capture-source-types"><button type="button" data-import-type="pdf"><b>PDF / 表格</b><span>文字卷、扫描卷、Excel</span></button><button type="button" data-import-type="image"><b>截图 / 照片</b><span>单题、多题、图形选项</span></button><button type="button" data-import-type="text"><b>粘贴文字</b><span>整题、多题、表格内容</span></button></div><form id="capture-import-source">${input('这批题目的共同来源（选填）', 'paper', '', 'placeholder="如：粉笔海南专项"')}${area('粘贴整题、多道题或题目表格', 'text', '', 3)}<label class="field"><span>选择文件（每份10MB以内，PDF每份最多50页）</span><input name="files" type="file" multiple accept=".pdf,.xlsx,.xls,.csv,.tsv,.txt,image/png,image/jpeg,image/webp"></label><div class="capture-file-queue" data-file-queue></div><p class="hint">可继续添加文件，也可拖入文件或粘贴截图。扫描PDF自动尝试识别；无可靠边界时可手动框选。图像识别与文件解析在本设备进行；首次使用需要联网加载解析组件。题目原图随私人备份保存。</p><p role="status" data-import-status></p><p role="alert" class="form-error"></p><div class="form-actions"><button class="btn secondary" type="button" data-import-cancel>取消</button><button class="btn primary" type="submit">生成逐题核对清单</button></div></form>`);
     const form = document.querySelector('#capture-import-source'); form.querySelector('[data-import-cancel]').onclick = close;
     const refreshQueue=()=>{form.querySelector('[data-file-queue]').innerHTML=queued.map((f,i)=>`<div><span>${esc(f.name)} <small>${(f.size/1024/1024).toFixed(1)} MB</small></span><button type="button" class="btn ghost small" data-file-remove="${i}" aria-label="移除 ${esc(f.name)}">移除</button></div>`).join('');};
     const addFiles=files=>{for(const f of files)if(!queued.some(q=>q.name===f.name&&q.size===f.size&&q.lastModified===f.lastModified))queued.push(f);refreshQueue();};
+    form.elements.text.value=seed.text||'';form.elements.paper.value=seed.paper||'';refreshQueue();
     form.elements.files.addEventListener('change',()=>addFiles(form.elements.files.files));
     form.addEventListener('dragover',e=>e.preventDefault());form.addEventListener('drop',e=>{e.preventDefault();addFiles(e.dataTransfer.files);});
     form.addEventListener('paste',e=>{const images=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);if(images.length){e.preventDefault();addFiles(images);}});

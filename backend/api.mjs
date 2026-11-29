@@ -30,12 +30,13 @@ async function readJson(request, limit) {
   catch { throw new HttpError(400, 'JSON 格式不正确'); }
 }
 
-export function createApiHandler(store, identify, mode = 'cloud') {
+export function createApiHandler(store, identify, mode = 'cloud', reminders = null) {
   return async request => {
     try {
       const url = new URL(request.url);
       const userId = identify(request);
       if (typeof userId !== 'string' || !userId.trim()) throw new HttpError(401, '请先登录后再同步');
+      if (url.pathname === '/api/reminders' && reminders) return reminders.handle(request,userId);
       if (url.pathname === '/api/session') {
         if (request.method !== 'GET') throw new HttpError(405, '不支持此请求方式');
         return json({ authenticated: true, mode, userId });

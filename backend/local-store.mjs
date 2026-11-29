@@ -6,6 +6,8 @@ import { HttpError } from './api.mjs';
 export class LocalStore {
   constructor(directory) { this.directory = directory; this.pending = new Map(); }
 
+  async reminderOwners(){return ['local-user'];}
+
   filename(userId, kind) {
     const owner = createHash('sha256').update(userId).digest('hex');
     return path.join(this.directory, `${owner}-${kind}.json`);

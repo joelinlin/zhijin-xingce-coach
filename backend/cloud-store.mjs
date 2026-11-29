@@ -3,6 +3,8 @@ import { HttpError } from './api.mjs';
 export class CloudStore {
   constructor(db, bucket) { this.db = db; this.bucket = bucket; }
 
+  async reminderOwners(){const rows=await this.db.prepare("SELECT user_id FROM sync_heads WHERE kind = 'reminders'").all();return rows.results.map(r=>r.user_id);}
+
   async head(userId, kind) {
     return await this.db.prepare('SELECT revision, snapshot FROM sync_heads WHERE user_id = ? AND kind = ?').bind(userId, kind).first();
   }
@@ -53,7 +55,7 @@ export class CloudStore {
       if (!committed) {
         const current = await this.head(userId, kind).catch(() => undefined);
         if (current !== undefined && current?.snapshot !== snapshot) {
-          if (kind === 'legacy') await this.bucket.delete(snapshot);
+          if (kind !== 'state') await this.bucket.delete(snapshot);
           else await this.db.prepare('DELETE FROM state_chunks WHERE user_id = ? AND snapshot = ?').bind(userId, snapshot).run();
         }
       }

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +21,8 @@ const wrap = async (filename, name, exposed) => {
   const source = (await fs.readFile(path.join(root, filename), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   return `const ${name} = (() => {\n${source}\nreturn { ${exposed.join(', ')} };\n})();\n`;
 };
-let worker = await wrap('dist/paper-feedback.mjs', 'paperFeedback', ['validatePaperModules']);
+let worker = `import { createReminderService } from './backend/reminders.mjs';\n`;
+worker += await wrap('dist/paper-feedback.mjs', 'paperFeedback', ['validatePaperModules']);
 worker += 'const { validatePaperModules } = paperFeedback;\n';
 worker += await wrap('dist/engine.mjs', 'engine', ['validateBackup']);
 worker += await wrap('dist/legacy.mjs', 'legacy', ['parseLegacy']);
@@ -31,10 +33,12 @@ worker += await wrap('backend/cloud-store.mjs', 'storage', ['CloudStore']);
 worker += `const ASSETS = ${JSON.stringify(assets)};\n`;
 worker += `
 export default {
+  async scheduled(event,env,ctx){ctx.waitUntil(createReminderService(new storage.CloudStore(env.DB,env.BUCKET),env).run());},
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
-      const handler = createApiHandler(new storage.CloudStore(env.DB, env.BUCKET), req => req.headers.get('oai-authenticated-user-id'), 'cloud');
+      const store=new storage.CloudStore(env.DB,env.BUCKET);
+      const handler = createApiHandler(store, req => req.headers.get('oai-authenticated-user-id'), 'cloud',createReminderService(store,env));
       return handler(request);
     }
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 });
@@ -46,6 +50,7 @@ export default {
   }
 };
 `;
+const bundled=await build({stdin:{contents:worker,resolveDir:root,sourcefile:'worker-entry.mjs'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'});worker=bundled.outputFiles[0].text;
 await fs.mkdir(path.join(dist, 'server'), { recursive: true });
 await fs.mkdir(path.join(dist, '.openai'), { recursive: true });
 await fs.writeFile(path.join(dist, 'server/index.js'), worker);

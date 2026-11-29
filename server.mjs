@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createReminderService } from './backend/reminders.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +11,10 @@ const root = path.resolve(fileURLToPath(new URL('./dist/', import.meta.url)));
 export const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.mjs':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8', '.webmanifest':'application/manifest+json', '.svg':'image/svg+xml', '.png':'image/png' };
 
 export function createServer({ dataDirectory = process.env.DATA_DIR || fileURLToPath(new URL('./.local-data/', import.meta.url)) } = {}) {
-  const api = createApiHandler(new LocalStore(dataDirectory), () => 'local-user', 'local');
-  return http.createServer(async (req, res) => {
+  const store=new LocalStore(dataDirectory),reminders=createReminderService(store,process.env);
+  const api = createApiHandler(store, () => 'local-user', 'local',reminders);
+  const timer=process.env.PUSH_SCHEDULER_ENABLED==='true'?setInterval(()=>reminders.run().catch(()=>{}),60000):null;timer?.unref();
+  const server=http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) { res.writeHead(403); res.end('Local access only'); return; }
@@ -35,6 +38,7 @@ export function createServer({ dataDirectory = process.env.DATA_DIR || fileURLTo
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch { res.writeHead(404); res.end('Not found'); }
   });
+  server.on('close',()=>{if(timer)clearInterval(timer);});return server;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

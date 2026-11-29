@@ -1,3 +1,4 @@
+import { openReminders } from './reminders.mjs';
 import { EXAMS, MODULES, DEFAULT_PROFILE, todayKey, validateRecord, validateProfile, validateBackup, validateReview, assessment, moduleAssessment, paperAssessment, weeklySummary, migrateState } from './engine.mjs';
 import { parseLegacy, loadLegacy, saveLegacy, clearLegacy } from './legacy.mjs';
 import { createStudyFeatures } from './features.mjs';
@@ -108,7 +109,7 @@ function dailyReminder(){
   let dismissed=false;try{dismissed=localStorage.getItem('zhijin.reminder.day')===todayKey();}catch{}
   if(dismissed)return '';
   const questions=legacy?.raw.wrongQuestions||[],due=questions.filter(q=>q.status==='待复盘'||q.status==='复习中'&&q.nextReview&&q.nextReview<=todayKey()).length;
-  return `<section class="notice daily-reminder"><strong>今日复习提醒</strong><p>${due}道待复盘或到期原题。先独立做一小组，再记录具体问题；不要求一次清空。</p><div class="backup-actions">${button('开始原题复习','study:practice','','primary small')}${button('提醒已读','reminder-dismiss','','secondary small')}${button('试发系统通知','reminder-notify','','ghost small')}</div><p class="hint">每日打开时提醒；关闭应用后的定时推送尚未启用。iPad／iPhone 如不支持系统通知，仍使用页内提醒。</p></section>`;
+  return `<section class="notice daily-reminder"><strong>今日复习提醒</strong><p>${due}道待复盘或到期原题。先独立做一小组，再记录具体问题；不要求一次清空。</p><div class="backup-actions">${button('开始原题复习','study:practice','','primary small')}${button('提醒已读','reminder-dismiss','','secondary small')}${button('提醒时间与设备','reminder-settings','','ghost small')}${button('试发系统通知','reminder-notify','','ghost small')}</div><p class="hint">首开提醒与后台推送分别设置。后台推送需服务配置、设备授权并实际试收。</p></section>`;
 }
 function renderRecords(){
   const rows=state.records.filter(r=>r.exam===state.exam&&(recordFilter==='all'||r.module===recordFilter)).slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
@@ -278,6 +279,7 @@ function render(){
 }
 async function performAction(b){
   const action=b.dataset.action,id=b.dataset.id;
+  if(action==='reminder-settings')await openReminders({openModal,notify});
   if(action==='reminder-dismiss'){try{localStorage.setItem('zhijin.reminder.day',todayKey());}catch{}render();}
   if(action==='reminder-notify'){
     if(!('Notification' in window)){notify('此浏览器不支持系统通知，今日提醒保留在页面内。');return;}

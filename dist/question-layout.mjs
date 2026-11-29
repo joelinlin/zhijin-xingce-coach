@@ -46,6 +46,7 @@ export function planQuestionRegions(pages,questions){
     }
     if(/^[A-D]$/.test(text.trim()))opts.push({letter:text.trim(),x:item.x0,y0:row.y0,y1:row.y1,page});
    }
+   const distinct=opts.filter((o,i)=>opts.findIndex(p=>p.letter===o.letter&&Math.abs(p.y0-o.y0)<8)===i);opts.splice(0,opts.length,...distinct);
    const first=opts[0];
    if(pi===anchor.page.index&&(!first||first.y0>top+8))regions.push(region(page,'stem',0,top,page.width,first?first.y0-3:bottom));
    for(const opt of opts){
@@ -68,11 +69,29 @@ export function planQuestionRegions(pages,questions){
   return {regions:regions.filter(r=>r.rect.width>0&&r.rect.height>0),warnings:[...(optionAnchors.length!==4?['未定位齐四个选项边界，请对照整题图补充。']:[]),'按文字位置建议裁切；图在字母上方、双栏或跨页时请重点核对边界。']};
  });
 }
+// Fenbi stores the diagram and its options in one raster; text letters below it are not option pictures.
+async function refineGraphicOptions(plan,load){
+ const whole=plan.regions.filter(r=>r.target==='whole');
+ if(whole.some(r=>r.page.graphics?.length))plan.regions=plan.regions.filter(r=>!/^option[A-D]$/.test(r.target));
+ for(const part of whole){const p=part.page,r=part.rect,top=r.y*p.height/100,bottom=(r.y+r.height)*p.height/100;
+  const box=(p.graphics||[]).filter(b=>b.y0>=top-3&&b.y1<=bottom+3&&b.y1-b.y0>40&&b.x1-b.x0>100).sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0))[0];if(!box)continue;
+  const image=await load(p),scale=image.naturalWidth/p.width,c=document.createElement('canvas');c.width=Math.ceil((box.x1-box.x0)*scale);c.height=Math.ceil((box.y1-box.y0)*scale);const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,box.x0*scale,box.y0*scale,c.width,c.height,0,0,c.width,c.height);const data=ctx.getImageData(0,0,c.width,c.height).data;
+  const bands=[];let start=-1,last=-1;for(let y=0;y<c.height;y++){let n=0;for(let x=0;x<c.width;x++){const k=(y*c.width+x)*4;if(data[k]<110&&data[k+1]<110&&data[k+2]<110)n++;}if(n>3){if(start<0)start=y;last=y;}else if(start>=0&&y-last>5){bands.push([start,last+1]);start=-1;}}if(start>=0)bands.push([start,last+1]);
+  const figures=bands.filter(([a,b])=>b-a>c.height*.12);plan.regions=plan.regions.filter(x=>!/^option[A-D]$/.test(x.target));
+  if(figures.length!==2){plan.warnings.push('图形选项未可靠分离：保留整题图，请框选选项图。');continue;}
+  const [y0,y1]=figures[1];let left=c.width,right=0;for(let y=y0;y<y1;y++)for(let x=0;x<c.width;x++){const k=(y*c.width+x)*4;if(data[k]<110&&data[k+1]<110&&data[k+2]<110){left=Math.min(left,x);right=Math.max(right,x+1);}}
+  if(right-left<80)continue;const cut=(right-left)/4;
+  for(let n=0;n<4;n++)plan.regions.push(region(p,`option${'ABCD'[n]}`,box.x0+(left+n*cut)/scale,box.y0+(y0-2)/scale,box.x0+(left+(n+1)*cut)/scale,box.y0+(y1+2)/scale));
+  const stem=plan.regions.find(x=>x.target==='stem'&&x.page.id===p.id);if(stem)stem.rect.height=(box.y0+(figures[0][1]+3)/scale)/p.height*100-stem.rect.y;
+  plan.warnings.push('图形选项按独立图带等分建议；请核对四幅图边界后确认。');c.width=c.height=1;
+ }
+}
 export async function cropQuestionRegions(pages,questions,images,signal){
  const plans=planQuestionRegions(pages,questions),cache=new Map();
  const load=async page=>{if(cache.has(page.id))return cache.get(page.id);const image=new Image();image.src=images[page.id];await image.decode();cache.set(page.id,image);return image;};
  for(let i=0;i<questions.length;i++){
-  const q=questions[i],plan=plans[i],grouped=new Map();q.warnings=[...(q.warnings||[]),...plan.warnings];
+  const q=questions[i],plan=plans[i],grouped=new Map();
+  if(q.point==='图形推理'&&q.options.every(o=>!o?.trim()))await refineGraphicOptions(plan,load);q.warnings=[...(q.warnings||[]),...plan.warnings];
   for(const part of plan.regions){if(!part.page.id||!images[part.page.id])continue;if(signal?.aborted)throw new DOMException('已取消读取','AbortError');const image=await load(part.page),r=part.rect,x=image.naturalWidth*r.x/100,y=image.naturalHeight*r.y/100,width=image.naturalWidth*r.width/100,height=image.naturalHeight*r.height/100;
    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil(width));canvas.height=Math.max(1,Math.ceil(height));canvas.getContext('2d').drawImage(image,x,y,width,height,0,0,canvas.width,canvas.height);
    if(!grouped.has(part.target))grouped.set(part.target,[]);grouped.get(part.target).push(canvas);

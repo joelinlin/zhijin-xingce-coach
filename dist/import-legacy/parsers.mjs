@@ -161,6 +161,8 @@ function isZhengzhiSignal(t) {
  * 修复「判断推理题被归入常识判断」的错分类（OCR/图片导入的主要病灶）。 */
 function detectModuleFromTextRaw(s) {
   const t = String(s || "");
+  if (/依次填入|填入.{0,8}横线|与原文.{0,20}(相符|一致)|作者对.{0,40}态度|横线处|文段.{0,8}(主旨|意图)/.test(t)) return "言语理解";
+
   /* 定义/论证强信号最先：此前被资料分析弱词（比重/增长）抢先，QA 实锤 4 题误判（定义题黏连选项含「同比」、削弱题含「稳步增长」等） */
   if (/根据上述定义|这一定义|下列(涉及|属于|不属于|符合|哪项).*定义|定义的是/.test(t)) return "判断推理";
   /* 资料分析综合判断题（①②③编号陈述+统计词）必须先于「可以推出」论证信号，否则被抢成判断推理（pdf4 q15 实锤） */
@@ -1065,20 +1067,8 @@ function parseFenbiText(lines, opts) {
     if (isJunkLine(l0) || FENBI_LETTER_NOISE_RE.test(l0)) continue;   // V1.3.5 页眉页脚统一走 isJunkLine
     cleaned.push({ l: l0, pg: pgCur, s: (segsArr && segsArr[ri]) ? segsArr[ri] : null });
   }
-  /* 标题行去重：同一长行（≥8字、非选项行）全文只保留首次出现（每页顶部重复的试卷标题） */
-  const seen = new Set();
-  const clean = [];
-  for (const row of cleaned) {
-    const l = row.l;
-    /* 选项行与答案锚点行是结构行，绝不参与标题去重 */
-    const isStruct = /^[A-DＡ-Ｄ][．.、]/.test(l) || /正确答案|你的答案/.test(l);
-    if (!isStruct && l.length >= 12) {
-      const dedupKey = l.replace(/\s+/g, "");   // V1.3.5：键去空白，防坐标微差致同页眉判异行
-      if (seen.has(dedupKey)) continue;
-      seen.add(dedupKey);
-    }
-    clean.push(row);
-  }
+  // Repeated question prompts are content, not page headers.
+  const clean = cleaned;
   /* c. 以「正确答案：X」为锚点切块：anchor.pre = 上一锚点之后的行（即本题题干区） */
   const anchors = [];
   let curPre = [];
@@ -1151,6 +1141,7 @@ function parseFenbiText(lines, opts) {
           inStem = true; continue;
         }
       }
+      if (inStem && optionLines.length) { const last=optionLines.at(-1);last.l += l;if(last.s?.length)last.s[last.s.length-1] += l;continue; }
       if (inStem) { stemLines.push(l); continue; }
       /* V3.5.0 材料行卫生：断句尾巴（"，…"）与选项字母混排行不是材料——解析版 PDF 文本层
          重复绘制+图形字体丢字会产生此类行，混入后经 curMaterialText 继承污染整章材料 */

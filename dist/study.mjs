@@ -286,3 +286,9 @@ export function evidenceTasks(records, reviews, legacy, profile, exam, now = new
   }
   return tasks.sort((a, b) => a.priority - b.priority).slice(0, 3);
 }
+
+// Hints only: imported labels and repeated failures never certify a cause.
+export function diagnosticClues(raw){
+ const groups=new Map();for(const q of raw.wrongQuestions||[]){const key=JSON.stringify([q.module||'待分类',q.point||'待核对']);const g=groups.get(key)||{module:q.module||'待分类',point:q.point||'待核对',ids:[],unconfirmed:0,repeated:0};g.ids.push(q.id);if(!q.contentConfirmed||!q.cause)g.unconfirmed++;const failures=(raw.reviewRecords||[]).filter(r=>r.wqid===q.id&&(r.correct===false||r.correct===0));if(failures.length>=2)g.repeated++;groups.set(key,g);}
+ return [...groups.values()].sort((a,b)=>b.repeated-a.repeated||b.unconfirmed-a.unconfirmed).map(g=>({...g,smallSample:g.ids.length<20,reason:g.repeated?`${g.repeated}道原题有至少两次复习答错记录`:`${g.unconfirmed}道题尚缺题面确认或具体错因`,next:'先独立重做代表题，核对分类与步骤；再用同类未见题验证。'}));
+}
