@@ -418,3 +418,21 @@ test('新积累卡及回忆日志增量合并，整题原图冲突不偷换题�
   assert.equal(twice.archive.wordNoteReviews.length,2);
   assert.equal(twice.archive.knowledgeCardReviews.length,1);
 });
+
+
+test('重刷只收已进入有效闭环的题，未知或矛盾状态不凭阶段数字放行',()=>{
+ for(const changes of [{stage:0,status:'待复盘'},{stage:2,status:'待复盘'},{stage:5,status:'复习中'},{stage:2,status:''},{stage:2,status:'未知'}]){
+  const raw=backup({wrongQuestions:[question(changes)]});assert.equal(getReviewQueue(raw,'2026-11-28',{status:'rescreen'}).length,0);assert.throws(()=>recordRescreenReview(raw,'q1',attempt()),/有效闭环/);
+ }
+});
+test('重刷用最新复盘分类并联动一级二级错因，答对保留排程，答错记录状态迁移',()=>{
+ const original=question({stage:3,status:'复习中',nextReview:'2026-12-05',workbenchReview:{fields:{module:'资料分析',point:'基期比重',cause:'审题关',calcCause:'时间取错'}}}),raw=backup({wrongQuestions:[original]});
+ assert.equal(getReviewQueue(raw,'2026-11-28',{status:'rescreen',module:'资料分析',point:'基期比重',cause:'审题关',detail:'时间取错'}).length,1);assert.equal(getReviewQueue(raw,'2026-11-28',{status:'rescreen',cause:'公式错'}).length,0);
+ const success=recordRescreenReview(raw,'q1',attempt());assert.equal(q(success).nextReview,'2026-12-05');assert.equal(success.rescreenRecords[0].result,'passed');assert.equal(success.rescreenRecords[0].beforeStage,3);assert.equal(success.rescreenRecords[0].afterStage,3);
+ const failed=recordRescreenReview(raw,'q1',attempt({correct:false}));assert.equal(failed.rescreenRecords[0].result,'reset');assert.equal(failed.rescreenRecords[0].afterStage,0);assert.equal(failed.rescreenRecords[0].afterNextReview,null);assert.match(q(failed).notes.at(-1),/独立重刷答错/);assert.deepEqual(recordRescreenReview(failed,'q1',attempt({correct:false})),failed);assert.throws(()=>recordRescreenReview(failed,'q1',attempt({attemptId:'next'})),/有效闭环/);
+});
+test('同轮编号不可跨重刷和三关重复记账；记忆或提示与独立标记矛盾时不判通过也不打回',()=>{
+ const raw=backup({wrongQuestions:[question({stage:2,status:'复习中',nextReview:'2026-12-01'})]});const screened=recordRescreenReview(raw,'q1',attempt());assert.throws(()=>recordOriginalReview(screened,'q1',attempt()),/另一种复习流程/);
+ const reviewed=recordOriginalReview(raw,'q1',attempt());assert.throws(()=>recordRescreenReview(reviewed,'q1',attempt()),/另一种复习流程/);
+ for(const recallMode of ['remembered','guess','hinted','assisted','unfinished'])for(const correct of [true,false]){const result=recordRescreenReview(raw,'q1',attempt({recallMode,correct}));assert.equal(result.rescreenRecords[0].passed,false);assert.equal(result.rescreenRecords[0].result,'unverified');assert.equal(q(result).stage,2);}
+});

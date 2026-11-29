@@ -5,6 +5,7 @@ const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
   && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+const independentEvidence = attempt => attempt.independent && !['remembered','guess','assisted','hinted','unfinished'].includes(attempt.recallMode);
 const normalizedAnswer = value => String(value ?? '').normalize('NFKC').trim().toUpperCase().replace(/[.、]$/, '');
 const hasStandardAnswer = question => question.responseType === 'number'
   ? /^[-+]?\d+(?:\.\d+)?$/.test(String(question.correctAnswer ?? '').trim())
@@ -40,6 +41,14 @@ function mergeQuestionImages(raw, images) {
   return { ...(raw._images ?? {}), ...images };
 }
 
+export function isRescreenEligible(question) {
+  return question.status === '复习中' && [2,3].includes(question.stage) || question.status === '已掌握' && question.stage === 5;
+}
+export function reviewQueueTags(question) {
+  const fields=question.workbenchReview?.fields||{};
+  return {module:fields.module||question.module||'',point:fields.point||question.point||'',cause:fields.cause||question.cause||'',detail:fields.calcCause||question.calcCause||''};
+}
+
 export function getReviewQueue(archive, now, filters = {}) {
   const raw = rawArchive(archive);
   if (!validDate(now)) throw new TypeError('请提供有效的复习日期 YYYY-MM-DD');
@@ -51,19 +60,20 @@ export function getReviewQueue(archive, now, filters = {}) {
   return raw.wrongQuestions.map(question => {
     const latestReview = latest.get(question.id) ?? null;
     return {
-      question, latestReview,
+      question, latestReview, tags:reviewQueueTags(question),
       effectiveLastReviewAt: latestReview?.date ?? (validDate(question.lastReviewAt) ? question.lastReviewAt : null),
       isPending: question.status === '待复盘',
       isDue: question.status === '复习中' && validDate(question.nextReview) && question.nextReview <= now,
       isStubborn: Boolean(question.stubbornCause) && question.status !== '已掌握',
     };
   }).filter(item => {
-    if (filters.module && filters.module !== 'all' && item.question.module !== filters.module) return false;
-    if (filters.point && item.question.point !== filters.point) return false;
-    if (filters.cause && item.question.cause !== filters.cause) return false;
+    if (filters.module && filters.module !== 'all' && item.tags.module !== filters.module) return false;
+    if (filters.point && item.tags.point !== filters.point) return false;
+    if (filters.cause && item.tags.cause !== filters.cause) return false;
+    if (filters.detail && item.tags.detail !== filters.detail) return false;
     const status = filters.status ?? 'all';
     return status === 'all' || status === 'pending' && item.isPending || status === 'due' && item.isDue || status === 'stubborn' && item.isStubborn
-      || status === 'rescreen' && (item.question.stage >= 2 || item.question.status === '已掌握');
+      || status === 'rescreen' && isRescreenEligible(item.question);
   }).sort((a, b) => {
     const priority = item => item.isPending ? 0 : item.isDue ? 1 : item.isStubborn ? 2 : 3;
     return priority(a) - priority(b) || String(a.question.nextReview ?? a.question.createdAt ?? '').localeCompare(String(b.question.nextReview ?? b.question.createdAt ?? ''));
@@ -135,6 +145,8 @@ export function addQuestion(archive, fields) {
 function validateAttempt(raw, id, attempt, records) {
   const original = questionById(raw, id);
   if (!isObject(attempt) || !nonempty(attempt.attemptId)) throw new TypeError('原题复习需要唯一作答编号');
+  const other=records==='rescreenRecords'?'reviewRecords':'rescreenRecords';
+  if((raw[other]??[]).some(record=>record.attemptId===attempt.attemptId))throw new Error('该作答编号已用于另一种复习流程，不能重复记账');
   const prior = (raw[records] ?? []).find(record => record.attemptId === attempt.attemptId);
   if (prior) {
     if (prior.wqid !== id) throw new Error('该作答编号已用于另一道题');
@@ -156,7 +168,7 @@ function applyReviewCause(question, attempt, contentComplete = true) {
   const previousCause = question.cause ?? '';
   const previousCalcCause = question.calcCause ?? '';
   for (const field of ['cause', 'calcCause']) if (attempt[field] !== undefined) question[field] = attempt[field];
-  if (contentComplete && !attempt.correct && attempt.independent && hasStandardAnswer(question) && nonempty(attempt.calcCause)) {
+  if (contentComplete && !attempt.correct && independentEvidence(attempt) && hasStandardAnswer(question) && nonempty(attempt.calcCause)) {
     if (question.lastCause2 === attempt.calcCause) question.causeRepeatCount = (question.causeRepeatCount || 0) + 1;
     else { question.lastCause2 = attempt.calcCause; question.causeRepeatCount = 1; }
     if (question.causeRepeatCount >= 2) question.stubbornCause = attempt.calcCause;
@@ -169,7 +181,7 @@ function reviewEvidence(question, attempt, raw) {
   const answerNeedsReview = !hasStandardAnswer(question);
   const content = resolveQuestionContent(raw, question);
   const contentComplete = content.complete && attempt.contentComplete !== false;
-  const passed = contentComplete && attempt.correct && attempt.independent && attempt.explained && Boolean(explanation) && !answerNeedsReview
+  const passed = contentComplete && attempt.correct && independentEvidence(attempt) && attempt.explained && Boolean(explanation) && !answerNeedsReview
     && !['remembered', 'guess', 'assisted'].includes(attempt.recallMode);
   return { explanation, answerNeedsReview, passed, contentComplete, missingContent: content.missing };
 }
@@ -193,7 +205,7 @@ export function recordOriginalReview(archive, id, attempt) {
   } else if (passed && !validDate(question.nextReview) && question.status === '复习中') {
     // 老数据缺少间隔日期时，先以本次练习建立下一次日期，不直接判掌握。
     question.nextReview = plusDays(attempt.date, question.stage === 2 ? 3 : 7);
-  } else if (contentComplete && !attempt.correct && attempt.independent && !answerNeedsReview) {
+  } else if (contentComplete && !attempt.correct && independentEvidence(attempt) && !answerNeedsReview) {
     const note = stage === 2 ? `【${attempt.date} 关2重做做错】间隔缩回3天，重做原题` : `【${attempt.date} 关${stage}重做做错】打回待复盘重新走闭环`;
     question.notes = [...(question.notes ?? []), note];
     if (!firstGate && question.stage === 2) question.nextReview = plusDays(attempt.date, 3);
@@ -217,16 +229,19 @@ export function recordRescreenReview(archive, id, attempt) {
   const raw = rawArchive(archive);
   if (raw.rescreenRecords !== undefined && !Array.isArray(raw.rescreenRecords)) throw new TypeError('旧重刷记录格式不正确');
   if (validateAttempt(raw, id, attempt, 'rescreenRecords')) return structuredClone(raw);
+  if(!isRescreenEligible(questionById(raw,id)))throw new Error('本题尚未进入有效闭环，请先完成待复盘，不计重刷');
   const result = structuredClone(raw);
   const question = questionById(result, id);
   const { explanation, answerNeedsReview, passed, contentComplete, missingContent } = reviewEvidence(question, attempt, result);
-  const stage = question.stage;
+  const stage = question.stage, beforeStatus=question.status, beforeNextReview=question.nextReview;
   const { previousCause, previousCalcCause } = applyReviewCause(question, attempt, contentComplete);
-  if (contentComplete && !attempt.correct && attempt.independent && !answerNeedsReview) {
+  if (contentComplete && !attempt.correct && independentEvidence(attempt) && !answerNeedsReview) {
     question.status = '待复盘'; question.stage = 0; question.nextReview = null;
+    question.notes=[...(question.notes||[]),`【${attempt.date} 独立重刷答错】从第${stage}关打回待复盘，重新走闭环。`];
   }
   result.rescreenRecords ??= [];
   result.rescreenRecords.push({
+    result:passed?'passed':question.status==='待复盘'?'reset':'unverified',beforeStatus,beforeStage:stage,beforeNextReview,afterStatus:question.status,afterStage:question.stage,afterNextReview:question.nextReview,
     wqid: id, date: attempt.date, correct: attempt.correct, stage, qtype: '原题',
     attemptId: attempt.attemptId, seconds: attempt.seconds, independent: attempt.independent,
     explained: attempt.explained, explanation, passed, answerNeedsReview, contentComplete, missingContent,

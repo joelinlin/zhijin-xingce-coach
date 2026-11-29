@@ -37,9 +37,42 @@ export function habitFor(module,cause='',detail=''){
  if(/审题|选非|选错|选对|漏看/.test(text))return {key:'问法与限定检查',label:'问法与限定检查',suggestion:'作答前圈问法及限定，提交前核对所选方向。'};
  return {key:'待具体化',label:'错因待具体化',suggestion:'先独立重做，再指出具体卡住的一步；不把“粗心”当成已确认原因。'};
 }
+export function uniqueInsightLogs(logs){const seen=new Set();let duplicateCount=0;return {logs:logs.filter(r=>{if(!r.attemptId)return true;const key=JSON.stringify([r.wqid,r.attemptId]);if(seen.has(key)){duplicateCount++;return false;}seen.add(key);return true;}),get duplicateCount(){return duplicateCount;}};}
+export function attemptIndependence(r){
+ const mode=r.answerMode||r.recallMode;
+ if(r.independent===false||['remembered','guess','hinted','assisted','unfinished'].includes(mode))return 'nonIndependent';
+ if(r.contentComplete===false||r.answerNeedsReview===true)return 'unverified';
+ return r.independent===true||mode==='independent'?'independent':'unknown';
+}
+const failed=r=>r.correct===false||r.correct===0;
+const scored=r=>[true,false,0,1].includes(r.correct);
+const median=values=>{const a=values.slice().sort((a,b)=>a-b),n=a.length;return n?(a[Math.floor((n-1)/2)]+a[Math.floor(n/2)])/2:null;};
+export function attemptSummary(logs,module){
+ const independent=logs.filter(r=>attemptIndependence(r)==='independent'),marked=independent.filter(scored),timed=logs.filter(r=>typeof r.seconds==='number'&&Number.isFinite(r.seconds)&&r.seconds>0),independentTimed=timed.filter(r=>attemptIndependence(r)==='independent'),distinct=new Set(independent.map(r=>r.wqid)).size;
+ return {attempts:logs.length,independent:independent.length,nonIndependent:logs.filter(r=>attemptIndependence(r)==='nonIndependent').length,unknown:logs.filter(r=>attemptIndependence(r)==='unknown').length,unverified:logs.filter(r=>attemptIndependence(r)==='unverified').length,scoredIndependent:marked.length,distinctIndependent:distinct,accuracy:marked.length?marked.filter(r=>!failed(r)).length/marked.length*100:null,timed:timed.length,timingMissing:logs.length-timed.length,seconds:timed.reduce((n,r)=>n+r.seconds,0),medianSeconds:median(timed.map(r=>r.seconds)),independentTimed:independentTimed.length,independentMedianSeconds:median(independentTimed.map(r=>r.seconds)),slowIndependent:module==='资料分析'?independentTimed.filter(r=>r.seconds>90).length:null,smallSample:marked.length<5||distinct<3};
+}
+export function trainingSummary(records){
+ const valid=records.filter(r=>r.familiarity==='unseen'&&r.validity==='valid'&&r.complete===true&&Number.isInteger(r.total)&&r.total>0&&Number.isInteger(r.correct)&&r.correct>=0&&r.correct<=r.total),total=valid.reduce((n,r)=>n+r.total,0),timed=valid.filter(r=>typeof r.minutes==='number'&&Number.isFinite(r.minutes)&&r.minutes>0);
+ const exams=[...new Set(records.map(r=>r.exam||'考试待确认'))],mixedExam=exams.length>1;
+ return {exams,mixedExam,groups:records.length,unseenGroups:valid.length,otherGroups:records.length-valid.length,total,correct:valid.reduce((n,r)=>n+r.correct,0),accuracy:total&&!mixedExam?valid.reduce((n,r)=>n+r.correct,0)/total*100:null,timedGroups:timed.length,minutes:timed.reduce((n,r)=>n+r.minutes,0),smallSample:valid.length<2||total<10};
+}
+function exactCauseLog(r,module,point,cause,detail){const f=r.process||r.review||{},loggedPoint=f.point||f.topic,loggedModule=f.module;if(loggedPoint&&loggedPoint!==point||loggedModule&&insightModule(loggedModule)!==module)return false;const root=f.cause||r.cause||'',leaf=f.calcCause||r.calcCause||'';return !!(root||leaf)&&root===cause&&leaf===detail;}
+export function trainingSuggestion(module,point,cause,detail,evidence){
+ const habit=habitFor(module,cause,detail),first=evidence.independent===0?'先补一次题面完整、隐藏提示的独立重做，确认这个错因是否真实存在。':habit.suggestion;
+ const tasks={
+  '资料分析':/单位|时间|主体|找数|行列|口径/.test(cause+' '+detail)?'选一篇完整材料，做5次“时间—单位—主体—目标数”定位；先说明位置再取数，分别记录定位错和计算错。':'选5道同考点未见题，先写量的口径与列式，再看选项间距决定精度；错题保留关键中间步。',
+  '言语理解':/填空|词|成语|搭配/.test(point+' '+cause)?'选5道新语境填空，圈提示词，写出两个候选词的最小区别，最后代回全部空格。':'选5道同题型未见文段，先用一句话写主体与观点或衔接依据，再逐项说明排除理由。',
+  '判断推理':/类比|二级|关系/.test(point+' '+detail)?'选5道未见类比题，逐题造句确定一级关系，再固定一个二级维度对比四项。':/图形|规律/.test(point+' '+cause)?'选5道同特征未见图形题，记录先查方向，再让规律覆盖全部已知图与选项。':'选5道同题型未见题，写清问法和关键条件，说明每个选项影响哪一环；不能只背答案。',
+  '数量关系':'选3道当前可解题型，先写模型与单位；训练前约定单题停损时间，超时标记后回代核对。',
+  '常识判断':'选3个同主题知识点核对来源与边界，遮住答案复述，再用同主题未见题辨析错误选项。',
+  '政治理论':'选3处同文件或同概念表述，核对主体、日期和限定词，再用新选项检查易混边界。',
+ };
+ return `${first} ${tasks[module]||'用同考点未见题检验下一次动作。'} ${evidence.slowIndependent?'资料分析有超过90秒提醒线的独立作答，先定位耗时步骤，再检验整组正确率与用时。 ':''}训练前设置正式验证题量、正确率和用时；这里的小组练习不自动记作验证通过。`;
+}
 export const CORRECTION_LABELS={undiagnosed:'待核对归因','needs-action':'待制定动作',awaiting:'待新题验证',failed:'验证未通过',passed:'本组新题验证通过'};
-export function buildModuleStats(questions,logs,learning={},until='9999-12-31'){
- const modules=[...new Set([...INSIGHT_MODULES,...questions.map(q=>q.module)])].map(module=>({module,count:0,points:[],pending:0,reviewing:0,mastered:0,unconfirmed:0,failures:0})),habits=[],corrections=[];
+export function buildModuleStats(questions,logs,learning={},until='9999-12-31',from=''){
+ logs=uniqueInsightLogs(logs).logs;const training=(learning.records||[]).filter(r=>typeof r.date==='string'&&r.date<=until&&r.date>=from);
+ const modules=[...new Set([...INSIGHT_MODULES,...questions.map(q=>q.module),...training.map(r=>insightModule(r.module)).filter(m=>m!=='整卷模考')])].map(module=>({module,count:0,points:[],pending:0,reviewing:0,mastered:0,unconfirmed:0,failures:0})),habits=[],corrections=[];
  for(const q of questions){
   const m=modules.find(m=>m.module===q.module),related=logs.filter(r=>r.wqid===q.id),failure=related.filter(r=>r.correct===false||r.correct===0).length;
   m.count++;m.failures+=failure;m.unconfirmed+=q.attributed?0:1;m[q.stage>=5||q.status==='已掌握'?'mastered':q.status==='待复盘'?'pending':'reviewing']++;
@@ -50,9 +83,18 @@ export function buildModuleStats(questions,logs,learning={},until='9999-12-31'){
   const f=q.workbenchReview?.fields||{},actions=(learning.reviews||[]).filter(a=>(a.legacyId===q.id||a.legacyIds?.includes(q.id))&&insightModule(a.module)===q.module&&a.topic===q.point&&a.createdAt<=until&&(!a.sourceAttemptId||!q.workbenchReview?.attemptId||a.sourceAttemptId===q.workbenchReview.attemptId)&&(a.sourceAttemptId===q.workbenchReview?.attemptId&&!!a.sourceAttemptId||!!a.cause&&[q.cause,q.calcCause].includes(a.cause))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const action=actions[0],evaluation=action?evaluateAction(action,(learning.records||[]).filter(r=>r.date<=until)):null,actionText=action?.action||f.nextAction||'';
   const status=!q.attributed?'undiagnosed':!actionText?'needs-action':evaluation?.status==='pass'?'passed':evaluation?.status==='fail'?'failed':'awaiting';
-  corrections.push({id:q.id,module:q.module,point:q.point,habit:rule.label,cause:q.cause,detail:q.calcCause,action:actionText,status,label:CORRECTION_LABELS[status],why:status==='undiagnosed'?'当前错因尚未经过本轮提交确认，先独立重做并核对。':status==='needs-action'?'已提交归因，尚未记录下一次可执行的纠正动作。':evaluation?.why||'需先明确归因和动作，再用符合事先条件的同类未见题验证。',actionId:action?.id||'',suggestion:rule.suggestion});
+  corrections.push({id:q.id,module:q.module,point:q.point,habit:rule.label,cause:q.cause,detail:q.calcCause,action:actionText,status,label:CORRECTION_LABELS[status],why:status==='undiagnosed'?'当前错因尚未经过本轮提交确认，先独立重做并核对。':status==='needs-action'?'已提交归因，尚未记录下一次可执行的纠正动作。':evaluation?.why||'需先明确归因和动作，再用符合事先条件的同类未见题验证。',actionId:action?.id||'',suggestion:rule.suggestion,validation:action?.validation||null,evaluationStatus:evaluation?.status||'pending',validationRecords:evaluation?.samples||[],passedGroups:evaluation?.passCount||0});
  }
- for(const m of modules){m.points.sort((a,b)=>b.ids.length-a.ids.length);for(const p of m.points)p.causes.sort((a,b)=>b.ids.length-a.ids.length);}
+ for(const m of modules){
+  const moduleLogs=logs.filter(r=>questions.some(q=>q.id===r.wqid&&q.module===m.module)),moduleTraining=training.filter(r=>insightModule(r.module)===m.module);m.evidence=attemptSummary(moduleLogs,m.module);m.training=trainingSummary(moduleTraining);
+  for(const r of moduleTraining){const point=String(r.topic||'考点待确认').trim();if(!m.points.some(p=>p.point===point))m.points.push({point,ids:[],causes:[]});}
+  for(const p of m.points){const pointLogs=moduleLogs.filter(r=>p.ids.includes(r.wqid));p.evidence=attemptSummary(pointLogs,m.module);const pointTraining=moduleTraining.filter(r=>(String(r.topic||'考点待确认').trim())===p.point);p.training=trainingSummary(pointTraining);p.trainingByExam=p.training.exams.map(exam=>({exam,...trainingSummary(pointTraining.filter(r=>(r.exam||'考试待确认')===exam))}));
+   for(const c of p.causes){const related=pointLogs.filter(r=>c.ids.includes(r.wqid)),exact=related.filter(r=>failed(r)&&exactCauseLog(r,m.module,p.point,c.cause==='错因待诊断'?'':c.cause,c.detail));c.evidence=attemptSummary(related,m.module);c.exactFailures=exact.length;c.independentFailures=exact.filter(r=>attemptIndependence(r)==='independent').length;c.repeatIds=c.ids.filter(id=>exact.filter(r=>r.wqid===id&&attemptIndependence(r)==='independent').length>=2);c.suggestion=trainingSuggestion(m.module,p.point,c.cause,c.detail,c.evidence);c.validation=Object.fromEntries(Object.keys(CORRECTION_LABELS).map(status=>[status,corrections.filter(v=>c.ids.includes(v.id)&&v.status===status).length]));}
+   p.causes.sort((a,b)=>b.repeatIds.length-a.repeatIds.length||b.ids.length-a.ids.length);
+  }m.points.sort((a,b)=>b.ids.length-a.ids.length);
+ }
+ for(const h of habits){h.evidence=attemptSummary(logs.filter(r=>h.ids.includes(r.wqid)),h.module);h.suggestion=trainingSuggestion(h.module,'',h.label,'',h.evidence);}
+
  habits.sort((a,b)=>b.repeatIds.length-a.repeatIds.length||b.ids.length-a.ids.length);
  return {modules,habits,corrections};
 }

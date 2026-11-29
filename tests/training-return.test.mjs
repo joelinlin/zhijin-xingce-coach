@@ -27,3 +27,14 @@ test('外部训练仅在明确确认同题后关联，不从同来源同题号�
   assert.throws(()=>linkTrainingQuestion(next,'q','record',0),/原题号/);
   assert.equal(archive.wrongQuestions[0].trainingLinks,undefined);
 });
+test('选项计算与定位未达标题保留题面回流，已导入原题复用而不复制或改变关卡',()=>{
+ const s={id:'s',type:'calculate',kind:'base',items:[{q:'基期量？',material:'本期120，增长20%',topic:'基期量',options:['80','100','120','140'],answer:1,responseType:'choice',sourceKind:'simulated'}],results:[{index:0,correct:true,qualified:false,answer:1}]};
+ const out=returnTrainingMistakes({wrongQuestions:[]},s,'2026-11-29',()=> 'new');assert.equal(out.added,1);assert.equal(out.archive.wrongQuestions[0].responseType,'choice');assert.equal(out.archive.wrongQuestions[0].correctAnswer,'B');assert.equal(out.archive.wrongQuestions[0].sourceKind,'simulated');assert.equal(resolveQuestionContent(out.archive,out.archive.wrongQuestions[0]).complete,true);
+ const original={id:'old',stage:5,status:'已掌握',stem:'原题'},imported={...s,items:[{...s.items[0],sourceQuestionId:'old'}]};const reused=returnTrainingMistakes({wrongQuestions:[original]},imported,'2026-11-29',()=> 'dup');assert.equal(reused.added,0);assert.equal(reused.changed,true);assert.equal(returnTrainingMistakes(reused.archive,imported,'2026-11-29',()=> 'dup').changed,false);assert.deepEqual(reused.ids,['old']);assert.equal(reused.archive.wrongQuestions.length,1);assert.equal(reused.archive.wrongQuestions[0].stage,5);assert.equal(reused.archive.wrongQuestions[0].trainingLinks[0].recordId,'s');
+});
+
+test('同一基本功题再次训练回流保留各组关联，重复点击不重复写',()=>{
+ const s={id:'first',type:'find',items:[{q:'找数',material:'2025年12万元',options:['10','11','12','13'],answer:2}],results:[{index:0,correct:false,answer:0}]};
+ const a=returnTrainingMistakes({wrongQuestions:[]},s,'2026-11-29',()=> 'q');const b=returnTrainingMistakes(a.archive,{...s,id:'second'},'2026-11-29',()=> 'duplicate');
+ assert.equal(b.added,0);assert.equal(b.changed,true);assert.equal(b.archive.wrongQuestions.length,1);assert.equal(findTrainingQuestion(b.archive,'first',1).id,'q');assert.equal(findTrainingQuestion(b.archive,'second',1).id,'q');assert.equal(returnTrainingMistakes(b.archive,{...s,id:'second'},'2026-11-29',()=> 'duplicate').changed,false);
+});
