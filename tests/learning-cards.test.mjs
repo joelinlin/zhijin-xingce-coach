@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveLearningCard,recordCardRecall,learningCardSeed} from '../dist/learning-cards.mjs';
+import {saveLearningCard,recordCardRecall,learningCardSeed,reviewWordCandidates} from '../dist/learning-cards.mjs';
 const raw=()=>({wrongQuestions:[{id:'q1',notes:['原笔记']}],reviewRecords:[],_images:{old:'data:image/png;base64,old'},custom:{keep:true}});
 const word={id:'w1',term:'因地制宜',meaning:'根据当地具体条件采取适当措施',context:'地方治理原句',contrast:'因时制宜强调时间条件',questionIds:['q1'],source:'原题材料',sourceDate:'2026-11-28'};
 const attempt=(extra={})=>({id:'a1',date:'2026-11-28',recalled:true,responseBeforeReveal:'根据地方条件采取措施，区别于因时制宜',spokenBeforeReveal:false,...extra});
@@ -12,3 +12,8 @@ test('未想起会重新安排；修改核心知识重置回忆但保留日志',
 test('陌生积累字段格式不可覆盖',()=>{assert.throws(()=>saveLearningCard({...raw(),wordNotes:{old:true}},'words',word),/未覆盖/);});
 test('无效日期不入库，同一回忆标识不能跨卡重复提交',()=>{assert.throws(()=>saveLearningCard(raw(),'words',{...word,sourceDate:'2026-99-28'}),/日期/);let archive=saveLearningCard(raw(),'words',word,'2026-11-28').archive;archive=saveLearningCard(archive,'words',{...word,id:'w2'},'2026-11-28').archive;archive=recordCardRecall(archive,'words','w1',attempt());assert.throws(()=>recordCardRecall(archive,'words','w2',attempt()),/另一张卡/);});
 test('当前复盘转积累优先继承本轮草稿，既有积累编辑不被旧题内容覆盖',()=>{const question={id:'q1',stem:'本题原语境',paper:'原卷',workbenchReview:{fields:{step_contrast:'旧区分',step_knowledge:'旧知识'}},workbenchDraft:{step_contrast:'本轮区分',step_knowledge:'本轮确认的知识'}};const seed=learningCardSeed('knowledge',{},question);assert.equal(seed.answer,'本轮确认的知识');assert.equal(seed.contrast,'本轮区分');assert.equal(seed.context,question.stem);assert.deepEqual(seed.questionIds,['q1']);const edited=learningCardSeed('knowledge',{answer:'已有积累核对答案',contrast:'已有区分'},question);assert.equal(edited.answer,'已有积累核对答案');assert.equal(edited.contrast,'已有区分');assert.equal(learningCardSeed('words',{},question).meaning,'');});
+
+test('逻辑填空词语候选只带原选项，去重但不生成释义或自动保存',()=>{
+ const question={id:'q',module:'言语理解',point:'逻辑填空',options:['A. 因地制宜 因时制宜','因地制宜／墨守成规','123 <img>','这是一整段超过十二个字的说明文本']},before=structuredClone(question);
+ assert.deepEqual(reviewWordCandidates(question),['因地制宜','因时制宜','墨守成规']);assert.deepEqual(question,before);assert.equal(learningCardSeed('words',{},question).meaning,'');assert.deepEqual(reviewWordCandidates({...question,point:'中心理解'}),[]);
+});

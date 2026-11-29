@@ -10,6 +10,9 @@ const date = '2026-11-28';
 const backupPath = process.env.LEGACY_BACKUP_PATH || '/Users/jens/Documents/行测/错题复盘备份_2026-10-26.json';
 const hasReal = existsSync(backupPath);
 const original = hasReal ? JSON.parse(await readFile(backupPath, 'utf8')) : { version: '3.9.0', wrongQuestions: [], reviewRecords: [], _images: {} };
+const sourceBytes=hasReal?await readFile(backupPath):null;
+const originalIds=new Set(original.wrongQuestions.map(q=>q.id));
+const matchedOriginalLogs=original.reviewRecords.filter(r=>originalIds.has(r.wqid));
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const point = '仅测试隐藏考点：基期量';
 const ids = ['independent', 'memory', 'wrong', 'unknown'].map(id => `workbench-fixture-${id}`);
@@ -101,15 +104,15 @@ async function layout(label) {
 try {
   await page.goto(baseURL, { waitUntil: 'networkidle' });
   await page.locator('#sync-indicator').waitFor();
-  await step('import keeps all original 70 questions, 69 logs and 30 images intact', async () => {
+  await step('import preserves questions/images and matched logs; orphan log follows the documented migration rule', async () => {
     await page.locator('#legacy-input').setInputFiles({ name: 'workbench-isolated-fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)) });
     await page.locator('[data-action="confirm-legacy"]').click();
     await until(async () => (await archive())?.wrongQuestions?.length === fixture.wrongQuestions.length, 'Archive import did not persist');
     const saved = await archive();
     assert.equal(digest(saved.wrongQuestions), digest(fixture.wrongQuestions));
-    assert.equal(digest(saved.reviewRecords), digest(original.reviewRecords));
+    assert.equal(digest(saved.reviewRecords), digest(matchedOriginalLogs));
     assert.equal(digest(saved._images), digest(original._images));
-    if (hasReal) { assert.equal(original.wrongQuestions.length, 70); assert.equal(original.reviewRecords.length, 69); assert.equal(Object.keys(original._images).length, 30); }
+    if (hasReal) { assert.equal(original.wrongQuestions.length, 70); assert.equal(original.reviewRecords.length, 69); assert.equal(Object.keys(original._images).length, 30);assert.equal(matchedOriginalLogs.length,68); }
   });
   await navigatePractice();
   await step('real question material images load with zoom and direct annotation', async () => {
@@ -265,9 +268,9 @@ try {
   await step('real archive originals remain unchanged after synthetic practice; no browser errors', async () => {
     const saved = await archive(), originalIds = new Set(original.wrongQuestions.map(q => q.id));
     assert.equal(digest(saved.wrongQuestions.filter(q => originalIds.has(q.id))), digest(original.wrongQuestions));
-    assert.equal(digest(saved.reviewRecords.slice(0, original.reviewRecords.length)), digest(original.reviewRecords));
+    assert.equal(digest(saved.reviewRecords.slice(0, matchedOriginalLogs.length)), digest(matchedOriginalLogs));
     assert.equal(digest(saved._images), digest(original._images));
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors, []);if(hasReal)assert.deepEqual(await readFile(backupPath),sourceBytes);
   });
   console.log(`PASS workbench browser checks; artifacts: ${outputDirectory}`);
 } catch (error) {

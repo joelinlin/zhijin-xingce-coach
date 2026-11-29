@@ -284,7 +284,7 @@ test('重刷明确错答回待复盘；不独立、未解释的正确作答与�
   const failed = recordRescreenReview(raw, 'q1', attempt({ correct: false }));
   assert.equal(q(failed).stage, 0);
   assert.equal(q(failed).status, '待复盘');
-  for (const fields of [{ correct: false, independent: false }, { explained: false }, { explanation: '' }]) {
+  for (const fields of [{ correct: true, independent: false }, { explained: false }, { explanation: '' }]) {
     const result = recordRescreenReview(raw, 'q1', attempt(fields));
     assert.equal(q(result).stage, 5);
     assert.equal(result.rescreenRecords[0].passed, false);
@@ -429,10 +429,17 @@ test('重刷用最新复盘分类并联动一级二级错因，答对保留排�
  const original=question({stage:3,status:'复习中',nextReview:'2026-12-05',workbenchReview:{fields:{module:'资料分析',point:'基期比重',cause:'审题关',calcCause:'时间取错'}}}),raw=backup({wrongQuestions:[original]});
  assert.equal(getReviewQueue(raw,'2026-11-28',{status:'rescreen',module:'资料分析',point:'基期比重',cause:'审题关',detail:'时间取错'}).length,1);assert.equal(getReviewQueue(raw,'2026-11-28',{status:'rescreen',cause:'公式错'}).length,0);
  const success=recordRescreenReview(raw,'q1',attempt());assert.equal(q(success).nextReview,'2026-12-05');assert.equal(success.rescreenRecords[0].result,'passed');assert.equal(success.rescreenRecords[0].beforeStage,3);assert.equal(success.rescreenRecords[0].afterStage,3);
- const failed=recordRescreenReview(raw,'q1',attempt({correct:false}));assert.equal(failed.rescreenRecords[0].result,'reset');assert.equal(failed.rescreenRecords[0].afterStage,0);assert.equal(failed.rescreenRecords[0].afterNextReview,null);assert.match(q(failed).notes.at(-1),/独立重刷答错/);assert.deepEqual(recordRescreenReview(failed,'q1',attempt({correct:false})),failed);assert.throws(()=>recordRescreenReview(failed,'q1',attempt({attemptId:'next'})),/有效闭环/);
+ const failed=recordRescreenReview(raw,'q1',attempt({correct:false}));assert.equal(failed.rescreenRecords[0].result,'reset');assert.equal(failed.rescreenRecords[0].afterStage,0);assert.equal(failed.rescreenRecords[0].afterNextReview,null);assert.match(q(failed).notes.at(-1),/重刷答错/);assert.deepEqual(recordRescreenReview(failed,'q1',attempt({correct:false})),failed);assert.throws(()=>recordRescreenReview(failed,'q1',attempt({attemptId:'next'})),/有效闭环/);
 });
-test('同轮编号不可跨重刷和三关重复记账；记忆或提示与独立标记矛盾时不判通过也不打回',()=>{
+test('同轮编号不可跨重刷和三关重复记账；非独立命中不通过，明确错答仍打回',()=>{
  const raw=backup({wrongQuestions:[question({stage:2,status:'复习中',nextReview:'2026-12-01'})]});const screened=recordRescreenReview(raw,'q1',attempt());assert.throws(()=>recordOriginalReview(screened,'q1',attempt()),/另一种复习流程/);
  const reviewed=recordOriginalReview(raw,'q1',attempt());assert.throws(()=>recordRescreenReview(reviewed,'q1',attempt()),/另一种复习流程/);
- for(const recallMode of ['remembered','guess','hinted','assisted','unfinished'])for(const correct of [true,false]){const result=recordRescreenReview(raw,'q1',attempt({recallMode,correct}));assert.equal(result.rescreenRecords[0].passed,false);assert.equal(result.rescreenRecords[0].result,'unverified');assert.equal(q(result).stage,2);}
+ for(const recallMode of ['remembered','guess','hinted','assisted','unfinished'])for(const correct of [true,false]){const result=recordRescreenReview(raw,'q1',attempt({recallMode,correct}));assert.equal(result.rescreenRecords[0].passed,false);assert.equal(result.rescreenRecords[0].result,!correct&&recallMode!=='unfinished'?'reset':'unverified');assert.equal(q(result).stage,!correct&&recallMode!=='unfinished'?0:2);}
+});
+
+test('重刷未作答与题面答案待核对不判错不打回，猜错或记忆错误只打回一次',()=>{
+ const raw=backup({wrongQuestions:[question({stage:3,status:'复习中',nextReview:'2026-12-01'})]});
+ for(const fields of [{answered:false},{recallMode:'unfinished'},{contentComplete:false}]){const next=recordRescreenReview(raw,'q1',attempt({correct:false,...fields}));assert.equal(q(next).stage,3);assert.equal(next.rescreenRecords[0].correct,null);assert.equal(next.rescreenRecords[0].passed,false);}
+ const unknown=recordRescreenReview(backup({wrongQuestions:[question({stage:3,status:'复习中',correctAnswer:''})]}),'q1',attempt({correct:false}));assert.equal(unknown.rescreenRecords[0].correct,null);assert.equal(q(unknown).stage,3);
+ for(const recallMode of ['guess','remembered','assisted']){const next=recordRescreenReview(raw,'q1',attempt({correct:false,independent:false,recallMode}));assert.equal(q(next).stage,0);assert.equal(next.rescreenRecords[0].independent,false);assert.equal(next.rescreenRecords[0].passed,false);assert.deepEqual(recordRescreenReview(next,'q1',attempt({correct:false,independent:false,recallMode})),next);}
 });

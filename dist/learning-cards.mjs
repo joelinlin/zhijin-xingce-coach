@@ -50,6 +50,12 @@ export function recordCardRecall(archive, kind, cardId, attempt) {
     spokenBeforeReveal: attempt.spokenBeforeReveal, recalled: attempt.recalled, passed, intervalReady, stage: target.stage }];
   return result;
 }
+export function reviewWordCandidates(question) {
+  const fields=question?.workbenchDraft||question?.workbenchReview?.fields||{};
+  if(!/填空|成语|实词|词义/.test(fields.point||question?.point||''))return [];
+  const options=Array.isArray(question?.options)?question.options:[];
+  return [...new Set(options.filter(x=>typeof x==='string').flatMap(x=>x.replace(/^[A-D][.、．]\s*/, '').split(/[\s、，,／/；;]+/)).filter(x=>/^[\p{Script=Han}]{2,12}$/u.test(x)))];
+}
 export function learningCardSeed(kind, existing = {}, question = null) {
   const fields = question?.workbenchDraft || question?.workbenchReview?.fields || {}, word = kind === 'words';
   return { ...existing, context: existing.context ?? question?.stem ?? '',
@@ -109,8 +115,9 @@ export function createLearningCards(ctx) {
     });
   }
   function edit(existing = {}, question = null) {
-    const kind = currentKind, word = kind === 'words', card = learningCardSeed(kind, existing, question);
-    const panel = show(word?'从语境留下一个词语区分':'保存可回忆的知识问答', `<p class="hint">${question?'原题语境和来源已经带入，请核对。':'填写你已核对的内容；程序不会自动编造释义或知识答案。'}${existing.id?'修改核心内容后会重新进入回忆，历史记录仍保留。':''}</p><form id="learning-card-form"><div class="form-grid">${word ? `${input('词语／成语','term',card.term)}${area('核对后的词义、用法与侧重','meaning',card.meaning,true)}` : `${area('遮住答案时要回答的问题','prompt',card.prompt,true)}${area('核对后的简短答案','answer',card.answer,true)}`}${input('主题分类（如成语·条件变化、实词·程度，或法律·行政法）','category',card.category)}${input('所属模块','module',card.module)}${area('原题语境／例句','context',card.context)}${area('易混项及区分依据','contrast',card.contrast)}${input('来源／链接','source',card.source)}${input('依据适用或核对日期（可待补）','sourceDate',card.sourceDate,'date')}</div><p class="hint">关联原题 ${card.questionIds.length} 道。只保留用户确认的信息；时政、法律依据日期待补时，不显示“已核实”。</p><p class="form-error" role="alert"></p><div class="form-actions">${question&&ctx.resumeQuestion?btn('暂不保存，返回复盘','resume-question'):''}${btn('返回积累本','back')}<button class="btn primary" type="submit">保存积累卡</button></div></form>`);
+    const kind = currentKind, word = kind === 'words', card = learningCardSeed(kind, existing, question),candidates=word&&!existing.id?reviewWordCandidates(question):[];
+    const panel = show(word?'从语境留下一个词语区分':'保存可回忆的知识问答', `<p class="hint">${question?'原题语境和来源已经带入，请核对。':'填写你已核对的内容；程序不会自动编造释义或知识答案。'}${existing.id?'修改核心内容后会重新进入回忆，历史记录仍保留。':''}</p>${candidates.length?`<section class="notice"><strong>本题选项中的词语候选</strong><p class="hint">点选带入，再核对词义和主题分类；不自动判断词性、正确词或释义，也不会直接收录。</p><div class="backup-actions">${candidates.map(term=>btn(esc(term),'use-word',`data-term="${esc(term)}"`)).join('')}</div></section>`:''}<form id="learning-card-form"><div class="form-grid">${word ? `${input('词语／成语','term',card.term)}${area('核对后的词义、用法与侧重','meaning',card.meaning,true)}` : `${area('遮住答案时要回答的问题','prompt',card.prompt,true)}${area('核对后的简短答案','answer',card.answer,true)}`}${input('主题分类（如成语·条件变化、实词·程度，或法律·行政法）','category',card.category)}${input('所属模块','module',card.module)}${area('原题语境／例句','context',card.context)}${area('易混项及区分依据','contrast',card.contrast)}${input('来源／链接','source',card.source)}${input('依据适用或核对日期（可待补）','sourceDate',card.sourceDate,'date')}</div><p class="hint">关联原题 ${card.questionIds.length} 道。只保留用户确认的信息；时政、法律依据日期待补时，不显示“已核实”。</p><p class="form-error" role="alert"></p><div class="form-actions">${question&&ctx.resumeQuestion?btn('暂不保存，返回复盘','resume-question'):''}${btn('返回积累本','back')}<button class="btn primary" type="submit">保存积累卡</button></div></form>`);
+    panel.querySelectorAll('[data-learning="use-word"]').forEach(button=>button.onclick=()=>{const field=panel.querySelector('[name="term"]');field.value=button.dataset.term;field.focus();});
     panel.querySelector('[data-learning="back"]').onclick = () => open(currentKind,true);
     const resume=panel.querySelector('[data-learning="resume-question"]');if(resume)resume.onclick=()=>ctx.resumeQuestion?.(question.id);
     panel.querySelector('form').onsubmit = async event => {

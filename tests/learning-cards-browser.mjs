@@ -5,7 +5,7 @@ import { createServer } from '../server.mjs';
 import { LocalStore } from '../backend/local-store.mjs';
 
 const directory=await mkdtemp('/tmp/zhijin-learning-test-'),store=new LocalStore(directory),server=createServer({dataDirectory:directory});
-const q={id:'q1',module:'言语理解与表达',paper:'自选练习',sourceUrl:'',stem:'基层治理需要根据各地情况采取措施。',options:['因地制宜','因时制宜','循规蹈矩','墨守成规'],workbenchReview:{fields:{step_contrast:'因地制宜看当地条件；因时制宜看时间条件'}}};
+const q={id:'q1',module:'言语理解与表达',point:'逻辑填空',paper:'自选练习',sourceUrl:'',stem:'基层治理需要根据各地情况采取措施。',options:['因地制宜','因时制宜','循规蹈矩','墨守成规'],workbenchReview:{fields:{step_contrast:'因地制宜看当地条件；因时制宜看时间条件'}}};
 await store.put('local-user','legacy',0,{wrongQuestions:[q],reviewRecords:[],_images:{},untouched:{old:true}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),page=await browser.newPage({viewport:{width:1194,height:834}}),errors=[];
@@ -18,7 +18,7 @@ document.querySelector('#capture').onclick=()=>cards.capture(raw.wrongQuestions[
 </script>`}));
 try{
   await page.goto(`${origin}/learning-harness`,{waitUntil:'networkidle'});await page.waitForFunction(()=>window.ready);
-  await page.locator('#capture').click();
+  await page.locator('#capture').click();assert.equal(await page.locator('[data-learning=use-word]').count(),4);await page.locator('[data-learning=use-word][data-term=因地制宜]').click();assert.equal(await page.locator('[name=term]').inputValue(),'因地制宜');assert.equal(await page.locator('[name=meaning]').inputValue(),'');await page.screenshot({path:'/tmp/zhijin491-word-candidates.png'});
   assert.equal(await page.locator('[name="context"]').inputValue(),q.stem);
   assert.equal(await page.locator('[name="contrast"]').inputValue(),q.workbenchReview.fields.step_contrast);
   assert.equal(await page.locator('[name="source"]').inputValue(),q.paper);

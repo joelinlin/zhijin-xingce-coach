@@ -233,18 +233,20 @@ export function recordRescreenReview(archive, id, attempt) {
   const result = structuredClone(raw);
   const question = questionById(result, id);
   const { explanation, answerNeedsReview, passed, contentComplete, missingContent } = reviewEvidence(question, attempt, result);
+  const answered=attempt.answered!==false&&attempt.recallMode!=='unfinished';
+  const judged=answered&&contentComplete&&!answerNeedsReview;
   const stage = question.stage, beforeStatus=question.status, beforeNextReview=question.nextReview;
   const { previousCause, previousCalcCause } = applyReviewCause(question, attempt, contentComplete);
-  if (contentComplete && !attempt.correct && independentEvidence(attempt) && !answerNeedsReview) {
+  if (judged && !attempt.correct) {
     question.status = '待复盘'; question.stage = 0; question.nextReview = null;
-    question.notes=[...(question.notes||[]),`【${attempt.date} 独立重刷答错】从第${stage}关打回待复盘，重新走闭环。`];
+    question.notes=[...(question.notes||[]),`【${attempt.date} 重刷答错】从第${stage}关打回待复盘，重新走闭环。`];
   }
   result.rescreenRecords ??= [];
   result.rescreenRecords.push({
-    result:passed?'passed':question.status==='待复盘'?'reset':'unverified',beforeStatus,beforeStage:stage,beforeNextReview,afterStatus:question.status,afterStage:question.stage,afterNextReview:question.nextReview,
-    wqid: id, date: attempt.date, correct: attempt.correct, stage, qtype: '原题',
+    result:judged&&passed?'passed':question.status==='待复盘'?'reset':'unverified',beforeStatus,beforeStage:stage,beforeNextReview,afterStatus:question.status,afterStage:question.stage,afterNextReview:question.nextReview,
+    wqid: id, date: attempt.date, correct: judged?attempt.correct:null, answered, stage, qtype: '原题',
     attemptId: attempt.attemptId, seconds: attempt.seconds, independent: attempt.independent,
-    explained: attempt.explained, explanation, passed, answerNeedsReview, contentComplete, missingContent,
+    explained: attempt.explained, explanation, passed:judged&&passed, answerNeedsReview, contentComplete, missingContent,
     ...(attempt.recallMode ? { recallMode: attempt.recallMode } : {}),
     ...(typeof attempt.preAnswerExplanation === 'string' ? { preAnswerExplanation: attempt.preAnswerExplanation } : {}),
     cause: question.cause ?? '', calcCause: question.calcCause ?? '', previousCause, previousCalcCause,
