@@ -1,0 +1,35 @@
+// Collection filters operate on copies; searching never changes saved study evidence.
+export const collectionValues = (items, field) => [...new Set(items.map(item => String(item[field] || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b,'zh-CN'));
+const text = values => values.flat(Infinity).map(value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '')).join(' ').toLowerCase();
+const matches = (query, values) => String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean).every(term => text(values).includes(term));
+const selected = (value, filter) => !filter || filter === 'all' || value === filter;
+export function collectionPage(items, page = 1, size = 12) {
+  const pages = Math.max(1, Math.ceil(items.length / size)), current = Math.max(1, Math.min(pages, Math.floor(Number(page) || 1)));
+  return { items: items.slice((current-1)*size, current*size), total: items.length, page: current, pages };
+}
+export function filterTrainingRecords(items, filters = {}) {
+  return items.filter(item => selected(item.exam, filters.exam) && selected(item.module, filters.module)
+    && selected(item.familiarity || 'unknown', filters.familiarity) && selected(item.validity, filters.validity)
+    && (!filters.from || item.date >= filters.from) && (!filters.to || item.date <= filters.to)
+    && matches(filters.query, [item.source,item.module,item.topic,item.note,item.reason,item.date]))
+    .slice().reverse().sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
+}
+export function filterOriginalQuestions(items, filters = {}) {
+  return items.filter(item => selected(item.module,filters.module) && selected(item.topic,filters.topic)
+    && selected(item.cause,filters.cause) && selected(item.raw?.status || '待核对',filters.status)
+    && matches(filters.query,[item.paper,item.topic,item.module,item.stem,item.material,item.cause,item.qno]));
+}
+export function filterReviewActions(items, filters = {}, now = '') {
+  return items.filter(item => selected(item.exam,filters.exam) && selected(item.module,filters.module)
+    && selected(item.status,filters.status) && (filters.due !== 'due' || !!item.dueDate && item.dueDate <= now)
+    && matches(filters.query,[item.module,item.topic,item.cause,item.action,item.condition,item.evidence]))
+    .slice().sort((a,b) => String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')));
+}
+export function filterLearningCards(items, filters = {}, now = '') {
+  return items.filter(item => selected(item.category || '未分类',filters.category) && selected(item.module || '未分类',filters.module)
+    && (filters.scope !== 'due' || !item.nextReview || item.nextReview <= now)
+    && (filters.scope !== 'learning' || (item.stage || 0) < 3)
+    && (filters.scope !== 'remembered' || (item.stage || 0) >= 3)
+    && matches(filters.query,[item.term,item.meaning,item.prompt,item.answer,item.context,item.contrast,item.source,item.category,item.module]))
+    .slice().sort((a,b) => String(a.nextReview || '').localeCompare(String(b.nextReview || '')) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+}

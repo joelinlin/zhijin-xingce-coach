@@ -1,4 +1,5 @@
 import { todayKey } from './engine.mjs';
+import { collectionValues, collectionPage, filterLearningCards } from './collection-filters.mjs';
 
 const keys = { words: 'wordNotes', knowledge: 'knowledgeCards' };
 const logKeys = { words: 'wordNoteReviews', knowledge: 'knowledgeCardReviews' };
@@ -13,7 +14,7 @@ function entries(archive, kind) {
   return value || [];
 }
 function fieldsFor(kind, values) {
-  const fields = Object.fromEntries(['term','meaning','prompt','answer','context','contrast','source','sourceDate','module'].map(key => [key, clean(values[key])]));
+  const fields = Object.fromEntries(['term','meaning','prompt','answer','context','contrast','source','sourceDate','module','category'].map(key => [key, clean(values[key])]));
   if (kind === 'words' && (!fields.term || !fields.meaning)) throw Error('请填写词语和本次确认的词义／用法');
   if (kind === 'knowledge' && (!fields.prompt || !fields.answer)) throw Error('请填写问题和核对后的答案');
   if (fields.sourceDate && !date(fields.sourceDate)) throw Error('依据日期格式不正确');
@@ -70,6 +71,8 @@ function sourceHtml(card) {
 }
 export function createLearningCards(ctx) {
   let currentKind = 'words', returnQuestionId = null;
+  const filters={words:{query:'',category:'all',module:'all',scope:'all',page:1},knowledge:{query:'',category:'all',module:'all',scope:'all',page:1}};
+  const choices=(items,selected)=>items.map(item=>{const [value,label]=Array.isArray(item)?item:[item,item];return `<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`;}).join('');
   const raw = () => ctx.getArchive();
   function show(title, content) {
     ctx.openModal(title, `<div class="lc-panel">${content}</div>`);
@@ -79,32 +82,35 @@ export function createLearningCards(ctx) {
     const questions = raw().wrongQuestions || [];
     return (card.questionIds || []).map(qid => questions.find(q => q.id === qid)).filter(Boolean);
   }
-  function renderList(panel, search = '', scope = 'all') {
-    const query = search.trim().toLowerCase();
-    const cards = entries(raw(), currentKind).filter(card => (!query || [card.term,card.meaning,card.prompt,card.answer,card.context,card.contrast].join(' ').toLowerCase().includes(query))
-      && (scope !== 'due' || !card.nextReview || card.nextReview <= todayKey()));
-    panel.querySelector('[data-lc-list]').innerHTML = `<p class="hint">${cards.length} 张${currentKind==='words'?'个人词语卡':'知识卡'}；新卡与到期卡优先回忆。这里只统计记忆表现，不能替代新题得分。</p><div class="lc-grid">${cards.map(card => `<article class="lc-card"><span class="pill muted">${!card.nextReview || card.nextReview<=todayKey()?'待回忆':`下次 ${esc(card.nextReview)}`}</span><h3>${esc(currentKind==='words'?card.term:card.prompt)}</h3>${card.context?`<p class="lc-context">${esc(card.context)}</p>`:''}<p class="hint">${linkedQuestions(card).length}道关联原题 · 已完成 ${card.stage||0} 级回忆</p><div class="backup-actions">${btn('先回忆再核对','review',`data-id="${esc(card.id)}"`,true)}${btn('编辑积累','edit',`data-id="${esc(card.id)}"`)}</div></article>`).join('') || '<p class="notice">暂无积累卡。可以从复盘后的原题带入语境，也可直接新建。</p>'}</div>`;
+  function renderList(panel) {
+    const filter=filters[currentKind],all=entries(raw(),currentKind),result=collectionPage(filterLearningCards(all,filter,todayKey()),filter.page);filter.page=result.page;
+    panel.querySelector('[data-lc-list]').innerHTML = `<p class="hint">${result.total} 张${currentKind==='words'?'个人词语卡':'知识卡'}；按复习日期排列，新卡与到期卡优先回忆。记忆表现不能替代新题得分。</p><div class="lc-grid">${result.items.map(card => `<article class="lc-card"><div class="split"><span class="pill muted">${!card.nextReview || card.nextReview<=todayKey()?'待回忆':`下次 ${esc(card.nextReview)}`}</span><span class="pill muted">${esc(card.category||'未分类')}</span></div><h3>${esc(currentKind==='words'?card.term:card.prompt)}</h3>${card.context?`<p class="lc-context">${esc(card.context)}</p>`:''}<p class="hint">${esc(card.module||'模块待补')} · ${linkedQuestions(card).length}道关联原题 · 已完成 ${card.stage||0} 级回忆</p><div class="backup-actions">${btn('先回忆再核对','review',`data-id="${esc(card.id)}"`,true)}${btn('编辑积累','edit',`data-id="${esc(card.id)}"`)}</div></article>`).join('') || `<p class="notice">${all.length?'没有符合条件的积累卡，试试其他关键词或重置筛选。':'暂无积累卡。可以从复盘后的原题带入语境，也可直接新建。'}</p>`}</div><div class="pagination">${btn('上一页','page',`data-page="${result.page-1}" ${result.page===1?'disabled':''}`)}<span>第 ${result.page} / ${result.pages} 页 · 共 ${result.total} 张</span>${btn('下一页','page',`data-page="${result.page+1}" ${result.page===result.pages?'disabled':''}`)}</div>`;
   }
   function open(kind = 'words', keepReturn = false) {
     if (!keepReturn) returnQuestionId = null;
     currentKind = keys[kind] ? kind : 'words';
-    try { entries(raw(), currentKind); } catch (error) { ctx.notify(error.message); return; }
-    const panel = show(currentKind==='words'?'个人词语积累本':'政治与常识 · 问答知识卡', `<p class="notice">${currentKind==='words'?'保留原语境、词义侧重与易混项。先回忆再对照释义。':'一个问题、一个核对后的答案和依据。法律、时政请保留适用日期，不自动生成或核实知识。'}</p><div class="backup-actions">${returnQuestionId&&ctx.resumeQuestion?btn('返回刚才的复盘草稿','resume-question','',true):''}${btn('新建积累卡','new','',true)}${btn(currentKind==='words'?'切换知识卡':'切换词语本','switch')}</div><div class="filters"><input aria-label="搜索个人积累" data-lc-search placeholder="搜索词语、问题或语境"><select aria-label="积累卡范围" data-lc-scope><option value="all">全部积累</option><option value="due">到期与新卡</option></select></div><div data-lc-list></div>`);
+    let all;try { all=entries(raw(), currentKind); } catch (error) { ctx.notify(error.message); return; }
+    const filter=filters[currentKind],categories=collectionValues(all.map(card=>({category:card.category||'未分类'})),'category'),modules=collectionValues(all.map(card=>({module:card.module||'未分类'})),'module');
+    if(filter.category!=='all'&&!categories.includes(filter.category))filter.category='all';
+    if(filter.module!=='all'&&!modules.includes(filter.module))filter.module='all';
+    const panel = show(currentKind==='words'?'个人词语积累本':'政治与常识 · 问答知识卡', `<p class="notice">${currentKind==='words'?'保留原语境、词义侧重与易混项。先回忆再对照释义。':'一个问题、一个核对后的答案和依据。法律、时政请保留适用日期，不自动生成或核实知识。'}</p><div class="backup-actions">${returnQuestionId&&ctx.resumeQuestion?btn('返回刚才的复盘草稿','resume-question','',true):''}${btn('新建积累卡','new','',true)}${btn(currentKind==='words'?'切换知识卡':'切换词语本','switch')}</div><div class="filters"><input aria-label="搜索个人积累" data-lc-search value="${esc(filter.query)}" placeholder="搜索词语、语境、易混项或来源"><select aria-label="积累卡分类" data-lc-category>${choices([['all','全部主题分类'],...categories],filter.category)}</select><select aria-label="积累卡模块" data-lc-module>${choices([['all','全部模块'],...modules],filter.module)}</select><select aria-label="积累卡范围" data-lc-scope>${choices([['all','全部积累'],['due','到期与新卡'],['learning','仍在回忆'],['remembered','完成三级回忆']],filter.scope)}</select>${btn('重置筛选','reset')}</div><div data-lc-list></div>`);
     renderList(panel);
-    panel.addEventListener('input', event => { if (event.target.matches('[data-lc-search]')) renderList(panel, event.target.value, panel.querySelector('[data-lc-scope]').value); });
-    panel.addEventListener('change', event => { if (event.target.matches('[data-lc-scope]')) renderList(panel, panel.querySelector('[data-lc-search]').value, event.target.value); });
+    panel.addEventListener('input', event => { if (event.target.matches('[data-lc-search]')) {filter.query=event.target.value;filter.page=1;renderList(panel);} });
+    panel.addEventListener('change', event => { for(const name of ['scope','category','module'])if(event.target.matches(`[data-lc-${name}]`)){filter[name]=event.target.value;filter.page=1;renderList(panel);} });
     panel.addEventListener('click', event => {
-      const b = event.target.closest('[data-learning]'); if (!b) return;
+      const b = event.target.closest('[data-learning]'); if (!b||b.disabled) return;
       if (b.dataset.learning==='resume-question') ctx.resumeQuestion?.(returnQuestionId);
       if (b.dataset.learning==='new') edit();
       if (b.dataset.learning==='switch') open(currentKind==='words'?'knowledge':'words',true);
       if (b.dataset.learning==='edit') edit(entries(raw(),currentKind).find(card=>card.id===b.dataset.id));
       if (b.dataset.learning==='review') recall(b.dataset.id);
+      if (b.dataset.learning==='page') {filter.page=Number(b.dataset.page);renderList(panel);panel.querySelector('[data-lc-list]').scrollIntoView({block:'start'});}
+      if (b.dataset.learning==='reset') {Object.assign(filter,{query:'',category:'all',module:'all',scope:'all',page:1});open(currentKind,true);}
     });
   }
   function edit(existing = {}, question = null) {
     const kind = currentKind, word = kind === 'words', card = learningCardSeed(kind, existing, question);
-    const panel = show(word?'从语境留下一个词语区分':'保存可回忆的知识问答', `<p class="hint">${question?'原题语境和来源已经带入，请核对。':'填写你已核对的内容；程序不会自动编造释义或知识答案。'}${existing.id?'修改核心内容后会重新进入回忆，历史记录仍保留。':''}</p><form id="learning-card-form"><div class="form-grid">${word ? `${input('词语／成语','term',card.term)}${area('核对后的词义、用法与侧重','meaning',card.meaning,true)}` : `${area('遮住答案时要回答的问题','prompt',card.prompt,true)}${area('核对后的简短答案','answer',card.answer,true)}`}${area('原题语境／例句','context',card.context)}${area('易混项及区分依据','contrast',card.contrast)}${input('来源／链接','source',card.source)}${input('依据适用或核对日期（可待补）','sourceDate',card.sourceDate,'date')}</div><p class="hint">关联原题 ${card.questionIds.length} 道。只保留用户确认的信息；时政、法律依据日期待补时，不显示“已核实”。</p><p class="form-error" role="alert"></p><div class="form-actions">${question&&ctx.resumeQuestion?btn('暂不保存，返回复盘','resume-question'):''}${btn('返回积累本','back')}<button class="btn primary" type="submit">保存积累卡</button></div></form>`);
+    const panel = show(word?'从语境留下一个词语区分':'保存可回忆的知识问答', `<p class="hint">${question?'原题语境和来源已经带入，请核对。':'填写你已核对的内容；程序不会自动编造释义或知识答案。'}${existing.id?'修改核心内容后会重新进入回忆，历史记录仍保留。':''}</p><form id="learning-card-form"><div class="form-grid">${word ? `${input('词语／成语','term',card.term)}${area('核对后的词义、用法与侧重','meaning',card.meaning,true)}` : `${area('遮住答案时要回答的问题','prompt',card.prompt,true)}${area('核对后的简短答案','answer',card.answer,true)}`}${input('主题分类（如成语·条件变化、实词·程度，或法律·行政法）','category',card.category)}${input('所属模块','module',card.module)}${area('原题语境／例句','context',card.context)}${area('易混项及区分依据','contrast',card.contrast)}${input('来源／链接','source',card.source)}${input('依据适用或核对日期（可待补）','sourceDate',card.sourceDate,'date')}</div><p class="hint">关联原题 ${card.questionIds.length} 道。只保留用户确认的信息；时政、法律依据日期待补时，不显示“已核实”。</p><p class="form-error" role="alert"></p><div class="form-actions">${question&&ctx.resumeQuestion?btn('暂不保存，返回复盘','resume-question'):''}${btn('返回积累本','back')}<button class="btn primary" type="submit">保存积累卡</button></div></form>`);
     panel.querySelector('[data-learning="back"]').onclick = () => open(currentKind,true);
     const resume=panel.querySelector('[data-learning="resume-question"]');if(resume)resume.onclick=()=>ctx.resumeQuestion?.(question.id);
     panel.querySelector('form').onsubmit = async event => {
