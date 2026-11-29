@@ -1,0 +1,7 @@
+{
+  "appId": "app.zhijin.xingce.offline",
+  "appName": "知进督学",
+  "webDir": "www",
+  "ios": {"contentInset":"never","preferredContentMode":"mobile","backgroundColor":"#f5f6f0"},
+  "server": {"hostname":"localhost","iosScheme":"capacitor"}
+}
