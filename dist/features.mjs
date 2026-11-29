@@ -1,4 +1,4 @@
-import { TOPIC_CATALOG } from './content-catalog.mjs';
+import { createWordLibrary } from './word-library.mjs';
 import { todayKey, MODULES, validateRecord, validateBackup } from './engine.mjs';
 import { parseBatchReport, diagnosticClues, evidenceTasks, evaluateAction, aggregateCauses } from './study.mjs';
 import { getReviewQueue, addQuestion, mergeArchives } from './repetition.mjs';
@@ -16,7 +16,7 @@ export function createStudyFeatures(ctx){
   const {esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid}=ctx;
   const $=s=>document.querySelector(s),S=()=>ctx.state(),L=()=>ctx.legacy();
   const raw=()=>L()?.raw||{version:'4.1.3',wrongQuestions:[],reviewRecords:[],findRecords:[],trainRecords:[],rescreenRecords:[],idioms:[],_images:{}};
-  let mode='due',module='all',point='',cause='',queuePage=1,wordBank=null,findBank=null,drill=null,batch=null,ocrController=null,wordContext=null,wordPage=1,drillTimer=null,drillOwner=null,pendingTrainingCapture=null;
+  let mode='due',module='all',point='',cause='',queuePage=1,findBank=null,drill=null,batch=null,ocrController=null,drillTimer=null,drillOwner=null,pendingTrainingCapture=null;
   function stopDrillTimer(){if(drillTimer!==null)clearInterval(drillTimer);drillTimer=null;}
   function stopDrill(){stopDrillTimer();drillOwner=null;drill=null;}
   const modal=$('#modal');
@@ -25,11 +25,10 @@ export function createStudyFeatures(ctx){
   window.addEventListener('hashchange',stopDrill);
   window.addEventListener('pagehide',stopDrill);
   const known=()=>S().records;
-  const datePlus=(date,days)=>{const d=new Date(`${date}T00:00:00Z`);d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
   const mark=(label,action,extra='',style='secondary')=>button(label,`study:${action}`,extra,style);
   const finish=label=>`<div class="form-error" role="alert"></div><div class="form-actions">${button('取消','close')}<button class="btn primary" type="submit">${label}</button></div>`;
   async function persistArchive(next){await ctx.saveArchive(next);ctx.render();}
-  async function loadBanks(){if(!wordBank)wordBank=await fetch('./data/word-bank.json').then(r=>{if(!r.ok)throw Error('词库暂未加载，请重试');return r.json();});if(!findBank)findBank=await fetch('./data/find-bank.json').then(r=>{if(!r.ok)throw Error('找数素材暂未加载');return r.json();});}
+  async function loadBanks(){if(!findBank)findBank=await fetch('./data/find-bank.json').then(r=>{if(!r.ok)throw Error('找数素材暂未加载');return r.json();});}
   function priorities(){return evidenceTasks(known(),S().reviews,raw(),S().profile,S().exam,new Date());}
   function draftEntries(){
     const finished=new Set([...(raw().reviewRecords||[]),...(raw().rescreenRecords||[])].map(r=>r.attemptId));
@@ -71,14 +70,14 @@ export function createStudyFeatures(ctx){
     catch(error){notify(`题目已保存，训练关联待补：${error.message}`);}
   }
   function priorityPanel(){const tasks=priorities();return `<section class="card"><div class="card-header"><h2>下一步，针对具体问题</h2>${mark('进入练习室','practice','','ghost small')}</div><div class="card-body">${tasks.length?tasks.map(t=>`<article class="review-card"><span class="pill ${t.evidenceLevel==='diagnose'?'amber':'blue'}">${t.evidenceLevel==='diagnose'?'先诊断':'有训练证据'}</span><h3>${esc(t.module)} · ${esc(t.topic||'原题复习')}</h3><p>${esc(t.why)}</p><p><strong>现在做：</strong>${esc(t.nextAction)}</p><div class="backup-actions">${t.legacyIds?.length?mark(`复习相关原题（${t.legacyIds.length}题）`,'priority-review',`data-ids="${esc(t.legacyIds.join(','))}"`):mark('记录同类新题验证','priority-record',`data-module="${esc(t.module)}" data-topic="${esc(t.topic)}" data-action-id="${esc(t.actionIds?.[0]||'')}"`)}</div></article>`).join(''):empty('先取得具体训练证据','记录一组新题的考点与结果，或导入旧复盘资料，才能提出具体任务。')}</div></section>`;}
-  function libraryToolbar(){return taskPanel()+`<div class="backup-actions">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('批量添加题目','question-batch')}${mark('诊断线索','diagnostics')}${mark('错因与复习统计','causes')}${mark('成语与词语','words')}${mark('常识与知识','knowledge-library')}${mark('方法库与提示卡','methods')}${mark('统计／导出','insights')}${button('学习提醒','reminder-settings')}</div>`;}
+  function libraryToolbar(){return taskPanel()+`<div class="backup-actions">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('批量添加题目','question-batch')}${mark('诊断线索','diagnostics')}${mark('错因与复习统计','causes')}${mark('成语与实词','words')}${mark('方法库与提示卡','methods')}${mark('统计／导出','insights')}${button('学习提醒','reminder-settings')}</div>`;}
   const queueFilters=()=>({status:mode,...(module==='all'?{}:{module}),...(point?{point}:{}),...(cause?{cause}:{})});
   function renderPractice(){
     const all=getReviewQueue(raw(),todayKey(),{status:'all',...(module==='all'?{}:{module})});
     const queue=getReviewQueue(raw(),todayKey(),queueFilters()),pages=Math.max(1,Math.ceil(queue.length/12));queuePage=Math.min(queuePage,pages);const related=all.map(x=>x.question);
     return header('PRACTICE ROOM / 把旧积累接着用','今天，该把哪些题练稳。','复盘、关卡复习、找数与词语练习在同一处；每次记录继续保留。',mark('新增题目','add-question','','primary'))+taskPanel()+`
     <div class="metric-grid"><div class="metric"><span>待复盘</span><strong class="metric-value">${all.filter(x=>x.question.status==='待复盘').length}</strong><span>先复原过程，确认具体问题</span></div><div class="metric"><span>到期原题</span><strong class="metric-value">${all.filter(x=>x.isDue).length}</strong><span>按原进度继续，不要求一次清空</span></div><div class="metric"><span>原题关卡已过</span><strong class="metric-value">${all.filter(x=>x.question.stage>=5||x.question.status==='已掌握').length}</strong><span>仍需未见题和整卷验证</span></div></div>
-    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(related.map(q=>q.cause).filter(Boolean))],cause)}${mark('开始本组5题','queue-start','','primary')}${mark('成语与词语','words')}${mark('常识与知识','knowledge-library')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}${mark('训练与错因统计','causes')}${mark('方法库','methods')}${mark('批量收题','question-batch')}${mark('统计／导出','insights')}</div>
+    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(related.map(q=>q.cause).filter(Boolean))],cause)}${mark('开始本组5题','queue-start','','primary')}${mark('成语与实词','words')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}${mark('训练与错因统计','causes')}${mark('方法库','methods')}${mark('批量收题','question-batch')}${mark('统计／导出','insights')}</div>
     <div class="review-list queue-list">${queue.length?queue.slice((queuePage-1)*12,queuePage*12).map(({question:q,isDue,isStubborn,latestReview})=>`<article class="review-card"><div class="split"><span class="pill ${isStubborn?'amber':'muted'}">${q.stage>=5?'原题关卡通过':q.status==='待复盘'?'待复盘':`第${q.stage}关${isDue?' · 到期':''}`}</span><span class="hint">${esc(q.nextReview||'复盘后安排')}</span></div><h3>${esc(q.module)} · ${esc(q.point||'考点待确认')}</h3><p>${esc(q.paper)} · 第${esc(q.qno||'—')}题</p><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><div class="backup-actions">${mark('独立复习','original',`data-id="${esc(q.id)}"`,'primary small')}${mark('编辑复盘','edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${mark('选项图片补录','repair-options',`data-id="${esc(q.id)}"`,'ghost small')}${mark('PDF裁切修正','repair-crop',`data-id="${esc(q.id)}"`,'ghost small')}${mark('重刷此题','rescreen',`data-id="${esc(q.id)}"`,'ghost small')}</div></article>`).join(''):empty('当前范围没有待处理题目','可以切换范围，或从旧备份批量导入已有题目。')}</div><div class="pagination">${mark('上一页','queue-page',`data-page="${queuePage-1}" ${queuePage===1?'disabled':''}`)}<span>${queuePage} / ${pages} · ${queue.length}题</span>${mark('下一页','queue-page',`data-page="${queuePage+1}" ${queuePage===pages?'disabled':''}`)}</div>`;
   }
   function renderCauses(){
@@ -94,6 +93,7 @@ export function createStudyFeatures(ctx){
   }
   const draftBridge=createReviewDraftBridge({getState:S,saveState:ctx.saveState,notify});
   const learningCards=createLearningCards({getArchive:raw,saveArchive:persistArchive,openModal,notify,onSaved:()=>ctx.render(),resumeQuestion:id=>openOriginal([id])});
+  const wordLibrary=createWordLibrary({getArchive:raw,saveArchive:persistArchive,openModal,notify,openPersonal:()=>learningCards.open('words')});
   const workbench=createRedoWorkbench({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,
     openQuestion:(id,options)=>capture.open(id,options),captureLearning:q=>learningCards.capture(q),loadDraft:draftBridge.load,onDraftChanged:draftBridge.changed,
     onSaved:saveReviewAction,openTransfer:async payload=>{const action=await saveReviewAction(payload);if(action)ctx.openReview(action.id);else notify('先留下具体改进动作，再确定同类新题的验证条件。');}});
@@ -133,23 +133,7 @@ export function createStudyFeatures(ctx){
     if(proposed){S().records=proposed.records;ctx.saveState();}
     $('#modal').close();ctx.render();notify(`已保存${records.length||questions.length}${reports?'组训练':'道题'}；重复项已跳过。`);
   }
-  async function openWords(){await loadBanks();wordContext=null;wordPage=1;const items=wordBank.chengyu.groups.flatMap(g=>g.items).map(x=>({...x,kind:'成语'})).concat(wordBank.shibi.items.map(x=>({...x,kind:'词语'})));openModal('成语与词语 · 保留旧词库',`<div class="library-intro"><small>言语 · 长期积累</small><h3>词义清楚，辨析才有依据。</h3><p>775条成语 · 397条实词 · 原有个人摘录 ${raw().idioms?.length||0} 条</p></div><div class="backup-actions">${mark('个人词语卡','personal-words')}${mark('旧版个人摘录','legacy-words')}${mark('常识与知识','knowledge-library')}</div><div class="filters"><input id="word-search" placeholder="输入词语或含义关键词" aria-label="搜索词语"><select id="word-filter" aria-label="词语范围">${options([['all','全部词库'],['成语','成语'],['词语','词语'],['due','到期复习'],['starred','已收藏']],'all')}</select></div><div id="word-list"></div><div id="word-detail"></div>`);renderWordList(items);}
-  function wordItems(){return wordBank.chengyu.groups.flatMap(g=>g.items).map(x=>({...x,kind:'成语'})).concat(wordBank.shibi.items.map(x=>({...x,kind:'词语'})));}
-  function renderWordList(items=wordItems()){
-    const query=($('#word-search')?.value||'').trim(),filter=$('#word-filter')?.value||'all';const logs=raw().wordReviews||[],starred=raw().wordStars||[];
-    const rows=items.filter(x=>{if(query&&!JSON.stringify(x).includes(query))return false;if(filter==='starred')return starred.includes(x.term);if(filter==='due'){const last=logs.filter(r=>r.term===x.term).at(-1);return last&&last.nextReview<=todayKey();}return filter==='all'||x.kind===filter;});
-    const pages=Math.max(1,Math.ceil(rows.length/30));wordPage=Math.max(1,Math.min(pages,wordPage));
-    $('#word-list').innerHTML=`<p class="hint">${rows.length}条匹配 · 第 ${wordPage} / ${pages} 页</p><div class="word-grid">${rows.slice((wordPage-1)*30,wordPage*30).map(x=>mark(`${esc(x.term)}${starred.includes(x.term)?' ★':''}`,'word',`data-term="${esc(x.term)}"`,'secondary')).join('')}</div><div class="pagination">${mark('上一页','word-page',`data-page="${wordPage-1}" ${wordPage===1?'disabled':''}`)}${mark('下一页','word-page',`data-page="${wordPage+1}" ${wordPage===pages?'disabled':''}`)}</div>`;
-  }
-  function openWord(term){const word=wordItems().find(x=>x.term===term);wordContext={word,start:Date.now(),revealed:false};$('#word-detail').innerHTML=`<section class="card"><div class="card-body"><h2>${esc(term)}</h2><p>先说出含义、适用语境或易混词，再展开核对。</p>${area('我的回忆（选填）','wordRecall','','可以口述，也可以写一句解释。')}${mark('查看释义与例句','word-reveal','','primary')}${mark((raw().wordStars||[]).includes(term)?'取消收藏':'收藏','word-star')}</div></section>`;$('#word-detail').scrollIntoView({behavior:'smooth',block:'nearest'});}
-  function revealWord(){if(!wordContext)return;const w=wordContext.word;wordContext.revealed=true;$('#word-detail').innerHTML=`<section class="card"><div class="card-body"><h2>${esc(w.term)}</h2><p>${esc(w.paraphrase||(w.notes||[]).join('\n'))}</p>${w.side?`<p><strong>侧重：</strong>${esc(w.side)}</p>`:''}${w.confuse?`<p><strong>易混：</strong>${esc(typeof w.confuse==='string'?w.confuse:JSON.stringify(w.confuse))}</p>`:''}${(w.sentences||[]).map(x=>`<p>${esc(x.c)}<small> ${esc(x.o)}</small></p>`).join('')}${w.origins?`<p class="hint">来源：${esc(w.origins)}</p>`:''}${w.confuseSentences?.length?`<h4>易混词对照语境</h4>${w.confuseSentences.map(x=>`<blockquote>${esc(x.c)}<small>${esc(x.o)}</small></blockquote>`).join('')}`:''}<div class="backup-actions">${mark('回忆正确','word-result','data-correct="true"','primary')}${mark('仍混淆／未想起','word-result','data-correct="false"')}${mark((raw().wordStars||[]).includes(w.term)?'取消收藏':'收藏','word-star')}</div><p class="hint">此处记录词义回忆，不等同于逻辑填空新题得分。</p></div></section>`;}
   function openDiagnostics(){const clues=diagnosticClues(raw());openModal('诊断线索 · 先核对，再决定',`<div class="library-intro"><small>从记录找到待验证的问题</small><h3>给出线索，不替你认定错因。</h3><p>这里使用已收题和复习记录。缺少全部做题分母，不能据此计算模块错误率或预测分数。</p></div><div class="knowledge-grid">${clues.map(g=>`<article class="knowledge-topic"><span class="pill muted">${g.smallSample?'少量收题线索':'收题分布线索'}</span><h3>${esc(g.module)} · ${esc(g.point)}</h3><p>${g.ids.length}道收题；${esc(g.reason)}。</p><p class="hint">${esc(g.next)}</p>${mark('独立重做后核对','priority-review',`data-ids="${esc(g.ids.join(','))}"`,'primary small')}</article>`).join('')||'<p class="notice">尚无题目证据。先导入并核对题目，不从空数据猜弱项。</p>'}</div>`);}
-  function openLegacyWords(){openModal('原有个人词汇摘录',`<p class="hint">完整保留旧备份的词语、成语和自由笔记，不自动改写释义。</p><div class="knowledge-grid">${(raw().idioms||[]).map(x=>`<article class="review-card"><span class="pill muted">${esc(x.kind||'个人摘录')} · ${esc(x.date||'')}</span><p class="note-text">${esc(x.text||JSON.stringify(x))}</p></article>`).join('')||'<p>尚未导入旧版个人摘录。</p>'}</div>${mark('返回词库','words')}${mark('新建结构化词语卡','personal-words')}`);}
-  function openKnowledge(){
-    const entries=TOPIC_CATALOG.filter(x=>x.module==='常识判断'||x.module==='政治理论');
-    openModal('常识与政治 · 知识整理',`<div class="library-intro"><small>知识保分</small><h3>先定位领域，再核对依据。</h3><p>旧版知识框架与个人问答分别保留。下方为复盘要点，不作为未经核实的时政答案。</p></div><div class="backup-actions">${mark('我的知识问答卡','knowledge-cards','','primary')}${mark('词语与成语','words')}</div><label class="field"><span>查找领域与易混点</span><input type="search" id="knowledge-search" placeholder="如：科技、法律、地理"></label><div class="knowledge-grid">${entries.map(x=>`<article class="knowledge-topic"><span class="pill muted">${esc(x.module)}</span><h3>${esc(x.title)}</h3><details><summary>展开知识边界与复盘要点</summary>${x.lines.map(l=>`<p style="margin-left:${Math.min(3,l.depth)}em">${esc(l.title)}</p>`).join('')}<p class="hint">来源：${esc(x.source)} · 历史资料，涉及时效内容需核对。</p></details></article>`).join('')}</div>`);
-    $('#knowledge-search').oninput=e=>{for(const card of document.querySelectorAll('.knowledge-topic'))card.hidden=!card.textContent.includes(e.target.value.trim());};
-  }
   async function startFind(){const prior=modal.firstChild,route=location.hash,wasOpen=modal.open;await loadBanks();if(modal.firstChild!==prior||location.hash!==route||modal.open!==wasOpen)return;stopDrill();const items=[...findBank.items].sort(()=>Math.random()-.5).slice(0,5);drill={id:uuid(),type:'find',items,index:0,results:[],start:Date.now(),questionStart:Date.now(),revealed:false};showDrill();}
   function startCalculation(kind='add'){stopDrill();drill={id:uuid(),type:'calculate',kind,items:Array.from({length:10},()=>calculationItem(kind)),index:0,results:[],start:Date.now(),questionStart:Date.now(),revealed:false};showDrill();}
   function showDrill(){
@@ -204,10 +188,7 @@ export function createStudyFeatures(ctx){
       try{const result=await readStudyFiles(files,p=>{if($('#batch-progress'))$('#batch-progress').textContent=`${p.phase} ${Math.round((p.progress||0)*100)}%`;},ocrController.signal);if(!$('#study-batch-source'))return;const f=$('#study-batch-source');if(/正确答案|你的答案/.test(result.text)){capture.openImport({files,paper:f.elements.source.value});notify('这是题目 PDF，已转入错题收录，保留所选文件。');return;}f.elements.text.value=[f.elements.text.value,result.text].filter(Boolean).join('\n');batch.images.push(...result.images);$('#batch-progress').textContent=result.warnings.join('；')||'已提取文字，请核对后生成清单。';}finally{b.disabled=false;ocrController=null;}
     }
     if(name==='cancel-read'){ocrController?.abort();notify('已取消读取；已经提取的文字保留。');}
-    if(name==='words')await openWords();
-    if(name==='word-page'){wordPage=Number(b.dataset.page);renderWordList();}
-    if(name==='legacy-words')openLegacyWords();
-    if(name==='knowledge-library')openKnowledge();
+    if(name==='words')await wordLibrary.open();
     if(name==='diagnostics')openDiagnostics();
     if(name==='personal-words')learningCards.open('words');
     if(name==='knowledge-cards')learningCards.open('knowledge');
@@ -216,10 +197,6 @@ export function createStudyFeatures(ctx){
       if(!record?.items)throw Error('该旧训练记录没有保存题目内容，请从新的基本功练习回流。');
       b.disabled=true;try{const result=returnTrainingMistakes(raw(),record,todayKey(),uuid);if(result.added)await persistArchive(result.archive);if(result.ids.length){notify(`已关联${result.ids.length}道训练错题；相同题目不会重复收录。`);openOriginal(result.ids);}else notify('本组没有错题。');}finally{if(b.isConnected)b.disabled=false;}
     }
-    if(name==='word')openWord(b.dataset.term);
-    if(name==='word-reveal')revealWord();
-    if(name==='word-star'&&wordContext){const next=structuredClone(raw()),term=wordContext.word.term,stars=next.wordStars||[];next.wordStars=stars.includes(term)?stars.filter(x=>x!==term):[...stars,term];await persistArchive(next);b.textContent=next.wordStars.includes(term)?'取消收藏':'收藏';renderWordList();}
-    if(name==='word-result'&&wordContext?.revealed){b.disabled=true;const next=structuredClone(raw()),correct=b.dataset.correct==='true',term=wordContext.word.term,last=(next.wordReviews||[]).filter(x=>x.term===term).at(-1),stage=correct?Math.min(3,(last?.stage||0)+1):0;next.wordReviews=[...(next.wordReviews||[]),{id:uuid(),term,kind:wordContext.word.kind,date:todayKey(),correct,stage,seconds:Math.max(1,Math.round((Date.now()-wordContext.start)/1000)),nextReview:datePlus(todayKey(),correct?[1,3,7][stage-1]:1)}];await persistArchive(next);wordContext=null;$('#word-detail').innerHTML='<p class="notice">本次回忆已记录，下次复习已安排。</p>';renderWordList();}
     if(name==='find')await startFind();
     if(name==='calculate')openModal('计算基本功',`<p>按你具体卡住的环节选一类，练10题后记录正确率与耗时。</p><div class="backup-actions">${[['add','加法对齐'],['subtract','减法与进退位'],['multiply','乘法'],['divide','除法'],['percent','百分数计算']].map(([kind,label])=>mark(label,'calculate-kind',`data-kind="${kind}"`)).join('')}</div>`);
     if(name==='calculate-kind')startCalculation(b.dataset.kind);
@@ -228,8 +205,7 @@ export function createStudyFeatures(ctx){
     if(name==='source-report'){const r=known().find(x=>x.id===id),report=raw().reports?.find(x=>x.id===r?.sourceReportId);openModal('原始报告与核对依据',`<pre class="note-text">${esc(report?.text||r?.sourceText||r?.sourceExcerpt||'尚无原始文本')}</pre>${(r?.sourceImageIds||[]).map(id=>ctx.imageMarkup(id,'报告截图')).join('')}`);}
   }
   document.addEventListener('click',event=>{const b=event.target.closest('[data-action^="study:"]');if(b&&!b.disabled)act(b).catch(error=>notify(error.message));});
-  document.addEventListener('change',event=>{const el=event.target;if(el.name==='queue-mode'){mode=el.value;queuePage=1;ctx.render();}if(el.name==='queue-module'){module=el.value;point='';cause='';queuePage=1;ctx.render();}if(el.name==='queue-point'){point=el.value;queuePage=1;ctx.render();}if(el.name==='queue-cause'){cause=el.value;queuePage=1;ctx.render();}if(el.id==='word-filter'){wordPage=1;renderWordList();}const candidate=/^(\d+):(selected|module)$/.exec(el.name||'');if(candidate&&el.closest('#study-batch-confirm'))syncBatchCandidate(Number(candidate[1]));});
-  document.addEventListener('input',event=>{if(event.target.id==='word-search'){wordPage=1;renderWordList();}});
+  document.addEventListener('change',event=>{const el=event.target;if(el.name==='queue-mode'){mode=el.value;queuePage=1;ctx.render();}if(el.name==='queue-module'){module=el.value;point='';cause='';queuePage=1;ctx.render();}if(el.name==='queue-point'){point=el.value;queuePage=1;ctx.render();}if(el.name==='queue-cause'){cause=el.value;queuePage=1;ctx.render();}const candidate=/^(\d+):(selected|module)$/.exec(el.name||'');if(candidate&&el.closest('#study-batch-confirm'))syncBatchCandidate(Number(candidate[1]));});
   document.addEventListener('submit',async event=>{
     const form=event.target;if(!['study-batch-source','study-batch-confirm','study-calc-form'].includes(form.id))return;event.preventDefault();if(form.dataset.saving==='true')return;form.dataset.saving='true';const data=Object.fromEntries(new FormData(form)),submit=form.querySelector('[type="submit"]');if(submit)submit.disabled=true;
     try{
@@ -245,5 +221,5 @@ export function createStudyFeatures(ctx){
     }catch(error){const box=form.querySelector('.form-error');if(box)box.textContent=error.message;else notify(error.message);}
     finally{delete form.dataset.saving;if(submit?.isConnected)submit.disabled=false;}
   });
-  return {refreshDraftList:()=>{if(modal.open&&modal.querySelector('[data-draft-list]'))openDrafts();},renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords,weekPanel:insights.weekPanel};
+  return {refreshDraftList:()=>{if(modal.open&&modal.querySelector('[data-draft-list]'))openDrafts();},renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords:()=>wordLibrary.open(),weekPanel:insights.weekPanel};
 }
