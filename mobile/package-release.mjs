@@ -13,5 +13,10 @@ await fs.copyFile(path.join(here,'README.md'),path.join(folder,'先读我-安装
 await fs.writeFile(path.join(folder,'打开苹果安装工程.command'),'#!/bin/zsh\nset -eu\nTASK_DIR="${0:A:h}"\nexec "$TASK_DIR/mobile/打开苹果安装工程.command"\n');
 await fs.chmod(path.join(folder,'打开苹果安装工程.command'),0o755);await fs.chmod(path.join(folder,'mobile/打开苹果安装工程.command'),0o755);
 const archive=path.join(delivery,'知进-苹果独立版-4.9.3.zip');
-execFileSync('/usr/bin/ditto',['-c','-k','--keepParent',folder,archive]);
+execFileSync('python3',['-c',`import sys, pathlib, zipfile
+folder=pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED) as archive:
+ for file in sorted(folder.rglob('*')):
+  if file.is_file(): archive.write(file, file.relative_to(folder.parent))
+`,folder,archive]);
 await fs.rm(stage,{recursive:true,force:true});console.log(JSON.stringify({archive,bytes:(await fs.stat(archive)).size,signed:false}));
