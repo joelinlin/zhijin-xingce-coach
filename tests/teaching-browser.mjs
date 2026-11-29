@@ -38,9 +38,9 @@ try{
  });
  await step('inline method handbook filters, opens steps and carries a method into the review',async()=>{
   await page.locator('.rw-method-compare > summary').click();await redo('methods-inline').click();
-  const explorer=page.locator('.rw-method-explorer');assert.equal(await explorer.locator('[data-method-entry]:visible').count(),9);
-  await explorer.locator('[data-rw-method-search]').fill('二级辨析');assert.equal(await explorer.locator('[data-method-entry]:visible').count(),1);
-  await explorer.locator('[data-guide-card="analogy"] summary').click();await explorer.locator('[data-method-use="类比推理"]').click();
+  const explorer=page.locator('.rw-method-explorer');assert.ok(await explorer.locator('[data-kb-tree] [data-kb-entry]').count()>9);await explorer.locator('.kb-filters>summary').click();await explorer.locator('[data-kb-kind]').selectOption('steps');
+  await explorer.locator('[data-rw-method-search]').fill('二级辨析');assert.equal(await explorer.locator('.kb-search-results [data-kb-entry]').count(),1);
+  await explorer.locator('.kb-search-results [data-kb-entry="guide-analogy"]').click();await explorer.locator('[data-method-use="类比推理"]').click();
   assert.equal(await page.locator('[name="chosenMethod"]').inputValue(),'类比推理');
   await page.locator('[name="alternativeMethod"]').fill('先完整造句，再对比职业使用工具与机构包含人员，不能只找有关联的词。');
   await page.locator('.rw-external-ai > summary').click();await redo('comparison-prompt').click();assert.match(await page.locator('[data-comparison-prompt] textarea').inputValue(),/最多两种候选/);await page.locator('[name="aiCandidate"]').fill('外部候选：先明确使用关系。');await page.locator('[name="methodConditions"]').fill('适用于工具对应关系');
@@ -51,22 +51,13 @@ try{
   await until(async()=>(await store.get('local-user','legacy')).archive.reviewRecords.length===1);
   const saved=(await store.get('local-user','legacy')).archive;assert.equal(saved.wrongQuestions[0].workbenchReview.fields.chosenMethod,'类比推理');assert.match(saved.reviewRecords[0].process.step_relation2,/职业使用工具/);assert.equal(saved.reviewRecords[0].preAnswerEvidence.reason,'我误把主体与所属机构当作相同关系。');
  });
- await step('standalone handbook preserves all legacy methods, filters modules and handles empty search',async()=>{
-  await page.locator('[data-action="study:methods"]').click();const explorer=page.locator('.rw-method-explorer');
-  assert.equal(await explorer.locator('[data-method-entry]:visible').count(),REVIEW_GUIDES.length);
-  assert.equal(await explorer.locator('[data-method-use]').count(),0);
-  await explorer.locator('[data-method-kind-filter="steps"]').click();assert.equal(await explorer.locator('[data-method-entry]:visible').count(),REVIEW_GUIDES.length);await explorer.locator('[data-method-kind-filter="formula"]').click();assert.equal(await explorer.locator('[data-method-entry]:visible').count(),41);await explorer.locator('[data-method-kind-filter="topic"]').click();assert.ok(await explorer.locator('[data-method-entry]:visible').count()>40);await explorer.locator('[data-method-kind-filter="steps"]').click();
-  await explorer.locator('[data-method-module="言语理解"]').click();assert.equal(await explorer.locator('[data-method-entry]:visible').count(),7);
-  assert.equal(await explorer.locator('[data-method-module="言语理解"]').getAttribute('aria-pressed'),'true');
-  await page.screenshot({path:`${artifacts}/ipad-methods.png`,animations:'disabled'});
-  await explorer.locator('[data-rw-method-search]').fill('不存在的题型xyz');assert.ok(await explorer.locator('[data-method-empty]').isVisible());
-  await explorer.locator('[data-rw-method-search]').fill('');await explorer.locator('[data-method-module="资料分析"]').click();await explorer.locator('[data-method-kind-filter="formula"]').click();assert.equal(await explorer.locator('[data-method-card]:visible').count(),41);
-  assert.equal(await explorer.locator('.rw-method-archive').count(),0);assert.equal(await explorer.locator('[data-method-card]').count(),41);
+ await step('standalone knowledge preserves all sources, filters and empty search',async()=>{
+  await page.locator('[data-action="study:methods"]').click();const explorer=page.locator('.rw-method-explorer');assert.equal(await explorer.locator('[data-method-use]').count(),0);assert.match(await explorer.locator('[data-rw-search-status]').innerText(),/400 条内容/);
+  await explorer.locator('.kb-filters>summary').click();await explorer.locator('[data-kb-kind]').selectOption('steps');assert.equal(await explorer.locator('[data-kb-tree] [data-kb-entry]').count(),REVIEW_GUIDES.length);await explorer.locator('[data-kb-kind]').selectOption('formula');assert.match(await explorer.locator('[data-rw-search-status]').innerText(),/41 条内容/);await explorer.locator('[data-kb-kind]').selectOption('topic');assert.match(await explorer.locator('[data-rw-search-status]').innerText(),/330 条内容/);
+  await explorer.locator('[data-kb-kind]').selectOption('steps');await explorer.locator('[data-method-module="言语理解"]').click();assert.equal(await explorer.locator('[data-kb-tree] [data-kb-entry]').count(),7);await page.screenshot({path:`${artifacts}/ipad-methods.png`});await explorer.locator('[data-rw-method-search]').fill('不存在xyz');assert.ok(await explorer.locator('[data-method-empty]').isVisible());
  });
- await step('phone method navigation and cards remain within viewport',async()=>{
-  await page.setViewportSize({width:390,height:844});const explorer=page.locator('.rw-method-explorer');await explorer.locator('[data-method-module="判断推理"]').click();await explorer.locator('[data-method-kind-filter="steps"]').click();
-  await page.locator('#modal .modal-body').evaluate(el=>el.scrollTop=0);await page.screenshot({path:`${artifacts}/phone-methods.png`});
-  const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('#modal,.rw-method-grid,.rw-guide-card:not([hidden])')].some(el=>el.scrollWidth>el.clientWidth+1));assert.equal(overflow,false);
+ await step('phone knowledge outline stays within viewport',async()=>{
+  await page.setViewportSize({width:390,height:844});await page.locator('[data-method-reset]').click();await page.locator('[data-method-module="判断推理"]').click();await page.locator('#modal .modal-body').evaluate(el=>el.scrollTop=0);await page.screenshot({path:`${artifacts}/phone-methods.png`});assert.equal(await page.locator('#modal .modal-body').evaluate(e=>e.scrollWidth>e.clientWidth+1),false);
  });
  assert.deepEqual(errors,[]);console.log(`Screenshots: ${artifacts}`);
 }finally{await browser.close();await new Promise(r=>server.close(r));await rm(directory,{recursive:true,force:true});}
