@@ -121,7 +121,7 @@ test('材料疑点和示例标记只作提示，不重分类或丢弃题目', ()
   assert.equal(parsed.summary.materialMismatchCount, 1);
 });
 
-const realSource = '/Users/jens/Documents/行测/错题复盘备份_2026-10-26.json';
+const realSource = process.env.LEGACY_BACKUP_1026 || '/Users/jens/Documents/行测/错题复盘备份_2026-10-26.json';
 test('真实备份摘要符合独立核对结果，完整资料仅从用户本地文件读取', { skip: !existsSync(realSource) }, async () => {
   const raw = JSON.parse(await readFile(realSource, 'utf8'));
   const parsed = parseLegacy(raw);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
-import {chromium} from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import {createServer} from '../server.mjs';
 import {LocalStore} from '../backend/local-store.mjs';
 import {DEFAULT_PROFILE,migrateState,validateBackup} from '../dist/engine.mjs';
@@ -9,7 +9,7 @@ const state=migrateState({version:1,exam:'hainan',profile:structuredClone(DEFAUL
 assert.deepEqual(validateBackup(state),[]);
 const raw={wrongQuestions:Array.from({length:25},(_,i)=>({id:`q${i}`,module:i%2?'判断推理':'资料分析',point:i%2?'类比推理':'基期比重',cause:i%2?'关系遗漏':'单位未看',stem:`筛选原题 ${i}`,material:'金额材料万元',options:['甲','乙','丙','丁'],correctAnswer:'A',myAnswer:'B',paper:'测试卷',qno:String(i+1),createdAt:'2026-11-01',status:'待复盘',notes:[]})),reviewRecords:[],_images:{},findRecords:Array.from({length:13},(_,i)=>({id:`f${i}`,type:'find',date:`2026-11-${String(i+1).padStart(2,'0')}`,source:`找数 ${i}`,correct:0,total:1,items:[{q:`找数问题 ${i}`,material:'材料',options:['甲','乙','丙','丁'],answer:0}],results:[{index:0,correct:false,answer:1}]})),trainRecords:Array.from({length:13},(_,i)=>({id:`c${i}`,type:'calculate',kind:'add',date:`2026-10-${String(i+1).padStart(2,'0')}`,source:`计算 ${i}`,correct:0,total:1,items:[{prompt:'1+1',answer:2}],results:[{index:0,correct:false,answer:'3'}]}))};
 await store.put('local-user','state',0,state);await store.put('local-user','legacy',0,raw);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),page=await browser.newPage({viewport:{width:1194,height:900},reducedMotion:'reduce'}),errors=[];
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),page=await browser.newPage({viewport:{width:1194,height:900},reducedMotion:'reduce'}),errors=[];
 page.on('pageerror',error=>errors.push(error.message));const base=`http://127.0.0.1:${server.address().port}`;
 const action=name=>page.locator(`[data-action="study:${name}"]`),close=()=>page.locator('#modal [data-action="close"]').first().click();
 try{

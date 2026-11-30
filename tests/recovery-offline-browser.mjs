@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 import { LocalStore } from '../backend/local-store.mjs';
 import { DEFAULT_PROFILE, migrateState } from '../dist/engine.mjs';
@@ -11,7 +11,7 @@ base.profile.name='恢复前的正确名字';await store.put('local-user','state
 const archive={wrongQuestions:[{id:'q1',stem:'验收原题',module:'判断推理',point:'类比推理',options:['甲','乙','丙','丁'],correctAnswer:'A',notes:['原始笔记']}],reviewRecords:[],_images:{}};
 await store.put('local-user','legacy',0,archive);await store.put('local-user','legacy',1,{...archive,wrongQuestions:[]});
 const server=createServer({dataDirectory:dir});await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const url=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),context=await browser.newContext({viewport:{width:1194,height:834},acceptDownloads:true}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
+const url=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),context=await browser.newContext({viewport:{width:1194,height:834},acceptDownloads:true}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
 const step=async(name,fn)=>{await fn();console.log('PASS '+name);};
 try {
  await page.goto(url+'/#plan');await page.waitForFunction(()=>JSON.parse(localStorage.getItem('zhijin.sync.v1')||'{}').archiveRevision===2);

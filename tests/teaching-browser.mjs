@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 import { LocalStore } from '../backend/local-store.mjs';
 import { DEFAULT_PROFILE, migrateState } from '../dist/engine.mjs';
@@ -12,7 +12,7 @@ await store.put('local-user','state',0,migrateState({version:1,profile:structure
 const q={id:'teaching-analogy',module:'判断推理',point:'类比推理',stem:'验收构造题：医生：听诊器，与下面哪一组关系相似？',options:['木匠：锯子','医院：医生','教师：学校','水果：苹果'],correctAnswer:'A',materialRequired:false,myAnswer:'B',stage:1,status:'待复盘',paper:'功能验收构造题'};
 await store.put('local-user','legacy',0,{wrongQuestions:[q],reviewRecords:[],rescreenRecords:[],_images:{}});
 const server=createServer({dataDirectory:directory});await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}`;
-const browser=await chromium.launch({headless:true,executablePath:existsSync(chromium.executablePath())?chromium.executablePath():'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()});
 const context=await browser.newContext({viewport:{width:1194,height:834},hasTouch:true,reducedMotion:'reduce'}),page=await context.newPage();page.setDefaultTimeout(12000);
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const redo=a=>page.locator(`[data-redo="${a}"]`);

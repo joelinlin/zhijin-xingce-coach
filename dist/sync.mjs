@@ -1,4 +1,11 @@
 const KEY = 'zhijin.sync.v1';
+let cloudTransport = null;
+let cloudActive = false;
+// 浏览器接入真实云服务时注入；仅在用户已登录云端（cloudActive=true）时启用云传输。
+// 未登录或本地模式一律回退原有 /api 传输，既有测试与本地运行行为不变。
+export function setCloudTransport(transport) { cloudTransport = transport; }
+export function setCloudActive(active) { cloudActive = Boolean(active); }
+const useCloud = () => cloudTransport && cloudActive;
 const defaults = () => ({ userId: null, revision: null, dirty: false, archiveUserId: null, archiveRevision: null, archiveDirty: false });
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -25,6 +32,16 @@ function checkIdentity(owner, userId) {
     throw conflict('identity', '登录身份已变化。本机数据已保留，请先导出，再选择使用当前账户的服务器数据。');
 }
 async function request(fetcher, path, payload, userId) {
+  if (useCloud()) {
+    try {
+      return payload === undefined ? await cloudTransport.get(path) : await cloudTransport.put(path, payload, userId);
+    } catch (error) {
+      if (error?.code === 'conflict') throw error;
+      if (error?.code === 'offline') throw Object.assign(new Error('网络暂不可用，本机数据已保留，联网后可重试同步'), { code: 'offline' });
+      if (error?.code === 'auth') throw new Error('请先登录后再同步学习数据');
+      throw error;
+    }
+  }
   let response;
   try {
     response = await fetcher(path, payload === undefined
@@ -42,7 +59,7 @@ async function request(fetcher, path, payload, userId) {
   return data;
 }
 async function session(fetcher) {
-  const data = await request(fetcher, '/api/session');
+  const data = useCloud() ? await cloudTransport.session() : await request(fetcher, '/api/session');
   if (data.authenticated !== true) throw new Error('请先登录后同步学习数据');
   if (typeof data.userId !== 'string' || !data.userId)
     throw new Error('服务器未提供稳定的用户标识，暂不上传本机数据');

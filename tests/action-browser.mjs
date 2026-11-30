@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 
 const dataDirectory = await mkdtemp('/tmp/zhijin-action-data-');
@@ -61,7 +61,7 @@ async function editRecord(id, values) {
 
 try {
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-  browser = await chromium.launch({ headless: true, executablePath: existsSync(chromium.executablePath()) ? chromium.executablePath() : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+  browser = await chromium.launch({ headless: true, executablePath: browserExecutable() });
   context = await browser.newContext({ viewport: { width: 1194, height: 834 }, reducedMotion: 'reduce' });
   page = await context.newPage();
   page.setDefaultTimeout(12000);

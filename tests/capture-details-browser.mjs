@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';import { ensureVendorFile } from './vendor-runtime.mjs';
 import { createServer } from '../server.mjs';
 const directory = await mkdtemp('/tmp/zhijin-capture-test-'), server = createServer({dataDirectory:directory});
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
-const browser = await chromium.launch({headless:true,executablePath:existsSync(chromium.executablePath())?chromium.executablePath():'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+const browser = await chromium.launch({headless:true,executablePath:browserExecutable()});
 const page = await browser.newPage({viewport:{width:834,height:1112}}), origin = `http://127.0.0.1:${server.address().port}`;
 const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000);
 const pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=';
@@ -49,8 +49,8 @@ try {
   console.log('PASS batch capture edits shared material once and retains slow correct questions');
 
   // The actual pinned PDF.js runs against a generated two-page PDF; CDN requests use cached bundles.
-  await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs', async route => route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile('/tmp/zhijin-old-inspect/pdf-4.10.38.mjs','utf8')}));
-  await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs', async route => route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile('/tmp/zhijin-old-inspect/pdf-worker-4.10.38.mjs','utf8')}));
+  await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs', async route => route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile(await ensureVendorFile('pdf-4.10.38.mjs'),'utf8')}));
+  await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs', async route => route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile(await ensureVendorFile('pdf-worker-4.10.38.mjs'),'utf8')}));
   await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/standard_fonts/**', route => route.abort());
   const streams=[
     'BT /F1 12 Tf 50 250 Td (1. Select the matching graph shown here.) Tj 0 -50 Td (A. Alpha) Tj 0 -50 Td (B. Beta) Tj ET',

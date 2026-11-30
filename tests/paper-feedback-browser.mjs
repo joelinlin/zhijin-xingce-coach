@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 
 const directory=await mkdtemp('/tmp/zhijin-paper-feedback-'),server=createServer({dataDirectory:directory});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true,executablePath:existsSync(chromium.executablePath())?chromium.executablePath():'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()});
 const page=await browser.newPage({viewport:{width:834,height:1112},hasTouch:true}),baseURL=`http://127.0.0.1:${server.address().port}`,errors=[];
 page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
 const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('zhijin.study.v1')));

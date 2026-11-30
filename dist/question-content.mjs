@@ -1,4 +1,9 @@
-const text = value => typeof value === 'string' ? value.trim() : '';
+/** 题库里的原文可能是字符串、分行数组或键值对；统一摊平成可显示的文本。 */
+export const plainText = value => typeof value === 'string' ? value.trim()
+  : Array.isArray(value) ? value.map(plainText).filter(Boolean).join('\n')
+  : value && typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${key}：${plainText(item)}`).join('\n')
+  : '';
+const text = plainText;
 const unique = values => [...new Set(values.filter(value => typeof value === 'string' && value.trim()))];
 const imageValues = value => typeof value === 'string' ? [value] : Object.values(value || {});
 const meaningful = value => Boolean(text(value)) && !/^(?:图片题|截图题|题干待补|待补充|见图片|见原图)[。.]?$/.test(text(value));
@@ -8,7 +13,7 @@ export function resolveQuestionContent(raw, question) {
   const ref = q.materialRef || q.materialId || q.materialGroupId;
   const collection = archive.materials || archive.sharedMaterials || {};
   const shared = ref ? Array.isArray(collection) ? collection.find(m => m.id === ref) : collection[ref] : null;
-  const materialText = text(q.material) || text(shared?.text) || text(shared?.material);
+  const materialText = plainText(q.material) || plainText(q.materialText) || text(shared?.text) || text(shared?.material);
   const ownMaterialIds = unique([q.materialImageId, ...imageValues(q.materialImageIds)]);
   const materialIds = ownMaterialIds.length ? ownMaterialIds : unique([shared?.imageId, shared?.materialImageId, ...imageValues(shared?.imageIds)]);
   const stemIds = unique([q.stemImageId, ...imageValues(q.stemImageIds), q.imageId]);
@@ -30,7 +35,7 @@ export function resolveQuestionContent(raw, question) {
   if (!stemAvailable) missing.push('缺少完整题干文字或题干图');
   const options = [...'ABCD'].map((letter, index) => {
     const ids = unique([q.optionImageIds?.[letter], q.optionImageIds?.[index], ...imageValues(q.optionExtraImageIds?.[letter])]);
-    const value = text(q.options?.[index]).replace(new RegExp(`^${letter}[.．、：:\\s]+`), '');
+    const value = plainText(q.options?.[index] ?? q.options?.[letter] ?? q.optionTexts?.[letter]).replace(new RegExp(`^${letter}[.．、：:\\s]+`), '');
     const available = meaningful(value) || safe && ids.some(exists) || fullOptions;
     if (!available && q.responseType !== 'number') missing.push(`缺少选项 ${letter} 的文字或图片`);
     return { letter, text: value, imageIds: ids, available, inWholeImage: !meaningful(value) && !ids.some(exists) && fullOptions };
@@ -41,7 +46,7 @@ export function resolveQuestionContent(raw, question) {
   const requiresConfirmation = usesImages && q.imageAnswerSafe !== true || wholeImageIds.some(exists) && !wholeConfirmed || Boolean(q.contentConfirmed === false);
   if (requiresConfirmation) missing.push('请核对题面完整且题图不含答案标记');
   return { material: { text: materialText, imageIds: materialIds, required: materialRequired, missing: materialRequired && !materialAvailable, ref: ref || null },
-    stem: { text: text(q.stem), imageIds: stemIds }, options, wholeImageIds, missingImageIds,
+    stem: { text: plainText(q.stem) || plainText(q.question) || plainText(q.title), imageIds: stemIds }, options, wholeImageIds, missingImageIds,
     missing: unique(missing), complete: missing.length === 0, requiresConfirmation };
 }
 

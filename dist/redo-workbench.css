@@ -188,3 +188,17 @@ dialog.redo-modal[open] { display:flex;flex-direction:column; }
 .rw-library-kinds button { font:inherit;font-size:12px;min-height:44px;padding:8px 12px;border:0;border-radius:7px;background:transparent;color:#71826b;cursor:pointer; }
 .rw-library-kinds [aria-pressed=true] { background:#eef3e9;color:#345c36;font-weight:600; }
 @container(max-width:590px){.rw-library-cover{padding:20px}.rw-library-cover h2{font-size:23px}}
+/* 审查发现 → 具体动作：随模块、考点、错因重算，不保留固定话术 */
+.rw-audit-actions { margin:14px 0;padding:14px 16px;border:1px solid #d6e2d4;border-left:3px solid #2b5c44;border-radius:10px;background:#f7faf5; }
+.rw-audit-actions p { margin:0 0 10px;font-size:13px;line-height:1.8;color:#3f5541; }
+.rw-audit-actions p b,.rw-audit-actions > b { color:#2b5c44;font-size:12px;margin-right:8px; }
+.rw-audit-actions ol { margin:8px 0 0;padding-left:22px; }
+.rw-audit-actions li { font-size:13px;line-height:1.9;color:#253a2c;margin:6px 0; }
+.rw-source-image-unverified { border-left:3px solid #c3934f;padding-left:10px; }
+.rw-original-fields { margin:10px 0 16px;border:1px solid #dce4d9;border-radius:10px;background:#fbfcf9; }
+.rw-original-fields > summary { padding:10px 14px;font-size:12px;font-weight:600;color:#2d6748;cursor:pointer; }
+.rw-original-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;padding:0 14px 14px; }
+.rw-original-grid section { min-width:0;overflow-wrap:anywhere; }
+.rw-original-grid h4 { margin:0 0 6px;font-size:12px;color:#6c7f68; }
+.rw-original-grid div,.rw-original-grid li { font-size:12px;line-height:1.8;color:#334636; }
+.rw-original-grid ol { margin:0;padding-left:20px; }

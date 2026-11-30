@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
-import {chromium} from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';import { ensureVendorFile } from './vendor-runtime.mjs';
 import {createServer} from '../server.mjs';
 import {LocalStore} from '../backend/local-store.mjs';
 import {todayKey} from '../dist/engine.mjs';
@@ -8,8 +8,8 @@ const dir=await mkdtemp('/tmp/zhijin47-data-'),output=await mkdtemp('/tmp/zhijin
 const specs=[['资料分析','基期比重','单位看错'],['资料分析','年均增长率','公式错用'],['言语理解与表达','逻辑填空','提示词没看到'],['判断推理','类比推理','二级辨析缺位'],['数量关系','工程问题','模型错误'],['常识判断','科技常识','概念记混'],['政治理论','重要会议','会议时间记混'],['资料分析','自定义考点','计算关']];
 const raw={wrongQuestions:specs.map(([module,point,cause],i)=>({id:`q${i}`,module,point,cause,stem:`验收题${i}`,options:['甲','乙','丙','丁'],correctAnswer:'A',myAnswer:'B',paper:'统计验收样例',qno:String(i+1),createdAt:todayKey(),status:'待复盘',notes:[],stage:0,...(i===0?{workbenchReview:{fields:{cause:'单位看错',nextAction:'先圈材料单位'}}}:{} )})),reviewRecords:[{wqid:'q0',date:todayKey(),correct:false,process:{cause:'单位看错'}},{wqid:'q0',date:todayKey(),correct:false,process:{cause:'单位看错'}}],daily:{},_images:{}};
 await store.put('local-user','legacy',0,raw);await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),page=await browser.newPage({viewport:{width:1194,height:900},reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-const sheetjs=await readFile('/tmp/zhijin-old-inspect/xlsx-0.20.3.cjs');await page.route('https://cdn.sheetjs.com/**',r=>r.fulfill({status:200,contentType:'text/javascript',body:sheetjs}));
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),page=await browser.newPage({viewport:{width:1194,height:900},reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+const sheetjs=await readFile(await ensureVendorFile('xlsx-0.20.3.cjs'));await page.route('https://cdn.sheetjs.com/**',r=>r.fulfill({status:200,contentType:'text/javascript',body:sheetjs}));
 try{
  const base=`http://127.0.0.1:${server.address().port}`;
  for(const route of ['today','plan','records','review','practice','causes','report','tactics','history']){

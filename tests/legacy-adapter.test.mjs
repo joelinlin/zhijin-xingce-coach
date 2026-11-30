@@ -50,8 +50,8 @@ test('完整应用备份可提取原题档案，无题目集合不悄悄变成�
 });
 
 for(const [file,total,logs,images] of [
- ['/Users/jens/Documents/行测/行测复盘_自动备份_V4.1.3_2026-11-28.json',13,0,0],
- ['/Users/jens/Documents/行测/错题复盘备份_2026-10-26.json',70,68,30],
+ [process.env.LEGACY_BACKUP_V413 || '/Users/jens/Documents/行测/行测复盘_自动备份_V4.1.3_2026-11-28.json',13,0,0],
+ [process.env.LEGACY_BACKUP_1026 || '/Users/jens/Documents/行测/错题复盘备份_2026-10-26.json',70,68,30],
 ])test(`真实备份只读适配：${file.split('/').at(-1)}`,{skip:!existsSync(file)},async()=>{
  const bytes=await readFile(file,'utf8'),raw=JSON.parse(bytes),result=prepareLegacyImport(raw);
  assert.equal(result.counts.keptQuestions,total);assert.equal(result.counts.keptLogs,logs);assert.equal(result.counts.keptImages,images);assert.equal(result.counts.skippedQuestions,0);assert.equal(result.counts.removedFields,0);assert.deepEqual(result.archive.wrongQuestions,raw.wrongQuestions);assert.deepEqual(result.archive.reviewRecords,raw.reviewRecords.filter(r=>raw.wrongQuestions.some(q=>q.id===r.wqid)));assert.deepEqual(result.archive._images,raw._images);assert.deepEqual(prepareLegacyImport(result.archive).archive,result.archive);assert.equal(await readFile(file,'utf8'),bytes);

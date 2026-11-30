@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 
 const dataDirectory = await mkdtemp('/tmp/zhijin-question-ink-');
@@ -12,7 +12,7 @@ const fixture = `<!doctype html><meta charset="utf-8"><meta name="viewport" cont
 
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  browser = await chromium.launch({ headless: true, executablePath: existsSync(chromium.executablePath()) ? chromium.executablePath() : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+  browser = await chromium.launch({ headless: true, executablePath: browserExecutable() });
   const page = await browser.newPage({ viewport: { width: 1194, height: 834 }, hasTouch: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

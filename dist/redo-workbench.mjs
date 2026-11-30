@@ -13,6 +13,7 @@ import { CAUSES_BY_MODULE, yyCausesForPoint } from './pedagogy/causes.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const text = v => typeof v === 'string' ? v : Array.isArray(v) ? v.map(text).join('\n') : v ? Object.entries(v).map(([k,value]) => `${k}：${text(value)}`).join('\n') : '';
+const plain = v => typeof v === 'string' ? v.trim() : Array.isArray(v) ? v.map(plain).filter(Boolean).join('\n') : v && typeof v === 'object' ? Object.entries(v).map(([k,value]) => `${k}：${plain(value)}`).join('\n') : '';
 const normalizeAnswer = v => String(v ?? '').normalize('NFKC').trim().toUpperCase().replace(/[.、]$/, '');
 export const validResponse = (q,value) => q.responseType==='number' ? /^[-+]?\d+(?:\.\d+)?$/.test(String(value??'').trim())&&Number.isFinite(Number(value)) : /^[A-D]$/.test(normalizeAnswer(value));
 export const responseMatches = (q,value) => validResponse(q,q.correctAnswer)&&validResponse(q,value)&&(q.responseType==='number'?Number(value)===Number(q.correctAnswer):normalizeAnswer(value)===normalizeAnswer(q.correctAnswer));
@@ -84,6 +85,57 @@ function fieldSpec(module, point) {
   if(module==='数量关系') return {title:'题型与取舍 → 关系式 → 验证',fields:[['type','题型'],['decision','取舍','应做的基础题|需要补基础|当前阶段主动跳过'],['formula','基本关系式'],['contrast','更省时的方法与适用条件']]};
   return {title:'知识定位 → 一句话 → 易混边界',fields:[['domain','原理 / 会议 / 法规 / 科技领域'],['knowledge','考点一句话（保留主体与限定词）'],['contrast','与易混概念的区别'],['source','来源及适用日期（时政 / 法律需核对）']]};
 }
+
+/** 审查发现 → 具体动作：按模块与当前错因派生，切换模块 / 考点 / 错因后立即重算。 */
+const AUDIT_RULES = {
+  '资料分析': [
+    [/单位|换算|找数|取数|口径|主体|时间|行列|材料/, ['圈出时间、主体、单位，在材料中定位到具体行列后再抄数。', '把出错的那一步重写成“位置 → 数值 → 单位”，再做 3 道同口径题核对。']],
+    [/计算|进位|退位|数位|小数|百化|估算|除法|乘法|加法|减法|精度/, ['按选项间距决定精度，列式保留关键中间步，算完核对数位和数量级。', '把本轮算式逐步重写并标出每一步数位，另做 3 道同类型限时题。']],
+    [/方向|选非|降幅|增长量|变化|正反/, ['列式前写清“求什么、和谁比、正还是负”，算完反向核对一次。', '把本题的正误方向写成一句话，再用 2 道反向问法题验证。']],
+  ],
+  '判断推理': [
+    [/类比|二级|关系|造句/, ['先完整造句定一级关系，再固定一个二级维度逐项比较。', '记录最易混的两个选项及其区分维度，再做 3 道未见类比题。']],
+    [/定义|要件|条件|量词|翻译|充分|必要/, ['把定义拆成必要要件，逐项核对是否缺少某一要件，不补充题干。', '写出“缺哪项就不符合”，再用 3 道同题型题核对要件。']],
+    [/图形|规律|对称|位置|数量|封闭/, ['先描述图形特征，再用同一规律验证全部已知图与候选项。', '记录先查方向与规律覆盖范围，再做 3 道同特征图形题。']],
+    [/加强|削弱|论点|论据|论证|桥梁|因果/, ['先圈问法，写清论点和论据，再判断选项作用于哪一环。', '逐项标明作用点，再做 3 道同问法题核对方向。']],
+  ],
+  '言语理解': [
+    [/填空|成语|实词|词语|搭配|语境|提示/, ['圈出空旁提示词，不看选项先预判语义，再比较两个候选词的最小区别。', '把两词的主体、搭配、感情色彩写清，代入全部空格回读。']],
+    [/排序|首句|捆绑|衔接|指代|语句/, ['先排除不能作首句的句子，标出指代与关联词捆绑，再验证尾句。', '通读一遍核对衔接，再做 3 道同类型排序题。']],
+    [/主旨|中心|意图|标题|观点|主体|细节/, ['用一句话写出主体与观点，再核对选项是否扩大或缩小范围。', '标出原文对应句与选项差异，再做 3 道同题型文段。']],
+  ],
+  '数量关系': [
+    [/取舍|跳过|停损|超时|时间/, ['先判断题型是否可解，按事前停损时间标记跳过，不为难题耗满预算。', '记录可解题的实际用时，再用 3 道同类型题核对收益。']],
+    [/公式|模型|关系|设元|单位|整数/, ['写出关系式、单位与取值边界，再选方程、赋值或代入。', '代回题意核对范围与整数条件，再做 3 道同模型题。']],
+  ],
+  '常识判断': [
+    [/时政|年份|来源|日期|时效/, ['核对知识来源与适用日期，不用旧表述替代当前事实。', '遮住选项复述核心知识，再用同主题新题辨析错误项。']],
+    [/概念|记混|边界|积累|知识/, ['写出考点一句话并保留主体与限定词，再说明与易混概念的最小区别。', '用 3 道同主题题检查边界是否仍然清楚。']],
+  ],
+  '政治理论': [
+    [/会议|文件|时政|日期|时间/, ['先确认会议、文件和时间，再核对表述的主体与限定词。', '按原文逐词核对，再用 3 道同文件新选项检查易混点。']],
+    [/原理|表述|概念|目标|任务|原则/, ['用原文核对关键词，区分目标、任务、原则和路径。', '遮住答案复述准确表述，再用 3 道同概念题验证。']],
+  ],
+};
+const AUDIT_DEFAULTS = {
+  '资料分析': ['设“时间—主体—单位—行列”四栏，按原材料逐栏核对后再列式。', '把算式的关键中间步写进草稿，按选项间距决定精度并核对数量级。'],
+  '判断推理': ['圈问法后写清论点、论据或定义要件，再逐项核对作用点或缺项。', '把最容易混的两个选项写成一句区分句，换 3 道同问法题验证。'],
+  '言语理解': ['先看空格提示或文段主体，再对照选项，不凭语感直接选。', '把干扰项的扩大、缩小或偷换写清，换 3 道同题型文段验证。'],
+  '数量关系': ['先判断题型与可解性，写出关系式、单位与取值边界再动笔。', '超出事前停损时间就跳过，用 3 道同模型题核对是否值得做。'],
+  '常识判断': ['写出考点一句话并保留主体、日期和限定词。', '核对来源与适用时间，用 3 道同主题题检查是否还会记混。'],
+  '政治理论': ['按原文逐词核对会议、文件、时间和主体限定。', '区分目标、任务、原则与路径，用 3 道同文件新选项验证。'],
+};
+export function auditActions(module, point, cause, calcCause, guide) {
+  const mod = teachingModule(module), clue = [point, cause, calcCause].join(' ');
+  const rules = AUDIT_RULES[mod] || [], hit = rules.find(([pattern]) => pattern.test(clue));
+  const alias = !AUDIT_DEFAULTS[mod] && (/常识/.test(mod) ? '常识判断' : /政治/.test(mod) ? '政治理论' : /资料|数量/.test(mod) ? '资料分析' : '');
+  const base = AUDIT_DEFAULTS[mod] || AUDIT_DEFAULTS[alias] || [`按本题型路径“${guide.chain}”重走一遍，指出第一步断点。`, '用 3 道同考点未见题执行同一动作，分别记录正确率和用时。'];
+  const pass = String(guide.pass || '').replace(/[。.]$/, '');
+  const items = hit ? [...hit[1], `按本题型路径“${guide.chain}”核对一次：${pass}。`, '用未见同类题验证动作，不以原题答对代替迁移。']
+    : [...base, `按本题型路径“${guide.chain}”核对一次：${pass}。`];
+  const finding = [mod, point || '考点待确认', cause || '错因待诊断', calcCause].filter(Boolean).join(' · ');
+  return { module: mod, finding: `本次审查发现：${finding}`, items };
+}
 export function reviewCauseOptions(module, point, cause = '') {
   const mod=teachingModule(module),preset=trapPresetFor(mod,point);
   const first=mod==='言语理解'?yyCausesForPoint(point):(CAUSES_BY_MODULE[mod]?.causes||['识别问题','过程问题','知识缺口']);
@@ -119,25 +171,34 @@ export function createRedoWorkbench(ctx) {
   function sourceImages(q){const c=resolveQuestionContent(raw(),q);return unique([...c.material.imageIds,...c.wholeImageIds,...c.stem.imageIds,...c.options.flatMap(o=>o.imageIds)]);}
   function imageHtml(q,id,label){
     if(!id)return '';
-    if(q.imageAnswerSafe===false&&!session.draft.committed&&!session.draft.viewImages)return '<p class="notice amber">这张题图尚未核对是否带答案标记，独立重做时暂不显示。请先补充题面并核对原图。</p>';
+    const unverified=q.imageAnswerSafe===false&&!session.draft.committed;
     const exists=Boolean(raw()._images?.[id]);
-    return `<div class="rw-source-image">${ctx.imageMarkup(id,label)}${exists?`<div class="rw-image-actions">${button('放大查看','zoom',`data-image="${esc(id)}"`,'ghost small')}${button('直接在题面批注','annotate','','ghost small')}</div>`:''}</div>`;
+    return `<div class="rw-source-image${unverified?' rw-source-image-unverified':''}">${ctx.imageMarkup(id,label)}${unverified?'<p class="notice amber">原图按原题完整展示；若图上带答案或作答标记，请把“这次怎样得出答案”选为“看过提示”，本轮不计独立。</p>':''}${exists?`<div class="rw-image-actions">${button('放大查看','zoom',`data-image="${esc(id)}"`,'ghost small')}${button('直接在题面批注','annotate','','ghost small')}</div>`:''}</div>`;
   }
   function optionHtml(q,option,selectable){
     const selected=session.draft.fields.answer===option.letter;
-    const body=`<b class="rw-option-letter">${option.letter}</b><span class="rw-option-content">${option.text?`<span>${esc(option.text)}</span>`:''}${option.imageIds.map(id=>q.imageAnswerSafe===false&&!session.draft.committed&&!session.draft.viewImages?'<span class="hint">选项图片待核对</span>':ctx.imageMarkup(id,`选项 ${option.letter} 原图`)).join('')}${!option.text&&!option.imageIds.length?`<span class="rw-option-placeholder">${content().wholeImageIds.length?'见上方整题图对应选项':'选项内容待补充'}</span>`:''}</span>`;
-    return `<div class="rw-option-item">${button(body,'answer',`data-answer="${option.letter}" aria-pressed="${selected}" ${selectable?'':'disabled'}`,selected?'primary rw-option-button':'secondary rw-option-button')}${option.imageIds.filter(id=>raw()._images?.[id]&&q.imageAnswerSafe!==false).map(id=>`<div class="rw-image-actions">${button('放大选项图','zoom',`data-image="${esc(id)}"`,'ghost small')}</div>`).join('')}</div>`;
+    const body=`<b class="rw-option-letter">${option.letter}</b><span class="rw-option-content">${option.text?`<span>${esc(option.text)}</span>`:''}${option.imageIds.map(id=>ctx.imageMarkup(id,`选项 ${option.letter} 原图`)).join('')}${!option.text&&!option.imageIds.length?`<span class="rw-option-placeholder">${content().wholeImageIds.length?'见上方整题图对应选项':'选项内容待补充'}</span>`:''}</span>`;
+    return `<div class="rw-option-item">${button(body,'answer',`data-answer="${option.letter}" aria-pressed="${selected}" ${selectable?'':'disabled'}`,selected?'primary rw-option-button':'secondary rw-option-button')}${option.imageIds.filter(id=>Boolean(raw()._images?.[id])).map(id=>`<div class="rw-image-actions">${button('放大选项图','zoom',`data-image="${esc(id)}"`,'ghost small')}</div>`).join('')}</div>`;
   }
   function confirmationHtml(q,c){
     if(session.draft.committed||c.complete)return '';
     const f=session.draft.fields,hasImages=sourceImages(q).some(id=>raw()._images?.[id]);
-    return `<div class="rw-content-confirm"><p class="hint">只确认你已看到的题面，不补造缺失内容。确认后再独立作答。</p>${q.contentConfirmed===false?`<label class="rw-check"><input type="checkbox" name="contentChecked" ${f.contentChecked?'checked':''}><span>已核对材料、题干与选项，当前题面内容完整</span></label>`:''}${hasImages?`${q.imageAnswerSafe===false&&!session.draft.viewImages?button('显示原图，先核对是否含答案','inspect-images','','secondary small'):''}<label class="rw-check"><input type="checkbox" name="imageChecked" ${f.imageChecked?'checked':''} ${q.imageAnswerSafe===false&&!session.draft.viewImages?'disabled':''}><span>已核对图片完整，不含答案、解析或作答标记</span></label>`:''}${c.wholeImageIds.length?`<p class="rw-small">整题图实际包含的部分（逐项核对）</p>${[['coverStem','题干完整'],['coverOptions','A—D四个选项完整'],['coverMaterial','本题所需材料完整']].map(([name,label])=>`<label class="rw-check"><input type="checkbox" name="${name}" ${f[name]?'checked':''}><span>${label}</span></label>`).join('')}`:''}${c.material.required&&(!c.material.text&&!c.material.imageIds.length)?`<label class="rw-check"><input type="checkbox" name="noSeparateMaterial" ${f.noSeparateMaterial?'checked':''}><span>已核对原题：这是独立单题，题干已含全部数据，没有单列材料</span></label>`:''}${q.materialMismatch||q.materialSuspect?`<label class="rw-check"><input type="checkbox" name="materialMatchConfirmed" ${f.materialMatchConfirmed?'checked':''}><span>已对照原卷核对，当前材料确实属于本题</span></label>`:''}</div>`;
+    return `<div class="rw-content-confirm"><p class="hint">只确认你已看到的题面，不补造缺失内容。确认后再独立作答。</p>${q.contentConfirmed===false?`<label class="rw-check"><input type="checkbox" name="contentChecked" ${f.contentChecked?'checked':''}><span>已核对材料、题干与选项，当前题面内容完整</span></label>`:''}${hasImages?`<label class="rw-check"><input type="checkbox" name="imageChecked" ${f.imageChecked?'checked':''}><span>已核对原图完整；若看到答案或作答标记，我将本轮方式选为“看过提示”</span></label>`:''}${c.wholeImageIds.length?`<p class="rw-small">整题图实际包含的部分（逐项核对）</p>${[['coverStem','题干完整'],['coverOptions','A—D四个选项完整'],['coverMaterial','本题所需材料完整']].map(([name,label])=>`<label class="rw-check"><input type="checkbox" name="${name}" ${f[name]?'checked':''}><span>${label}</span></label>`).join('')}`:''}${c.material.required&&(!c.material.text&&!c.material.imageIds.length)?`<label class="rw-check"><input type="checkbox" name="noSeparateMaterial" ${f.noSeparateMaterial?'checked':''}><span>已核对原题：这是独立单题，题干已含全部数据，没有单列材料</span></label>`:''}${q.materialMismatch||q.materialSuspect?`<label class="rw-check"><input type="checkbox" name="materialMatchConfirmed" ${f.materialMatchConfirmed?'checked':''}><span>已对照原卷核对，当前材料确实属于本题</span></label>`:''}</div>`;
+  }
+  function originalFieldsHtml(q){
+    const material=plain(q.material)||plain(q.materialText);
+    const stem=plain(q.stem)||plain(q.question)||plain(q.title);
+    const entries=Array.isArray(q.options)?q.options.map((value,index)=>[String.fromCharCode(65+index),plain(value)])
+      :Object.entries(q.options||{}).map(([key,value])=>[key,plain(value)]);
+    const options=entries.filter(([,value])=>value).map(([key,value])=>`<li><b>${esc(key)}.</b> ${esc(value.replace(new RegExp(`^${key}[.．、：:\\s]+`),''))}</li>`).join('');
+    if(!material&&!stem&&!options)return '';
+    return `<details class="rw-original-fields"><summary>对照原始题面字段（材料 / 题干 / 选项全文）</summary><div class="rw-original-grid">${material?`<section><h4>材料原文</h4><div>${esc(material)}</div></section>`:''}${stem?`<section><h4>题干原文</h4><div>${esc(stem)}</div></section>`:''}${options?`<section><h4>选项原文</h4><ol>${options}</ol></section>`:''}</div></details>`;
   }
   function questionSurfaceHtml(q,selectable){
     const c=resolveQuestionContent(raw(),q);
     return `<details class="rw-material-section" data-rw-section="material" open><summary>材料${c.material.required?' · 本题作答依据':''}</summary>${c.material.text?`<div class="rw-material">${esc(c.material.text)}</div>`:''}${c.material.imageIds.map(id=>imageHtml(q,id,'材料原图')).join('')}${!c.material.text&&!c.material.imageIds.length?`<p class="hint">${c.material.required?'本题材料尚未补齐，请先补充后重做。':'本题未单列材料，请结合下方题干或整题原图作答。'}</p>`:''}</details>
       <section class="rw-document-section" data-rw-section="stem"><h3>题干</h3>${c.stem.text?`<div class="rw-stem">${esc(c.stem.text)}</div>`:''}${unique([...c.wholeImageIds,...c.stem.imageIds]).map(id=>imageHtml(q,id,c.wholeImageIds.includes(id)?'整题原图（题干与选项）':'题干原图')).join('')}${!c.stem.text&&!c.stem.imageIds.length&&!c.wholeImageIds.length?'<p class="notice amber">题干尚未补齐。</p>':''}</section>
-      <section class="rw-document-section" data-rw-section="options"><h3>${q.responseType==='number'?'答案 · 计算基本功':'选项'}</h3>${q.responseType==='number'?`<label class="rw-field"><span>填写计算结果</span><input ${selectable?'name="answer"':'readonly'} inputmode="decimal" value="${esc(session.draft.fields.answer||'')}" placeholder="输入数值"></label>`:`<div class="rw-answer-row">${c.options.map(o=>optionHtml(q,o,selectable)).join('')}</div>`}</section>`;
+      <section class="rw-document-section" data-rw-section="options"><h3>${q.responseType==='number'?'答案 · 计算基本功':'选项'}</h3>${q.responseType==='number'?`<label class="rw-field"><span>填写计算结果</span><input ${selectable?'name="answer"':'readonly'} inputmode="decimal" value="${esc(session.draft.fields.answer||'')}" placeholder="输入数值"></label>`:`<div class="rw-answer-row">${c.options.map(o=>optionHtml(q,o,selectable)).join('')}</div>`}</section>${originalFieldsHtml(q)}`;
   }
   function questionHtml(q){
     const c=content();
@@ -155,6 +216,10 @@ export function createRedoWorkbench(ctx) {
     return `<label class="rw-field"><span>题型 / 考点</span><select name="point">${!Object.entries(ZL_POINTS).some(([g,v])=>v.some(x=>`${g} / ${x}`===selected))?`<option value="${esc(p)}">${esc(p||'待确认')}</option>`:''}${Object.entries(ZL_POINTS).map(([g,v])=>`<optgroup label="${esc(g)}">${v.map(x=>`<option value="${esc(g+' / '+x)}" ${selected===g+' / '+x?'selected':''}>${esc(x)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
   }
   function guideSummary(guide){return `<div class="rw-guide-standard"><p class="rw-warning"><b>重点防坑</b><span>${esc(guide.pitfall)}</span></p><p class="rw-pass"><b>合格线</b><span>${esc(guide.pass)}</span></p></div>`;}
+  function auditHtml(q){
+    const f=session.draft.fields,mod=teachingModule(f.module||q.module),audit=auditActions(mod,f.point??q.point??'',f.cause,f.calcCause,reviewGuideFor(mod,f.point??q.point??''));
+    return `<div class="rw-audit-actions" data-rw-audit-actions data-module="${esc(mod)}"><p><b>本次审查发现</b><span>${esc(audit.finding)}</span></p><b>改为具体动作（${esc(mod)}）</b><ol>${audit.items.map(item=>`<li>${esc(item)}</li>`).join('')}</ol></div>`;
+  }
   function stepsHtml(q){
     if(!q.module)return '';
     const f=session.draft.fields,mod=teachingModule(q.module),point=f.point??q.point??'',guide=reviewGuideFor(mod,point),spec=fieldSpec(mod,point);
@@ -177,8 +242,9 @@ export function createRedoWorkbench(ctx) {
   function causesHtml(q){
     if(!q.module)return '<p class="notice">先确认模块，再展示对应步骤和错因。</p>';
     const f=session.draft.fields,mod=teachingModule(q.module),point=f.point??q.point??'',cfg=reviewCauseOptions(mod,point,f.cause),preset=trapPresetFor(mod,point),guide=reviewGuideFor(mod,point);
-    const prompt={title:'本题六段复盘要点',input:['本轮提交前的推导与用时','题干、材料、选项和核对后的解析'],goal:guide.pass,locate:{how:'沿作答过程找最早出错或耗时的一步，不用“粗心”代替原因。',order:guide.steps.map(s=>s.title+'：'+s.ask),fallback:'原因未确认时暂存待诊断，不强行下结论。'},conclusion:{fields:['具体断点','依据与易混边界','下次第一动作'],format:guide.chain},verify:{pass:[guide.pass,'间隔后仍能独立推导；未见题另外验证迁移。'],fail:['只记正确选项，无法解释过程','看过提示或超时后补写，却当作独立限时证据']},improve:['围绕本轮断点安排针对练习。','保留原方法与替代方法，用同口径正确率和用时比较。']};
-    return `${stepsHtml(q)}<section class="rw-teaching-block"><div class="rw-teaching-heading"><small>02 / 定位断点</small><h3>原因要落到具体动作</h3></div><div class="rw-fields">${select('cause','一级错因 / 慢因',unique([f.cause,...cfg.first]),f.cause)}${select('calcCause','二级原因：具体哪一步',unique([f.calcCause,...cfg.second]),f.calcCause)}</div>${area('fault','发生了什么（选中坑点可带入，再按本题修改）',f.fault,'写清哪一个限定、关系或计算步骤出错，不只写“粗心”。')}${preset.traps?.length?`<div class="rw-pitfalls"><h4>考官预设坑点 · 勾选实际踩中的</h4>${chips('traps',preset.traps,f.traps||[])}<details><summary>识别信号与干扰项对照</summary>${list(preset.errs)}${list(preset.pits)}</details></div>`:''}</section><section class="rw-teaching-block"><div class="rw-teaching-heading"><small>03 / 固化下次动作</small><h3>触发链与正字落点</h3></div><div class="rw-trigger-example"><b>本题型动作顺序</b><p>${esc(guide.chain)}</p></div>${area('nextAction','触发链（必填）：遇到什么信号，先做什么',f.nextAction,'把上面的顺序落实到你这次的断点：看到____ → 先____ → 用____核验。')}${input('takeaway','正字落点：一个关键规律或易混边界（选填）',f.takeaway||'','只留最小区别，供下次遮住选项主动回忆。')}<details class="rw-full-prompt"><summary>六段复盘要点 · 查看完整要求</summary>${promptHtml(prompt)}</details></section><section class="rw-teaching-block"><div class="rw-teaching-heading"><small>04 / 比较方法</small><h3>更快，也要有适用依据</h3></div><details class="rw-method-compare"><summary>方法选择与解法比较</summary>${select('chosenMethod','这次采用的方法',unique([f.chosenMethod,...methods]),f.chosenMethod)}${linkedMethodHtml(q)}${area('originalMethod','原解法与卡住的位置',f.originalMethod||session.draft.committed.ownMethod||'')}${area('alternativeMethod','更合适的方法与适用条件',f.alternativeMethod,'说明方法适用于什么条件；后续用未见同类题计时验证。')}<div class="rw-compare-grid">${input('originalSeconds','原法实测秒数（未知留空）',f.originalSeconds||'')}${input('referenceSeconds','参考法实测秒数（未试留空）',f.referenceSeconds||'')}</div>${area('methodConditions','适用条件与不能用的边界',f.methodConditions||'')}${area('methodVerification','验算／知识依据与尚未解决的问题',f.methodVerification||'')}${select('comparisonDecision','当前结论',[['candidate','仅留候选，待核验'],['adopt','已核对，准备在新题试用'],['reject','本题不适用']],f.comparisonDecision||'candidate')}<details class="rw-external-ai"><summary>外部 AI 辅助 · 复制提问与候选回收</summary><p class="hint">只生成提问文本；不会自动发送题目。外部回答可能有误，需核对后手工写入参考解法。</p>${button('生成本题比较提问','comparison-prompt','','secondary')}<div data-comparison-prompt></div>${area('aiCandidate','粘贴外部 AI 候选（保留原文，不代表采纳）',f.aiCandidate||'')}${input('aiCandidateSource','候选来源／日期（选填）',f.aiCandidateSource||'')}</details>${button('查看完整方法库','methods-inline','','secondary')}<div data-rw-methods></div></details><p class="rw-small">保存后进入间隔重做；答对原题不等于掌握同类题。用“保存后验证同类新题”记录迁移表现。</p></section>`;
+    const audit=auditActions(mod,point,f.cause,f.calcCause,guide);
+    const prompt={title:'本题六段复盘要点',input:['本轮提交前的推导与用时','题干、材料、选项和核对后的解析'],goal:guide.pass,locate:{how:'沿作答过程找最早出错或耗时的一步，不用“粗心”代替原因。',order:guide.steps.map(s=>s.title+'：'+s.ask),fallback:'原因未确认时暂存待诊断，不强行下结论。'},conclusion:{fields:['具体断点','依据与易混边界','下次第一动作'],format:guide.chain},verify:{pass:[guide.pass,'间隔后仍能独立推导；未见题另外验证迁移。'],fail:[audit.finding,'只记正确选项，无法解释过程','看过提示或超时后补写，却当作独立限时证据']},improve:audit.items};
+    return `${stepsHtml(q)}<section class="rw-teaching-block"><div class="rw-teaching-heading"><small>02 / 定位断点</small><h3>原因要落到具体动作</h3></div><div class="rw-fields">${select('cause','一级错因 / 慢因',unique([f.cause,...cfg.first]),f.cause)}${select('calcCause','二级原因：具体哪一步',unique([f.calcCause,...cfg.second]),f.calcCause)}</div>${area('fault','发生了什么（选中坑点可带入，再按本题修改）',f.fault,'写清哪一个限定、关系或计算步骤出错，不只写“粗心”。')}${auditHtml(q)}${preset.traps?.length?`<div class="rw-pitfalls"><h4>考官预设坑点 · 勾选实际踩中的</h4>${chips('traps',preset.traps,f.traps||[])}<details><summary>识别信号与干扰项对照</summary>${list(preset.errs)}${list(preset.pits)}</details></div>`:''}</section><section class="rw-teaching-block"><div class="rw-teaching-heading"><small>03 / 固化下次动作</small><h3>触发链与正字落点</h3></div><div class="rw-trigger-example"><b>本题型动作顺序</b><p>${esc(guide.chain)}</p></div>${area('nextAction','触发链（必填）：遇到什么信号，先做什么',f.nextAction,'把上面的顺序落实到你这次的断点：看到____ → 先____ → 用____核验。')}${input('takeaway','正字落点：一个关键规律或易混边界（选填）',f.takeaway||'','只留最小区别，供下次遮住选项主动回忆。')}<details class="rw-full-prompt"><summary>六段复盘要点 · 查看完整要求</summary>${promptHtml(prompt)}</details></section><section class="rw-teaching-block"><div class="rw-teaching-heading"><small>04 / 比较方法</small><h3>更快，也要有适用依据</h3></div><details class="rw-method-compare"><summary>方法选择与解法比较</summary>${select('chosenMethod','这次采用的方法',unique([f.chosenMethod,...methods]),f.chosenMethod)}${linkedMethodHtml(q)}${area('originalMethod','原解法与卡住的位置',f.originalMethod||session.draft.committed.ownMethod||'')}${area('alternativeMethod','更合适的方法与适用条件',f.alternativeMethod,'说明方法适用于什么条件；后续用未见同类题计时验证。')}<div class="rw-compare-grid">${input('originalSeconds','原法实测秒数（未知留空）',f.originalSeconds||'')}${input('referenceSeconds','参考法实测秒数（未试留空）',f.referenceSeconds||'')}</div>${area('methodConditions','适用条件与不能用的边界',f.methodConditions||'')}${area('methodVerification','验算／知识依据与尚未解决的问题',f.methodVerification||'')}${select('comparisonDecision','当前结论',[['candidate','仅留候选，待核验'],['adopt','已核对，准备在新题试用'],['reject','本题不适用']],f.comparisonDecision||'candidate')}<details class="rw-external-ai"><summary>外部 AI 辅助 · 复制提问与候选回收</summary><p class="hint">只生成提问文本；不会自动发送题目。外部回答可能有误，需核对后手工写入参考解法。</p>${button('生成本题比较提问','comparison-prompt','','secondary')}<div data-comparison-prompt></div>${area('aiCandidate','粘贴外部 AI 候选（保留原文，不代表采纳）',f.aiCandidate||'')}${input('aiCandidateSource','候选来源／日期（选填）',f.aiCandidateSource||'')}</details>${button('查看完整方法库','methods-inline','','secondary')}<div data-rw-methods></div></details><p class="rw-small">保存后进入间隔重做；答对原题不等于掌握同类题。用“保存后验证同类新题”记录迁移表现。</p></section>`;
   }
   function afterHtml(q){const f=session.draft.fields,c=session.draft.committed,standard=normalizeAnswer(q.correctAnswer),known=validResponse(q,standard),answered=c.mode!=='unfinished'&&validResponse(q,c.answer),right=answered&&known&&responseMatches(q,c.answer),slow=teachingModule(q.module)==='资料分析'&&c.seconds>90;
     return `<section class="rw-step"><div class="rw-section-title"><span>02</span><h3>${!answered?'本轮未作答':!known?'答案待核对':c.contentComplete===false?'题面待核对':right?'已答对，检查是否独立':'本轮答错，定位具体断点'}</h3></div><div class="rw-result ${right?'success':'attention'}"><strong>本次 ${esc(c.answer||'未作答')} ${known?`· 正确答案 ${standard}`:'· 尚无有效标准答案'}</strong><span>${formatTime(c.seconds)} · ${esc(modes.find(([v])=>v===c.mode)?.[1])}</span></div>${session.kind==='rescreen'?`<p class="notice">${!answered?'本轮未作答，仅保存过程，不计错答或打回。':!known||c.contentComplete===false?'题面或标准答案待核对，本轮不能计重刷通过或打回。':!right?'本轮明确答错：包括猜错或记忆错误，保存后打回待复盘，重新走闭环。':'本轮单独记录重刷表现，不推进三关，也不延后原到期日。'}</p>`:''}${!known?'<p class="notice amber">没有标准答案，本次仅保存过程，不推进关卡。请对照题源核对后再独立复习。</p>':''}${slow?'<p class="notice amber">资料分析本题超过你的90秒提醒线，需检查找数、选方法与计算耗时；正确率与整组25分钟目标一起看。</p>':''}<details><summary>查看本轮提交前的依据</summary><p>${esc(c.reason|| (c.hasInk?'已在画布演算':'本轮未留下独立推导'))}</p><p>答案与本轮用时已冻结；揭晓后补写不会改成本轮独立证据。</p></details><label class="rw-check"><input type="checkbox" name="canExplain" ${f.canExplain?'checked':''} ${c.mode!=='independent'?'disabled':''}><span>我能不照解析复述本轮推导；不是仅记住选项</span></label><p class="rw-small">${session.kind==='rescreen'?'独立答对且确认能复述才计重刷通过；三关状态和原复习日期均不改变。':'提交前有独立依据且确认能复述，才推进原题关卡；否则只保留这次记录。'}</p>${select('module','确认本题模块',modules,teachingModule(q.module))}${pointField(q)}<label class="rw-check"><input type="checkbox" name="deep" ${f.deep?'checked':''} ${known&&!right||slow||c.mode!=='independent'?'disabled':''}><span>本题需要深复盘（错、慢、猜对或方法不稳）</span></label><div data-rw-causes ${!f.deep?'hidden':''}>${causesHtml(q)}</div><details class="rw-old-notes"><summary>对照旧笔记与解析（仅提交后显示）</summary>${previousReviewHtml(q)}<p>上次作答 ${esc(q.myAnswer||'未记录')}</p><pre>${esc(text(q.sourceExplanation||q.analysis||q.explanation||''))}</pre><pre>${esc(text(q.notes||[]))}</pre><pre>${esc(text(q.steps||{}))}</pre>${Object.values(q.noteImageIds||{}).map(id=>ctx.imageMarkup(id,'旧复盘笔记')).join('')}<div class="rw-image-actions">${button('复制题干与选项','copy-source','','ghost small')}${sourceImages(q).length?button('保存原题图','download-source','','ghost small'):''}</div>${q.sourceUrl?`<p><a href="${esc(/^https?:\/\//.test(q.sourceUrl)?q.sourceUrl:'#')}" target="_blank" rel="noopener noreferrer">打开已保存的原题来源</a></p>`:'<p class="hint">未保存题源链接。复制题干或保存原题图后，到粉笔拍图搜题；不保证直达单题。</p>'}</details>${session.kind!=='rescreen'&&q.status==='复习中'&&q.nextReview>todayKey()?`<p class="notice">下一关到期日：${esc(q.nextReview)}。本次提前重做只记录练习；答对也不会提前升级关卡。</p>`:''}${session.kind!=='rescreen'&&q.status==='复习中'&&!q.nextReview?'<p class="notice">旧记录缺少下次复习日期。本次正确独立重做后会重建间隔日期，不直接升级关卡。</p>':''}<p class="rw-small">原题关卡只证明这道原题的复习表现。未见题与整卷成绩另行验证。</p><div class="form-error" role="alert"></div><p class="rw-small">原因暂不确定时可先暂存待诊断；下次从本轮归因继续，不记已完成复盘、不推进关卡。</p><div class="rw-footer">${button('暂存待诊断','pause','','secondary')}${button('保存并下一题','save','','primary')}${button('保存后验证同类新题','transfer','','secondary')}${ctx.captureLearning&&['言语理解','政治理论','常识判断','政治理论与常识'].includes(teachingModule(q.module))?button('收进词语／知识积累','capture-learning','','secondary'):''}</div></section>`;

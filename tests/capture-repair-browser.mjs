@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 const directory=await mkdtemp('/tmp/zhijin-capture-repair-'),server=createServer({dataDirectory:directory});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true,executablePath:existsSync(chromium.executablePath())?chromium.executablePath():'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()});
 const page=await browser.newPage({viewport:{width:834,height:1112}}),origin=`http://127.0.0.1:${server.address().port}`,errors=[];
 page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
 await page.route('**/capture-repair-harness',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/question-capture.css"><dialog id="modal"></dialog><div id="result"></div><script type="module">import {createQuestionCapture} from '/question-capture.mjs';window.raw={wrongQuestions:[],reviewRecords:[],_images:{}};window.capture=createQuestionCapture({getArchive:()=>raw,saveArchive:async value=>{window.raw=value},openModal:(title,body)=>{const d=document.querySelector('#modal');d.innerHTML='<h2>'+title+'</h2>'+body;if(!d.open)d.showModal()},notify:text=>document.querySelector('#result').textContent=text});</script>`}));

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="docx-page-size" content="A4">
+<title>知进 · 错题复盘工作台 四模块演示站使用文档</title>
+<style>
+:root {
+  --typography-fontFamily-heading: "SimHei", "黑体", sans-serif;
+  --typography-fontFamily-body: "SimSun", "宋体", serif;
+  --typography-fontSize-h1: 16pt;
+  --typography-fontSize-title: 20pt;
+  --typography-fontSize-body: 12pt;
+  --typography-fontSize-small: 11pt;
+  --typography-lineHeight-body: 1.6;
+  --typography-lineHeight-heading: 1.4;
+  --typography-fontWeight-bold: 700;
+  --typography-fontWeight-normal: 400;
+  --color-primary: #1f4b3f;
+  --color-text: #1a1a1a;
+  --color-muted: #5c665f;
+  --color-border: #dde3dc;
+  --color-bg: #ffffff;
+  --color-table-head: #eef4ef;
+  --layout-contentWidth: 15.6cm;
+  --layout-margin: 2.4cm;
+  --spacing-paragraph: 0.7em;
+  --spacing-section: 1.8em;
+  --spacing-block: 0.9em;
+  --spacing-cell: 6px;
+  --border-thin: 1px;
+  --word-break: break-all;
+  --fs-h1: var(--typography-fontSize-h1);
+  --fs-title: var(--typography-fontSize-title);
+  --fs-body: var(--typography-fontSize-body);
+  --fs-small: var(--typography-fontSize-small);
+  --ff-heading: var(--typography-fontFamily-heading);
+  --ff-body: var(--typography-fontFamily-body);
+  --lh-body: var(--typography-lineHeight-body);
+  --lh-heading: var(--typography-lineHeight-heading);
+  --fw-bold: var(--typography-fontWeight-bold);
+  --fw-normal: var(--typography-fontWeight-normal);
+  --page-content-width: var(--layout-contentWidth, 15.6cm);
+  --margin-page: var(--layout-margin);
+}
+@page {
+  margin: var(--margin-page);
+  @bottom-center { content: counter(page); }
+}
+body {
+  max-width: var(--page-content-width);
+  margin-left: auto;
+  margin-right: auto;
+  font-family: var(--ff-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+p.doc-title {
+  font-family: var(--ff-heading);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+  color: var(--color-primary);
+  text-align: center;
+  text-indent: 0;
+  line-height: var(--lh-heading);
+  margin-top: var(--spacing-block);
+  margin-bottom: var(--spacing-section);
+}
+p.doc-meta {
+  font-size: var(--fs-small);
+  color: var(--color-muted);
+  text-align: center;
+  text-indent: 0;
+  margin-bottom: var(--spacing-section);
+}
+h1 {
+  font-family: var(--ff-heading);
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-bold);
+  color: var(--color-primary);
+  text-align: left;
+  text-indent: 0;
+  line-height: var(--lh-heading);
+  margin-top: var(--spacing-section);
+  margin-bottom: var(--spacing-block);
+}
+p {
+  font-family: var(--ff-body);
+  font-size: var(--fs-body);
+  text-align: justify;
+  text-indent: 2em;
+  margin-top: 0;
+  margin-bottom: var(--spacing-paragraph);
+  word-break: var(--word-break);
+}
+ul, ol {
+  font-family: var(--ff-body);
+  font-size: var(--fs-body);
+  margin-top: 0;
+  margin-bottom: var(--spacing-paragraph);
+}
+li {
+  font-size: var(--fs-body);
+  text-align: justify;
+  margin-bottom: var(--spacing-paragraph);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  margin-top: var(--spacing-block);
+  margin-bottom: var(--spacing-block);
+}
+caption {
+  font-family: var(--ff-body);
+  font-size: var(--fs-small);
+  color: var(--color-muted);
+  text-align: left;
+  margin-bottom: var(--spacing-paragraph);
+}
+th, td {
+  border: var(--border-thin) solid var(--color-border);
+  padding: var(--spacing-cell);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--color-table-head);
+  font-weight: var(--fw-bold);
+  color: var(--color-primary);
+}
+</style>
+</head>
+<body>
+
+<p class="doc-title">知进 · 错题复盘工作台<br>四模块演示站使用文档</p>
+<p class="doc-meta">统计周期 2026-11-23 至 2026-11-29（第 6 周） · 模拟数据 · 标准版</p>
+
+<p>本文档介绍「知进 · 错题复盘工作台」四模块演示站的访问方式、数据口径与四个模块的页面功能，供使用者快速上手、对照验证。演示站为纯静态页面，全部数字来自同一份数据源，统计周期固定为 2026-11-23 至 2026-11-29（第 6 周），页面顶部均带有「模拟数据」水印条，仅用于界面演示与流程说明，不代表真实个人数据。</p>
+
+<h1>一、访问与导航</h1>
+<p>演示站地址：https://zhijin-xingce-coach.app.workbuddy.host/demo/index.html?sharecode=E4ASKX3P6C</p>
+<p>地址中 #/ 之后的部分是页面路由。打开链接后，顶部固定导航栏提供四个模块入口：错因分析、复习统计、复盘步骤、复盘页面。点击模块名即进入该模块首页；每个页面底部提供「上一页 / 下一页」链接，按固定顺序串起全部 14 个页面，首尾闭合。切换页面只需修改地址中的 hash 部分或直接点击链接，浏览器前进、后退与刷新均可正常使用。</p>
+<p>每张页面顶部有一条截图标签条，标明「模块、页面、数据口径」；步骤类页面额外标明「步骤顺序、当前进度、完成状态」；复盘页面类标注「关联步骤」。这条标签条是识别页面身份与流程状态最直接的入口。</p>
+
+<h1>二、统一数据口径</h1>
+<p>四个模块共享同一组数字，任何页面都不出现第二套口径。核心数字如下。</p>
+<table>
+<caption>表 1 核心数字一览</caption>
+<thead><tr><th>指标</th><th>取值</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>统计周期</td><td>2026-11-23 至 2026-11-29</td><td>第 6 周</td></tr>
+<tr><td>累计真题</td><td>18 套 / 1841 题</td><td>全部完成</td></tr>
+<tr><td>累计错题</td><td>805 道</td><td>五大模块合计</td></tr>
+<tr><td>复习计划</td><td>125 道</td><td>已完成 108、剩余 17</td></tr>
+<tr><td>复习完成率</td><td>86.4%</td><td>108 ÷ 125</td></tr>
+<tr><td>掌握度提升</td><td>42.0% → 76.8%</td><td>第 1 周至第 6 周，提升 34.8 个百分点</td></tr>
+<tr><td>复盘记录编号</td><td>RP-2026-1129-017</td><td>2026-11-29 21:30–22:10，用时 40 分钟</td></tr>
+<tr><td>复盘结果</td><td>关联 12 道、掌握 9 道、待重做 3 道</td><td>掌握率 75.0%，待重做率 25.0%</td></tr>
+</tbody>
+</table>
+<p>模块错题分布为：资料分析 113、判断推理 203、言语理解 172、常识判断 218、数量关系 99，合计 805。错因分布为：计算失误 268（33.3%）、审题偏差 201（25.0%）、概念混淆 168（20.9%）、方法不当 101（12.5%）、时间不足 67（8.3%），合计 805、占比合计 100.0%。资料分析下钻为：计算失误 43、审题偏差（含单位换算）38、方法不当（含方向搞反）14、概念混淆 12、时间不足 6，合计 113。</p>
+<p>固定复盘结论在所有相关页面逐字一致：「单位换算与方向判断是本周主要失分点；按三行复盘规范完成 12 道复盘，其中 9 道已达基本掌握，3 道需第 3 天重做。」</p>
+
+<h1>三、模块一：错因分析</h1>
+<p>入口路由 #/cause，页面标题为「错因分析页面」。</p>
+<p>页面自上而下包含四部分。顶部是四张 KPI 卡片：累计错题 805、累计真题 18 套 / 1841 题、最大错因计算失误 33.3%、复习完成率 86.4%。其下是错因分布横向条形图与明细表，按数量从高到低列出五类错因的数量与百分比，可直接看出「计算失误 + 审题偏差」占近六成。第三部分是模块错题分布表，列出五大模块数量并显示合计校验 805。第四部分是资料分析下钻卡与固定结论卡，把资料分析 113 道拆成五个子口径，便于定位「单位换算」与「方向搞反」这两类高频失分。</p>
+<p>使用建议：先看 KPI 建立总量印象，再看错因条形图锁定主因，最后用下钻卡确定本周专项训练方向。</p>
+
+<h1>四、模块二：复习统计</h1>
+<p>入口路由 #/review，页面标题为「复习统计页面」。</p>
+<p>顶部四张 KPI 卡片为计划 125、完成 108、剩余 17、完成率 86.4%。其下是环形进度图，直观显示 86.4% 的完成度。再往下是 6 周掌握度趋势折线图，各数据点标注具体数值（42.0 / 50.5 / 58.3 / 65.1 / 71.4 / 76.8），并标注「较第 1 周提升 34.8pp」。底部是各模块复习完成表，按「计划 / 完成 / 完成率」列出五大模块并显示合计行 125 / 108。</p>
+<p>需要说明的是，各模块的计划与完成数按模块错题数占 805 的近似比例分配（最大余数法），计划依次为 18 / 31 / 27 / 34 / 15，完成依次为 15 / 27 / 23 / 29 / 14，合计严格等于 125 与 108，总体完成率与总计划一致。</p>
+
+<h1>五、模块三：复盘步骤</h1>
+<p>入口路由 #/flow，为完整复盘流程总览。页面顶部显示「当前步骤 4/5、总体进度 60%」，五个步骤节点串联展示，每个节点标注顺序、名称、状态徽标、子任务进度与输出，点击节点进入对应步骤详情页（#/flow/step/1 至 #/flow/step/5）。</p>
+<table>
+<caption>表 2 五步复盘流程与固定状态</caption>
+<thead><tr><th>步骤</th><th>名称</th><th>状态</th><th>子任务</th><th>主要输出</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>定位错题</td><td>已完成</td><td>3/3</td><td>12 道定位到的错题清单 + 模块分布</td></tr>
+<tr><td>2</td><td>三行复盘</td><td>已完成</td><td>4/4</td><td>12 份三行复盘卡</td></tr>
+<tr><td>3</td><td>方法对照</td><td>已完成</td><td>5/5</td><td>6 个方法卡 + 4 条易错边界</td></tr>
+<tr><td>4</td><td>变式重做</td><td>进行中（当前）</td><td>2/4</td><td>8 道变式题已做、6 道待做</td></tr>
+<tr><td>5</td><td>结论归档</td><td>未开始</td><td>0/3</td><td>待写入复盘记录 RP-2026-1129-017</td></tr>
+</tbody>
+</table>
+<p>总体进度按已完成步骤计算：3 ÷ 5 = 60%。第 4 步是当前步骤，本步子任务进度为 2 ÷ 4 = 50.0%。步骤详情页固定显示「步骤 n / 5、当前进度、完成状态」，并列出勾选状态的子任务清单、输入与输出卡、前后步骤衔接，以及复盘编号与时间。</p>
+<p>特别提示口径区别：第 4 步的「变式题合计 14 道（8 已做 / 6 待做）」与复盘记录中的「3 道待重做错题」不是同一口径，前者是方法迁移练习量，后者是已标记需第 3 天重做的原题，请勿混用。</p>
+
+<h1>六、模块四：复盘页面</h1>
+<p>入口路由 #/page，为复盘页面总览，列出五个实际页面及其关联步骤与状态，点击可进入。五个页面分别对应流程中的五个步骤。</p>
+<ul>
+<li>#/page/locate 定位错题页：12 道错题清单表格，含编号、模块、题号、错因标签与状态，顶部置顶复盘编号、时间与结论；「待第 3 天重做」状态标注为「已标记，待归档后通知」。</li>
+<li>#/page/three-lines 三行复盘页：展示三张三行复盘卡，每卡按「当时为什么错 / 正确思路完整步骤 / 下次注意什么」填写；页面明确提示「复盘卡完成 ≠ 已掌握，样例中 CT-04 仍标记待第 3 天重做」。</li>
+<li>#/page/method 方法对照页：展示 6 个方法卡与 4 条易错边界清单。</li>
+<li>#/page/redo 变式重做页：8 道已做、6 道待做，顶部显示当前步骤 4/5、子任务 2/4、进行中；待做面板标注「与复盘记录 3 道待重做错题口径不同」。</li>
+<li>#/page/archive 结论归档页：展示复盘编号 RP-2026-1129-017、时间 21:30–22:10、12 道 / 9 道 / 3 道统计与固定结论，归档状态为「待提交」，与第 5 步「未开始」保持一致。</li>
+</ul>
+
+<h1>七、路由速查</h1>
+<p>全部 14 个路由按翻页顺序为：#/cause → #/review → #/flow → #/flow/step/1 → #/flow/step/2 → #/flow/step/3 → #/flow/step/4 → #/flow/step/5 → #/page → #/page/locate → #/page/three-lines → #/page/method → #/page/redo → #/page/archive，之后回到 #/cause。直接访问任一路由均可打开对应页面。</p>
+
+<h1>八、常见问题</h1>
+<p><strong>问：页面中的数字会变化吗？</strong>答：不会。演示站为静态页面，全部数字由统一数据源派生，刷新、切换、后退均保持一致。</p>
+<p><strong>问：为什么归档页是「待提交」？</strong>答：流程第 5 步「结论归档」状态为未开始，因此归档页状态同步为「待提交」，与总体进度 60% 自洽。</p>
+<p><strong>问：6 道待做变式题和 3 道待重做错题是什么关系？</strong>答：两者口径不同，互不包含；前者属于第 4 步未完成的变式练习，后者是复盘后需第 3 天重做的原题。</p>
+
+</body>
+</html>

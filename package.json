@@ -1,19 +1,22 @@
 {
   "name": "zhijin-xingce-coach",
-  "version": "4.9.3",
+  "version": "4.9.4",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check dist/app.js && node --check dist/engine.mjs && node --check dist/legacy.mjs && node --check server.mjs && node --check backend/api.mjs && node --check backend/cloud-store.mjs && node --check backend/local-store.mjs && node --check dist/sync.mjs && node --check dist/features.mjs && node --check dist/repetition.mjs && node --check dist/study.mjs && node --check dist/import-files.mjs && node --check dist/ocr.mjs && node --check dist/drills.mjs && node --check dist/redo-workbench.mjs && node --check dist/review-guides.mjs && node --check dist/ink-canvas.mjs && node --check dist/question-ink.mjs && node --check dist/question-capture.mjs && node --check dist/question-files.mjs && node --check dist/question-layout.mjs && node --check dist/review-insights.mjs && node --check dist/coaching-link.mjs && node --check dist/question-content.mjs && node --check dist/review-drafts.mjs && node --check dist/training-return.mjs && node --check dist/learning-cards.mjs && node --check dist/image-crop.mjs && node --check dist/paper-feedback.mjs && node --check dist/content-catalog.mjs && node --check dist/method-comparison.mjs && node --check dist/reminders.mjs && node --check dist/notification-worker.js && node --check backend/reminders.mjs && node --check dist/word-library.mjs && node --check dist/module-insights.mjs && node --check dist/legacy-adapter.mjs && node --check dist/collection-filters.mjs && node --check dist/reference-content.mjs && node --check dist/teaching-notes.mjs && node --check dist/import-staging.mjs && node --check dist/method-knowledge.mjs",
+    "check": "node --check cloud-runtime.mjs && node --check cloud-config.mjs && node --check dist/app.js && node --check dist/engine.mjs && node --check dist/legacy.mjs && node --check server.mjs && node --check backend/api.mjs && node --check backend/cloud-store.mjs && node --check backend/local-store.mjs && node --check dist/sync.mjs && node --check dist/features.mjs && node --check dist/repetition.mjs && node --check dist/study.mjs && node --check dist/import-files.mjs && node --check dist/ocr.mjs && node --check dist/drills.mjs && node --check dist/redo-workbench.mjs && node --check dist/review-guides.mjs && node --check dist/ink-canvas.mjs && node --check dist/question-ink.mjs && node --check dist/question-capture.mjs && node --check dist/question-files.mjs && node --check dist/question-layout.mjs && node --check dist/review-insights.mjs && node --check dist/coaching-link.mjs && node --check dist/question-content.mjs && node --check dist/review-drafts.mjs && node --check dist/training-return.mjs && node --check dist/learning-cards.mjs && node --check dist/image-crop.mjs && node --check dist/paper-feedback.mjs && node --check dist/content-catalog.mjs && node --check dist/method-comparison.mjs && node --check dist/reminders.mjs && node --check dist/notification-worker.js && node --check backend/reminders.mjs && node --check dist/word-library.mjs && node --check dist/module-insights.mjs && node --check dist/legacy-adapter.mjs && node --check dist/collection-filters.mjs && node --check dist/reference-content.mjs && node --check dist/teaching-notes.mjs && node --check dist/import-staging.mjs && node --check dist/method-knowledge.mjs",
     "build": "node scripts/build.mjs",
+    "postinstall": "node scripts/prepare-cloud.mjs",
     "db:generate": "drizzle-kit generate"
   },
   "devDependencies": {
+    "@tencent-ai/workbuddy-cloud-sdk": "^0.1.4-dev.71e5d1e.202611161655",
     "drizzle-kit": "0.31.10",
     "drizzle-orm": "0.45.2",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "playwright": "^1.65.1"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "2.0.0"

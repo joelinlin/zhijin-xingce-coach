@@ -12,12 +12,13 @@ export const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascrip
 
 export function createServer({ dataDirectory = process.env.DATA_DIR || fileURLToPath(new URL('./.local-data/', import.meta.url)) } = {}) {
   const store=new LocalStore(dataDirectory),reminders=createReminderService(store,process.env);
+  const publicDeploy = process.env.PUBLIC_DEPLOY === 'true';
   const api = createApiHandler(store, () => 'local-user', 'local',reminders);
   const timer=process.env.PUSH_SCHEDULER_ENABLED==='true'?setInterval(()=>reminders.run().catch(()=>{}),60000):null;timer?.unref();
   const server=http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, `http://${req.headers.host}`);
-      if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) { res.writeHead(403); res.end('Local access only'); return; }
+      if (!publicDeploy && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) { res.writeHead(403); res.end('Local access only'); return; }
       if (url.pathname.startsWith('/api/')) {
         const request = new Request(url, {
           method: req.method, headers: req.headers,
@@ -43,5 +44,6 @@ export function createServer({ dataDirectory = process.env.DATA_DIR || fileURLTo
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 4173);
-  createServer().listen(port, '127.0.0.1', () => console.log(`Local: http://127.0.0.1:${port}`));
+  const host = process.env.PUBLIC_DEPLOY === 'true' ? '0.0.0.0' : '127.0.0.1';
+  createServer().listen(port, host, () => console.log(`${host === '0.0.0.0' ? 'Public' : 'Local'}: http://${host}:${port}`));
 }

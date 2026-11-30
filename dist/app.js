@@ -7,7 +7,8 @@ import { createStudyFeatures } from './features.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 import { mockDayTasks, comparePaperModules } from './paper-feedback.mjs';
 import { evaluateAction } from './study.mjs';
-import { readHistory, historyStatus, restoreArchiveHistory, createSync, loadArchive, pushArchive, acceptArchiveRemote } from './sync.mjs';
+import { readHistory, historyStatus, restoreArchiveHistory, createSync, loadArchive, pushArchive, acceptArchiveRemote, setCloudTransport, setCloudActive } from './sync.mjs';
+import { cloudTransport, restoreCloudAuth, startOAuth, sendPhoneCode, verifyPhoneCode, signOutCloud, currentSession } from './cloud-bundle.js';
 
 const KEY='zhijin.study.v1', TIMER_KEY='zhijin.timer.v1';
 const $=selector=>document.querySelector(selector);
@@ -162,7 +163,7 @@ function renderPlan(){
   const p=state.profile;
   return header('SETTINGS / 我的备考空间','按你的时间，安排学习。','国考、海南与职测 A / C 独立验收；修改计划不会把旧记录自动算作新标准达标。')+`
   <section class="card settings-card"><div class="card-header"><h2>每日学习设置</h2></div><form id="profile-form" class="card-body"><div class="form-grid">${field('称呼','name',p.name,'text','required maxlength="30"')}${field('每天可用时间（分钟）','dailyMinutes',p.dailyMinutes,'number','required min="1" max="960" step="1"')}${field('备考窗口开始','windowStart',p.windowStart,'date','required')}${field('备考窗口结束','windowEnd',p.windowEnd,'date','required')}</div>${check('启用数量关系专项训练（默认关闭，整卷仍可记录数量）','quantityEnabled',p.quantityEnabled)}<div class="form-error" role="alert"></div><div class="form-actions"><button class="btn primary" type="submit">保存学习设置</button></div></form></section>
-  <section class="card"><div class="card-header"><h2>iPad 与 iPhone 同步</h2><span id="sync-status" class="pill blue">${esc(syncLabel)}</span></div><div class="card-body"><p>登录同一账号后，训练、复盘与计划保存到服务端。两台设备同时编辑时会提示冲突，保留本机备份再选择服务端版本。</p><div class="backup-actions">${button('立即同步','sync')}${button('导出学习备份','backup')}${button('恢复学习备份','import')}${button('历史版本恢复','history-recovery')}${button('导出旧复盘原始备份','legacy-export')}${button('上传本机旧复盘资料','legacy-upload')}</div><p class="hint">Safari 中点击“分享”，再选“添加到主屏幕”，可像应用一样打开。网络异常时本机暂存，恢复网络后再同步。</p></div></section>
+  <section class="card"><div class="card-header"><h2>iPad 与 iPhone 云服务同步</h2><span id="sync-status" class="pill blue">${esc(syncLabel)}</span></div><div class="card-body"><p>登录云端账号后，训练、复盘与计划保存在云数据库中；两台设备同时编辑时会提示冲突，先导出本机备份再选择云端版本。</p><p class="hint">当前云端账号：${cloudSession?esc(cloudSession.user.name||cloudSession.user.id.slice(0,8)+'…'):'<strong>未登录，仅在本机暂存</strong>'}</p><div class="backup-actions">${cloudSession?button('退出云端登录','cloud-signout'):button('登录云端账号','cloud-login','','primary')}${button('立即同步','sync')}${button('导出学习备份','backup')}${button('恢复学习备份','import')}${button('历史版本恢复','history-recovery')}${button('导出旧复盘原始备份','legacy-export')}${button('上传本机旧复盘资料','legacy-upload')}</div><p class="hint">Safari 中点击“分享”，再选“添加到主屏幕”，可像应用一样打开。未登录或网络异常时本机暂存，登录后自动补同步。</p></div></section>
   <section class="card"><div class="card-header"><h2>保留原有资料</h2></div><div class="card-body"><p>旧复盘 JSON 中的原题、材料图、笔记和复习日志可导入，旧题成绩不会进入新题验收。</p><div class="backup-actions">${button('导入旧复盘 JSON','legacy-import')}${button('查看旧复盘资料','route','data-route="review"')}${button('核对805条历史线索','route','data-route="history"')}${button('设置卷型与涂卡预算','route','data-route="tactics"')}</div></div></section>`;
 }
 const textValue=value=>typeof value==='string'?value:value==null?'':Array.isArray(value)?value.join('\n'):JSON.stringify(value,null,2);
@@ -356,8 +357,22 @@ async function performAction(b){
   }
   if(action==='legacy-upload'){if(legacy){try{await pushArchive(legacy.raw);notify('旧复盘资料已上传。');}catch(error){handleSyncError(error);}}else notify('尚未导入旧复盘资料。');}
   if(action==='legacy-export'){if(legacy)download(legacy.raw,`旧复盘原始备份_${todayKey()}.json`);else notify('尚未导入旧复盘资料。');}
+  if(action==='cloud-login')openCloudLogin();
+  if(action==='cloud-signout'){await signOutCloud();cloudSession=null;setCloudActive(false);syncLabel='已退出云端，正在连接本机服务';render();notify('已退出云端账号，本机数据仍保留。');await startSyncPipeline('服务端');}
+  if(action==='cloud-workbuddy'||action==='cloud-wechat'){await startOAuth(action==='cloud-workbuddy'?'workbuddy':'wechat');}
+  if(action==='cloud-phone-send'){
+    const phone=$('#cloud-phone')?.value.trim()||'';
+    const result=await sendPhoneCode(phone);
+    notify(result.isExistingUser?'验证码已发送，请查收短信后登录。':'验证码已发送，完成后将创建新账号。');
+    $('#cloud-code')?.focus();
+  }
+  if(action==='cloud-phone-verify'){
+    const phone=$('#cloud-phone')?.value.trim()||'',code=$('#cloud-code')?.value.trim()||'';
+    cloudSession=await verifyPhoneCode(phone,code);
+    await afterCloudLogin();
+  }
   if(action==='sync'){await synchronizeAll();features.refreshDraftList();}
-  if(action==='sync-conflict')openModal('同步遇到另一份更新',`<p>${esc(archiveConflict?.message||sync.getStatus().message)}</p><p>先导出本机完整备份，再加载服务端最新版本。需要保留的本机内容可对照备份补回。</p><div class="backup-actions">${button('导出本机完整备份','backup')}${button('加载服务端版本','sync-use-remote','','primary')}</div>`);
+  if(action==='sync-conflict')openModal('同步遇到另一份更新',`<p>${esc(archiveConflict?.message||sync.getStatus().message)}</p><p>先导出本机完整备份，再加载云端最新版本。需要保留的本机内容可对照备份补回。</p><div class="backup-actions">${button('导出本机完整备份','backup')}${button('加载云端版本','sync-use-remote','','primary')}</div>`);
   if(action==='sync-use-remote'){await sync.useRemote();const remote=await acceptArchiveRemote();legacy=remote.archive?parseLegacy(remote.archive):null;if(legacy)await saveLegacy(legacy);else await clearLegacy();archiveConflict=null;$('#modal').close();render();}
 }
 document.addEventListener('click',event=>{const b=event.target.closest('[data-action]');if(b&&!b.disabled)performAction(b).catch(error=>notify(`操作未完成：${error.message}`));});
@@ -445,7 +460,7 @@ $('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){cons
 window.addEventListener('hashchange',()=>{historyPage=1;render();window.scrollTo({top:0});});
 setInterval(updateTimer,1000);
 
-let syncLabel='正在连接服务端',sync=null,archiveConflict=null,identityConflict=false;
+let syncLabel='正在连接云服务',sync=null,archiveConflict=null,identityConflict=false,cloudSession=null;
 function persistRemote(remote){
   const next=remote?migrateState(remote):migrateState({version:1,profile:{...DEFAULT_PROFILE},records:[],completed:{},verified:{},exam:'hainan'});
   const errors=validateBackup(next);if(errors.length)throw Error(`服务端数据校验失败：${errors[0]}`);
@@ -466,12 +481,32 @@ function updateSyncStatus(status){
   el.textContent=syncLabel;el.dataset.action=status.conflict||archiveConflict?'sync-conflict':'sync';
   if($('#sync-status'))$('#sync-status').textContent=syncLabel;
 }
+function openCloudLogin(){
+  openModal('登录云端账号',`<div class="card-body"><p>登录后学习记录、复盘与旧题资料会保存到这个账号的云空间；未登录时仍可本机暂存。</p><div class="backup-actions">${button('使用 WorkBuddy 登录','cloud-workbuddy','','primary')}${button('微信登录','cloud-wechat')}</div><hr><h3>手机号验证码</h3><label class="field"><span>手机号</span><input id="cloud-phone" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="11 位手机号"></label><label class="field"><span>验证码</span><input id="cloud-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="短信验证码"></label><div class="backup-actions">${button('获取验证码','cloud-phone-send')}${button('登录 / 注册','cloud-phone-verify','','primary')}</div><p class="hint">验证码由云服务中心发送；手机号只用于本次登录，不写入学习数据。</p></div>`);
+}
+async function afterCloudLogin(){
+  $('#modal').close();
+  cloudSession=currentSession();
+  setCloudActive(true);
+  render();
+  updateSyncStatus({message:'已连接云服务'});
+  await startSyncPipeline('云服务');
+  notify('已登录，正在同步云端学习数据。');
+}
 const features=createStudyFeatures({state:()=>state,legacy:()=>legacy,syncStatus:()=>syncLabel,saveState:save,saveArchive:async raw=>{const parsed=parseLegacy(raw);legacy=parsed;await saveLegacy(parsed);try{await pushArchive(raw);}catch(error){handleSyncError(error);}},render,openRecord,openReview,imageMarkup,esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid});
 render();
 fetch('./data/history.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{history=data;if(activeRoute()==='history')render();}).catch(()=>{historyError=true;if(activeRoute()==='history')render();});
 loadLegacy().then(data=>{legacy=data;}).catch(error=>{legacyError=error.message;}).finally(()=>{legacyLoading=false;if(['review','practice','causes','today'].includes(activeRoute()))render();});
+setCloudTransport(cloudTransport);
+const authBoot=await restoreCloudAuth();
+cloudSession=authBoot.session;
+setCloudActive(Boolean(cloudSession));
+render();
 sync=createSync({getState:()=>state,onRemoteState:persistRemote,onStatus:updateSyncStatus,onConflict:detail=>{if(detail.kind==='identity'){identityConflict=true;render();}notify('同步存在另一份更新，请查看页面底部同步状态。');}});
-if(!storageBlocked)sync.start().then(async()=>{if(sync.getStatus().conflict)return;const remote=await loadArchive();if(remote.archive){legacy=parseLegacy(remote.archive);await saveLegacy(legacy);if(['review','practice','causes','today'].includes(activeRoute()))render();}}).catch(error=>notify(`服务端暂不可用，本机数据保留：${error.message}`));
+if(authBoot.error)notify(`云端登录状态未恢复：${authBoot.error.message}`);
+const startSyncPipeline=async label=>{if(storageBlocked)return;try{await sync.start();if(sync.getStatus().conflict)return;const remote=await loadArchive();if(remote.archive){legacy=parseLegacy(remote.archive);await saveLegacy(legacy);if(['review','practice','causes','today'].includes(activeRoute()))render();}}catch(error){notify(`${label}暂不可用，本机数据保留：${error.message}`);}};
+if(cloudSession){startSyncPipeline('云服务');}
+else{syncLabel='正在连接服务端';startSyncPipeline('服务端');}
 window.addEventListener('online',()=>synchronizeAll().catch(handleSyncError));
 window.addEventListener('focus',()=>{if(!$('#modal').open)synchronizeAll().catch(handleSyncError);});
 

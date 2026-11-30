@@ -16,6 +16,9 @@ async function collect(directory, prefix = '') {
     else if (entry.isFile()) assets[route] = { body: (await fs.readFile(filename)).toString('base64'), type: types[path.extname(entry.name)] || 'application/octet-stream' };
   }
 }
+const cloudBundle = await build({ entryPoints: [path.join(root, 'cloud-runtime.mjs')], bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022' });
+await fs.mkdir(dist, { recursive: true });
+await fs.writeFile(path.join(dist, 'cloud-bundle.js'), cloudBundle.outputFiles[0].text);
 await collect(dist);
 const wrap = async (filename, name, exposed) => {
   const source = (await fs.readFile(path.join(root, filename), 'utf8')).replace(/^import .*;\n/gm, '').replace(/^export /gm, '');

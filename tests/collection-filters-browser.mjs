@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
-import {chromium} from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import {createServer} from '../server.mjs';
 import {LocalStore} from '../backend/local-store.mjs';
 import {DEFAULT_PROFILE,migrateState,validateBackup} from '../dist/engine.mjs';
@@ -10,7 +10,7 @@ assert.deepEqual(validateBackup(state),[]);
 const raw={wrongQuestions:Array.from({length:25},(_,i)=>({id:`q${i}`,module:i%2?'判断推理':'资料分析',point:i%2?'类比推理':'基期比重',cause:i%2?'二级关系遗漏':'单位未看',stem:`验收原题 ${i}`,material:'材料保留万元',options:['甲','乙','丙','丁'],correctAnswer:'A',myAnswer:'B',paper:'验收用样卷',qno:String(i+1),status:i%2?'复习中':'待复盘',notes:[]})),reviewRecords:[],_images:{},wordNotes:Array.from({length:25},(_,i)=>({id:`w${i}`,term:`验收词语 ${i}`,meaning:'已经核对的词义',context:'完整语境',contrast:'完整易混项',category:i%2?'实词·程度':'成语·条件变化',module:'言语理解',stage:0,nextReview:'2026-11-28',questionIds:[]})),knowledgeCards:[{id:'k1',prompt:'验收知识问题',answer:'核对答案',category:'科技',module:'常识判断',stage:0,questionIds:[]}]};
 await store.put('local-user','state',0,state);await store.put('local-user','legacy',0,raw);
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),page=await browser.newPage({viewport:{width:1194,height:900},reducedMotion:'reduce'}),errors=[];
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),page=await browser.newPage({viewport:{width:1194,height:900},reducedMotion:'reduce'}),errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const base=`http://127.0.0.1:${server.address().port}`;
 async function route(name){await page.goto(`${base}/#${name}`,{waitUntil:'networkidle'});await page.locator('#content h1').waitFor();}

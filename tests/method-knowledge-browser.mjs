@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {chromium} from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import {createServer} from '../server.mjs';
 import {LocalStore} from '../backend/local-store.mjs';
 const dir=await mkdtemp('/tmp/zhijin-knowledge-'),out=fileURLToPath(new URL('../test-results/knowledge493/',import.meta.url));await mkdir(out,{recursive:true});
 const store=new LocalStore(dir);await store.put('local-user','legacy',0,{wrongQuestions:[{id:'linked',module:'资料分析',point:'基期平均数',methodCardKey:'pjs_jiqi',stem:'验收构造题：平均数为多少？',options:['10','20','30','40'],correctAnswer:'A',materialRequired:false,stage:1,status:'待复盘'}],reviewRecords:[],_images:{}});
-const server=createServer({dataDirectory:dir});await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),page=await browser.newPage({viewport:{width:1194,height:834},hasTouch:true,reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
+const server=createServer({dataDirectory:dir});await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),page=await browser.newPage({viewport:{width:1194,height:834},hasTouch:true,reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
 const step=async(name,fn)=>{await fn();console.log('PASS '+name);};
 try{
  await page.goto(url+'/#practice',{waitUntil:'networkidle'});await page.locator('[data-action="study:methods"]').click();

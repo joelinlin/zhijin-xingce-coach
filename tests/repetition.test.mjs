@@ -372,7 +372,7 @@ test('同名不同图片不覆盖，冲突新题及其日志暂不合入，其�
   assert.deepEqual(summary.conflicts.map(item => item.type), ['image', 'question']);
 });
 
-const realSource = '/Users/jens/Documents/行测/错题复盘备份_2026-10-26.json';
+const realSource = process.env.LEGACY_BACKUP_1026 || '/Users/jens/Documents/行测/错题复盘备份_2026-10-26.json';
 test('真实70题/69日志/30图片保留关联与缺图字段，重复导入不增加题目或练习数', { skip: !existsSync(realSource) }, async () => {
   const raw = JSON.parse(await readFile(realSource, 'utf8'));
   const parsed = parseLegacy(raw);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 import { LocalStore } from '../backend/local-store.mjs';
 import { DEFAULT_PROFILE, migrateState, validateRecord } from '../dist/engine.mjs';
@@ -13,7 +13,7 @@ const state=migrateState({version:1,profile:structuredClone(DEFAULT_PROFILE),rec
 const question={id:'continuity-q',createdAt:'2026-11-28',module:'言语理解',point:'逻辑填空',paper:'已收原题',qno:'1',stem:'评价要以事实为依据，不能凭空____。',options:['臆断','推敲','论证','说明'],correctAnswer:'A',materialRequired:false,contentConfirmed:true,status:'待复盘',stage:1};
 await store.put('local-user','state',0,state);await store.put('local-user','legacy',0,{version:'4.1.3',wrongQuestions:[question],reviewRecords:[],rescreenRecords:[],_images:{}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin=`http://127.0.0.1:${server.address().port}`;
-const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),contexts=[],errors=[];
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),contexts=[],errors=[];
 let page;
 async function device(width){const c=await browser.newContext({viewport:{width,height:900},hasTouch:true,reducedMotion:'reduce'});contexts.push(c);page=await c.newPage();page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));await page.goto(`${origin}/#review`,{waitUntil:'networkidle'});}
 const action=(name,extra='')=>page.locator(`[data-action="study:${name}"]${extra}`);

@@ -1,0 +1,259 @@
+import { stageImport, pendingImport, clearPendingImport, downloadOriginal } from './import-staging.mjs';
+import { addQuestion, editQuestion } from './repetition.mjs';
+import { splitQuestionText, parseQuestionSource, readQuestionFiles, questionFingerprint, sameImportedQuestion, matchImageRepair, questionAttachmentSlots, repairedImageMap, setOptionImageReference, sharedMaterialCandidates, applyMaterialEdit, questionColumnFields, mapQuestionTable, readQuestionOriginalPage } from './question-files.mjs';
+import { createImageCrop } from './image-crop.mjs';
+import { detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
+import { REVIEW_GUIDES } from './review-guides.mjs';
+import { resolveQuestionContent } from './question-content.mjs';
+
+const modules = ['', '资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论'];
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const day = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
+const uid = () => crypto.randomUUID();
+const input = (label, name, value = '', extra = '') => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(value)}" ${extra}></label>`;
+const area = (label, name, value = '', rows = 3) => `<label class="field full-width"><span>${label}</span><textarea name="${name}" rows="${rows}">${esc(value)}</textarea></label>`;
+const select = (label, name, values, value) => { if (value && !values.includes(value)) values = [...values, value]; return `<label class="field"><span>${label}</span><select name="${name}">${values.map(v => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(v || '待确认')}</option>`).join('')}</select></label>`; };
+const imageRefs = q => [...new Set([q.questionImageId, q.combinedImageId, q.materialImageId, q.stemImageId, ...Object.values(q.materialImageIds || {}), ...Object.values(q.stemImageIds || {}), ...Object.values(q.optionImageIds || {})].filter(Boolean))];
+const assetRefs = q => [...new Set(questionAttachmentSlots(q).map(s=>s.id))];
+function fileData(file) { return new Promise((resolve, reject) => { if (!file) return resolve(null); if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 10 * 1024 * 1024) return reject(Error('请使用10MB以内的PNG、JPEG或WebP图片')); const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(Error('读取图片失败')); reader.readAsDataURL(file); }); }
+function url(value) { const text = String(value || '').trim(); if (!text) return ''; let parsed; try { parsed = new URL(text); } catch { throw Error('题源链接格式不正确'); } if (!['https:', 'http:'].includes(parsed.protocol)) throw Error('题源链接仅支持http或https'); return parsed.href; }
+export function createQuestionCapture(ctx) {
+  const archive = () => ctx.getArchive() || { wrongQuestions: [], reviewRecords: [], _images: {} };
+  let controller, crop;
+  function show(title, body) { ctx.openModal(title, `<div class="question-capture">${body}</div>`); document.querySelector('#modal')?.addEventListener('close', () => { controller?.abort(); controller = null;crop?.destroy();crop=null; }, { once: true }); }
+  function close() { controller?.abort(); controller = null; crop?.destroy();crop=null;document.querySelector('#modal')?.close(); }
+  function showError(form, error) { const target = form.querySelector('.form-error') || form.querySelector('[role="alert"]'); if (target) target.textContent = error.message; else ctx.notify(error.message); }
+  function imagesHtml(q, images = archive()._images || {}) { return imageRefs(q).map(id => images[id] ? `<figure class="capture-image"><img src="${esc(images[id])}" alt="题目原图"><figcaption>原图保留，确认材料与题目对应</figcaption></figure>` : `<p class="hint">原图片引用 ${esc(id)} 暂缺；保存时继续保留。</p>`).join(''); }
+  async function open(id = null, {section = 'question', option = null, defaults = {}} = {}) {
+    const old = archive().wrongQuestions.find(q => q.id === id);
+    if (id && !old) { ctx.notify('未找到这道题'); return; }
+    const q = old || { id: uid(), createdAt: day(), stem: '', options: ['', '', '', ''], module: '', point: '', material: '', paper: defaults.paper || '', qno: defaults.qno || '', correctAnswer: '', myAnswer: '', ...(defaults.module ? {module:defaults.module} : {}), ...(defaults.sourceTrainingId ? {sourceTrainingId:defaults.sourceTrainingId,sourceTrainingQuestion:defaults.sourceTrainingQuestion} : {}) };
+    const pendingImages = {}, pendingRefs = {}, replacedByCrop = new Set();
+    const content=resolveQuestionContent(archive(),q),related=old?sharedMaterialCandidates(archive(),q):[];
+    const missingSlots=[...new Map([...questionAttachmentSlots(q),...content.material.imageIds.map(id=>({id,label:'关联材料图'}))].filter(s=>!archive()._images?.[s.id]).map(s=>[s.id,s])).values()];
+    let sharedPreview=null,attachment=Promise.resolve();
+    show(old ? '补充原题 · 复盘进度与笔记保留' : '收进题目，先独立重做', `<p class="notice">只需题干文字或一张题图。考点、答案可稍后补充，原因留到独立重做之后分析。</p><form id="question-capture-form">
+      <nav class="capture-shortcuts" aria-label="补题入口"><button type="button" class="btn secondary" data-capture="jump-options">单独补录 A—D 图片</button><button type="button" class="btn secondary" data-capture="jump-crop">修正 PDF 裁切边界</button></nav>
+      ${area('整题粘贴区：题干和A—D一起贴入即可', 'whole', '', 3)}
+      <div class="backup-actions"><button class="btn secondary" type="button" data-capture="split">拆分题干与选项</button><button class="btn ghost" type="button" data-capture="ocr">识别已选题图</button></div>
+      ${area('题干（有题图时可留空）', 'stem', q.stem, 4)}
+      <label class="field"><span>添加整题截图，也可直接粘贴图片</span><input name="stemImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <div data-capture-images>${imagesHtml({...q,materialImageIds:content.material.imageIds})}</div>
+      <section class="capture-original-source" data-capture-section="crop"><h3>原页与裁切边界</h3><p class="hint">已有原页可直接修边。缺原页时，补入PDF指定页或原页截图；不会替换现有整题图，裁出内容后再统一保存。</p><div class="form-grid"><label class="field"><span>补原PDF／原页截图（10MB以内）</span><input name="sourceFile" type="file" accept=".pdf,image/png,image/jpeg,image/webp"></label>${input('PDF页码（从1开始；截图忽略）','sourcePage','1','type="number" min="1" step="1"')}</div><div class="backup-actions"><button class="btn secondary" type="button" data-capture="source-page">读取这页并修边</button><button class="btn ghost" type="button" data-capture="crop">使用已保存原图修边</button></div><p data-source-status class="hint" role="status"></p><div data-capture-crop></div></section>
+      <label class="check"><input type="checkbox" name="imageAnswerSafe" ${q.imageAnswerSafe === true ? 'checked' : ''}> 我已核对题图：题目完整，不含答案、解析或作答标记</label>
+      <details class="capture-details" data-capture-section="options" ${old || section === 'options' ? 'open' : ''}><summary>四个选项：文字与图片分别补录</summary><div class="capture-parts">${Array.from({length:4},(_,i)=>`<div class="capture-part" data-option-part="${'ABCD'[i]}">${input(`选项 ${'ABCD'[i]} 文字`, `option${i}`, q.options?.[i] || '')}<label class="field"><span>补充／更换选项 ${'ABCD'[i]} 图片</span><input name="optionImage${i}" type="file" accept="image/png,image/jpeg,image/webp"></label><div data-option-preview="${i}"></div><button type="button" class="btn ghost" data-capture="crop-option" data-option="${'ABCD'[i]}">从原页裁出选项 ${'ABCD'[i]}</button></div>`).join('')}</div></details><details class="capture-details" ${section === 'question' ? 'open' : ''}><summary>分类、答案与来源（补图时无须展开）</summary><div class="form-grid">${select('模块', 'module', modules, q.module || '')}${input('考点', 'point', q.point || '', 'placeholder="待独立重做后确认"')}${select('正确答案', 'correctAnswer', ['', ...'ABCD'], q.correctAnswer || '')}${select('原作答', 'myAnswer', ['', ...'ABCD'], q.myAnswer || '')}${input('试卷／来源', 'paper', q.paper || '')}${input('题号', 'qno', q.qno || '')}${input('粉笔分享链接（选填）', 'sourceUrl', q.sourceUrl || '', 'type="url"')}${select('收录原因', 'captureReason', ['', '做错', '做对但慢', '猜对', '方法不稳', '待独立检查'], q.captureReason || '')}</div></details>
+      <details class="capture-details" ${(old&&content.material.required)?'open':''}><summary>本题材料：文字、图表与共享归属</summary>${select('本题是否需要独立材料', 'materialRequired', ['', '需要材料', '不需要，题干已完整'], typeof q.materialRequired==='boolean'?(q.materialRequired?'需要材料':'不需要，题干已完整'):'')}${area('共享材料文字', 'material', content.material.text || '', 4)}<label class="field"><span>添加材料截图（可多张）</span><input name="materialImage" type="file" multiple accept="image/png,image/jpeg,image/webp"></label><label class="check"><input name="replaceMaterialImages" type="checkbox"> 用本次材料图替换显示中的旧材料图（原图仍保留在备份中）</label><label class="check"><input name="materialVerified" type="checkbox" ${q.materialSuspect===false&&q.materialMismatch===false?'checked':''}> 我已核对材料完整，且确实属于本题</label>${q.materialSuspect||q.materialMismatch?'<p class="notice amber">旧记录提示材料归属有疑点，请对照原卷核对；勾选确认后才解除疑点。</p>':''}${related.length?`<button class="btn secondary" type="button" data-capture="shared-preview">预览同材料关联题（${related.length}题）</button><div data-shared-preview></div>`:''}</details>
+      ${missingSlots.length?`<details class="capture-details" open><summary>缺图修复：补回原来的图片编号（${missingSlots.length}处）</summary><p class="hint">仅补回缺失图片，不改旧笔记关联。引用同一图片编号的题目会一起恢复显示。</p><div class="capture-repair-list">${missingSlots.map((slot,i)=>`<label class="field"><span>${esc(slot.label)} · ${esc(slot.id)}</span><input name="repairImage${i}" type="file" accept="image/png,image/jpeg,image/webp"></label>`).join('')}</div></details>`:''}
+      <details class="capture-details"><summary>原复盘笔记与笔记图（重做前隐藏）</summary>${(q.notes || []).map((note,i)=>area(`已有笔记 ${i+1}`,`note${i}`,note)).join('')}${area('补充笔记','newNote','')}<label class="field"><span>添加复盘笔记图片</span><input name="noteImages" type="file" multiple accept="image/png,image/jpeg,image/webp"></label><p class="hint">已有两级错因、复盘步骤、方法卡和关卡保持原样。</p></details>
+      <div class="capture-content-confirm"><label class="check"><input name="contentConfirmed" type="checkbox" ${q.contentConfirmed===true?'checked':''}> 已核对本题所需材料、题干、四个选项完整对应</label><p class="hint">未补齐也可先保存，但不能计为有效独立重做。</p><details><summary>如果使用整题图，确认图片实际覆盖的内容</summary>${[['stem','完整题干'],['options','完整四个选项'],['material','本题所需材料']].map(([key,label])=>`<label class="check"><input name="coverage:${key}" type="checkbox" ${q.wholeCoverage?.[key]?'checked':''}> 整题图中包含${label}</label>`).join('')}</details></div>
+      <p data-capture-status class="hint" role="status">粘贴截图后可直接保存。识别文字仅作辅助，图片始终保留。</p><p role="alert" class="form-error"></p><div class="form-actions"><button class="btn secondary" type="button" data-capture="cancel">取消</button><button class="btn primary" type="submit">${old ? '保存补充' : '收进待重做'}</button></div></form>`);
+    const form = document.querySelector('#question-capture-form');
+    const fill = text => { const split = splitQuestionText(text); if (split.stem) form.elements.stem.value = split.stem; split.options.forEach((value,i) => { if (value) form.elements[`option${i}`].value = value; }); if (split.correctAnswer) form.elements.correctAnswer.value = split.correctAnswer; if (split.myAnswer) form.elements.myAnswer.value = split.myAnswer; if (split.sourceExplanation) pendingRefs.sourceExplanation = split.sourceExplanation; form.querySelector('[data-capture-status]').textContent = `已分出题干与${split.options.filter(Boolean).length}个选项，请核对后保存。`; };
+    const currentImages=()=>({...archive()._images,...pendingImages});
+    const currentQuestion=()=>({...q,materialImageIds:content.material.imageIds,...pendingRefs});
+    function refreshImages(){
+      const source=currentQuestion(),map=currentImages();form.querySelector('[data-capture-images]').innerHTML=imagesHtml(source,map);
+      for(let i=0;i<4;i++){const id=source.optionImageIds?.['ABCD'[i]]||source.optionImageIds?.[i];form.querySelector(`[data-option-preview="${i}"]`).innerHTML=id&&map[id]?`<figure class="capture-image"><img src="${esc(map[id])}" alt="选项 ${'ABCD'[i]} 图片预览"><figcaption>${pendingImages[id]?'待保存的':'当前'}选项 ${'ABCD'[i]} 图片</figcaption></figure>`:'<p class="hint">此选项尚无独立图片；可点此选项文字框粘贴截图、上传或从原页裁出。</p>';}
+    }
+    function focusSection(name,letter){const target=form.querySelector(letter?`[data-option-part="${letter}"]`:`[data-capture-section="${name}"]`);if(!target)return;const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start',behavior:'instant'});}
+    refreshImages();
+    for(let i=0;i<4;i++)form.elements[`optionImage${i}`].addEventListener('change',async()=>{const file=form.elements[`optionImage${i}`].files[0];if(!file)return;try{await(attachment=attachment.catch(()=>{}).then(async()=>{const id=`capture-${uid()}`;pendingImages[id]=await fileData(file);pendingRefs.optionImageIds=setOptionImageReference(pendingRefs.optionImageIds||q.optionImageIds,i,id);refreshImages();}));}catch(error){showError(form,error);}});
+    const materialSignature=()=>JSON.stringify([form.elements.material.value,[...form.elements.materialImage.files].map(f=>[f.name,f.size,f.lastModified]),form.elements.replaceMaterialImages.checked,form.elements.materialRequired.value,form.elements.materialVerified.checked,pendingRefs.materialImageId,pendingRefs.materialImageIds]);
+    function resetSharedPreview(){sharedPreview=null;const host=form.querySelector('[data-shared-preview]');if(host)host.innerHTML='';}
+    async function attach(file) { const data = await fileData(file), id = `capture-${uid()}`; pendingImages[id] = data;pendingRefs.sourcePageImageIds=[...new Set([...Object.values(pendingRefs.sourcePageImageIds||q.sourcePageImageIds||{}),q.questionImageId,q.combinedImageId,pendingRefs.questionImageId,id].filter(Boolean))]; pendingRefs.questionImageId = id; refreshImages(); form.elements.imageAnswerSafe.checked = false; form.elements.contentConfirmed.checked=false; }
+    form.elements.stemImage.addEventListener('change', async () => { try { if (form.elements.stemImage.files[0]) await (attachment=attach(form.elements.stemImage.files[0])); } catch (e) { showError(form,e); } });
+    form.addEventListener('paste', async event => {
+      const file=[...(event.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'))?.getAsFile();if(!file)return;
+      event.preventDefault();
+      const part=event.target.closest('[data-option-part]'),name=event.target.name;
+      try{await(attachment=attachment.catch(()=>{}).then(async()=>{
+        if(part){const i='ABCD'.indexOf(part.dataset.optionPart),id=`capture-${uid()}`;pendingImages[id]=await fileData(file);pendingRefs.optionImageIds=setOptionImageReference(pendingRefs.optionImageIds||q.optionImageIds,i,id);}
+        else if(name==='material'||name==='materialImage'){const id=`capture-${uid()}`;pendingImages[id]=await fileData(file);pendingRefs.materialImageIds=[...Object.values(pendingRefs.materialImageIds||q.materialImageIds||{}),id];form.elements.materialVerified.checked=false;resetSharedPreview();}
+        else {await attach(file);return;}
+        form.elements.imageAnswerSafe.checked=false;form.elements.contentConfirmed.checked=false;refreshImages();
+        form.querySelector('[data-capture-status]').textContent=part?`图片已加入选项 ${part.dataset.optionPart}，保存后生效。`:'图片已加入材料，保存后生效。';
+      }));}catch(error){showError(form,error);}
+    });
+    form.elements.whole.addEventListener('paste', () => setTimeout(() => { if (form.isConnected) fill(form.elements.whole.value); }, 0));
+    form.addEventListener('input',event=>{if(/^(?:stem|material|whole|module|option[0-3])$/.test(event.target.name))form.elements.contentConfirmed.checked=false;if(event.target.name==='material'){form.elements.materialVerified.checked=false;resetSharedPreview();}});
+    form.addEventListener('change',event=>{if(/^(?:stemImage|materialImage|optionImage[0-3]|repairImage\d+)$/.test(event.target.name)){form.elements.imageAnswerSafe.checked=false;form.elements.contentConfirmed.checked=false;if(event.target.name==='materialImage')form.elements.materialVerified.checked=false;}});
+    for(const name of ['material','materialImage','replaceMaterialImages','materialRequired','materialVerified'])form.elements[name].addEventListener('change',resetSharedPreview);
+    form.addEventListener('click', async event => {
+      const button = event.target.closest('[data-capture]'); if (!button) return;
+      if (button.dataset.capture === 'cancel') return close();
+      if (button.dataset.capture === 'jump-options') return focusSection('options');
+      if (button.dataset.capture === 'jump-crop') return form.querySelector('[data-capture="crop"]').click();
+      if (button.dataset.capture === 'split') return fill(form.elements.whole.value);
+      if (button.dataset.capture === 'shared-preview') {
+        sharedPreview=materialSignature();
+        form.querySelector('[data-shared-preview]').innerHTML=`<div class="capture-shared-preview"><p><strong>准备同步的材料</strong></p><p>${esc(form.elements.material.value.slice(0,240)||'未填写材料文字，需确认材料图')}</p><p>新材料图 ${form.elements.materialImage.files.length} 张。只更新你勾选的题目；答案、笔记和关卡不变。</p>${related.map((r,i)=>`<label><input name="shared:${i}" type="checkbox"><span>第 ${esc(r.qno||'—')} 题 · ${esc(r.stem?.slice(0,90)||'图片题')}</span></label>`).join('')}<label><input name="sharedConfirmed" type="checkbox"><span>我已对照原卷，确认所选题属于这份材料</span></label></div>`;return;
+      }
+      if (['crop','crop-option','source-page'].includes(button.dataset.capture)) {
+        if(button.dataset.capture==='source-page'){
+          const file=form.elements.sourceFile.files[0];if(!file){showError(form,Error('请先选择原PDF或原页截图'));return;}
+          button.disabled=true;form.querySelector('[type="submit"]').disabled=true;controller=new AbortController();const activeController=controller;
+          try{const result=await readQuestionOriginalPage(file,Number(form.elements.sourcePage.value),activeController.signal);if(!form.isConnected)return;const id=`source-page-${uid()}`;pendingImages[id]=result.dataUrl;pendingRefs.sourcePageImageIds=[...Object.values(pendingRefs.sourcePageImageIds||q.sourcePageImageIds||{}),id];pendingRefs.sourcePageLabels={...q.sourcePageLabels,...pendingRefs.sourcePageLabels,[id]:result.label};form.querySelector('[data-source-status]').textContent=`已加入 ${result.label}，只在保存补充后入库。`;}
+          catch(error){if(form.isConnected){form.querySelector('[data-source-status]').textContent=error.message;showError(form,error);}return;}finally{if(controller===activeController)controller=null;button.disabled=false;if(form.isConnected)form.querySelector('[type="submit"]').disabled=false;}
+        }
+        crop?.destroy();const source=currentQuestion(),map=currentImages(),ids=[...new Set([...Object.values(source.sourcePageImageIds||{}),...imageRefs(source)])];
+        crop=createImageCrop(form.querySelector('[data-capture-crop]'),{sources:ids.map((id,i)=>({id,url:map[id],label:source.sourcePageLabels?.[id]||(source.sourcePageImageIds?.includes(id)?`已存原页 ${source.sourcePageImageIds.indexOf(id)+1}`:`题目原图 ${i+1}`)})),initialTarget:button.dataset.option?`option${button.dataset.option}`:'whole',initialSourceId:button.dataset.capture==='source-page'?source.sourcePageImageIds.at(-1):null,edits:source.imageEdits||[],onApply:async(data,detail)=>{
+          const id=`crop-${uid()}`;pendingImages[id]=data;
+          pendingRefs.sourcePageImageIds=[...new Set([...Object.values(pendingRefs.sourcePageImageIds||q.sourcePageImageIds||{}),detail.sourceId])];
+          if(detail.target==='whole')pendingRefs.questionImageId=id;
+          else if(detail.target==='stem'){pendingRefs.stemImageId=id;pendingRefs.stemImageIds=[];replacedByCrop.add('stem');}
+          else if(detail.target==='material'){pendingRefs.materialImageId=id;pendingRefs.materialImageIds=[];replacedByCrop.add('material');resetSharedPreview();}
+          else if(detail.target==='materialExtra'){pendingRefs.materialImageIds=[...Object.values(pendingRefs.materialImageIds||q.materialImageIds||{}),id];resetSharedPreview();}
+          else pendingRefs.optionImageIds=setOptionImageReference(pendingRefs.optionImageIds||q.optionImageIds,'ABCD'.indexOf(detail.target.at(-1)),id);
+          pendingRefs.imageEdits=[...(pendingRefs.imageEdits||q.imageEdits||[]),{...detail,imageId:id,date:day()}];
+          form.elements.imageAnswerSafe.checked=false;form.elements.contentConfirmed.checked=false;refreshImages();
+        }});focusSection('crop');return;
+      }
+      if (button.dataset.capture === 'ocr') {
+        let file = form.elements.stemImage.files[0];
+        if (!file && pendingRefs.questionImageId) { const response = await fetch(pendingImages[pendingRefs.questionImageId]); file = new File([await response.blob()], '粘贴截图.png', { type: 'image/png' }); }
+        if (!file) { ctx.notify('请先选择或粘贴题图'); return; }
+        button.disabled = true; controller = new AbortController(); const activeController = controller;
+        try { const result = await readQuestionFiles([file], p => { if (form.isConnected) form.querySelector('[data-capture-status]').textContent = p.phase; }, activeController.signal); if (form.isConnected) { if(!old&&result.candidates.length>1){preview(result);return;}const recognized=result.candidates[0];if(recognized){fill([recognized.stem,...recognized.options.map((o,i)=>`${'ABCD'[i]}. ${o}`)].join('\n'));if(!form.elements.module.value)form.elements.module.value=recognized.module||'';if(!form.elements.point.value)form.elements.point.value=recognized.point||'';if(!form.elements.material.value)form.elements.material.value=recognized.material||'';if(!form.elements.correctAnswer.value)form.elements.correctAnswer.value=recognized.correctAnswer||'';if(!form.elements.myAnswer.value)form.elements.myAnswer.value=recognized.myAnswer||'';if(recognized.sourceExplanation)pendingRefs.sourceExplanation=recognized.sourceExplanation;for(const key of ['questionImageId','stemImageId','materialImageId','materialGroupId','optionImageIds','sourcePageImageIds','imageEdits','captureMode'])if(recognized[key])pendingRefs[key]=recognized[key];Object.assign(pendingImages,result.images);refreshImages();}form.querySelector('[data-capture-status]').textContent += result.warnings.join('；'); } } catch (e) { if (form.isConnected) showError(form,e); } finally { if (controller === activeController) controller = null; if (button.isConnected) button.disabled = false; }
+      }
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); const button = form.querySelector('[type="submit"]'); if (button.disabled) return; button.disabled = true;
+      try {
+        await attachment;
+        if (!form.elements.stem.value.trim() && form.elements.whole.value.trim()) fill(form.elements.whole.value);
+        const values = Object.fromEntries(new FormData(form));
+        const patch = { stem: form.elements.stem.value.trim(), options: [0,1,2,3].map(i => form.elements[`option${i}`].value.trim()), module: values.module, point: values.point.trim(), paper: values.paper.trim(), qno: values.qno.trim(), correctAnswer: values.correctAnswer, myAnswer: values.myAnswer, material: values.material, sourceUrl: url(values.sourceUrl), captureReason: values.captureReason, imageAnswerSafe: !!values.imageAnswerSafe,contentConfirmed:!!values.contentConfirmed,wholeCoverage:Object.fromEntries(['stem','options','material'].map(key=>[key,!!values[`coverage:${key}`]])), ...pendingRefs };
+        if(values.materialRequired)patch.materialRequired=values.materialRequired==='需要材料';
+        if(values.materialVerified){patch.materialSuspect=false;patch.materialMismatch=false;}
+        patch.notes=(q.notes||[]).map((note,i)=>values[`note${i}`]??note);if(values.newNote?.trim())patch.notes.push(values.newNote.trim());
+        // Existing attachments stay addressable even when a clearer main screenshot is added.
+        if (pendingRefs.stemImageId && q.stemImageId && !replacedByCrop.has('stem')) patch.stemImageIds = [...new Set([...Object.values(q.stemImageIds || {}), q.stemImageId])];
+        const repairs={};for(let i=0;i<missingSlots.length;i++){const file=form.elements[`repairImage${i}`].files[0];if(file)repairs[missingSlots[i].id]=await fileData(file);}Object.assign(pendingImages,repairedImageMap(archive(),q,repairs));
+        for (const name of ['materialImage', 'noteImages']) {
+          const files = [...(form.elements[name].files || [])]; if (!files.length) continue;
+          const existingRefs = name === 'materialImage' ? Object.values(patch.materialImageIds||q.materialImageIds||{}) : q.noteImageIds;
+          const refs = Array.isArray(existingRefs) ? [...existingRefs] : existingRefs ? { ...existingRefs } : [];
+          let refIndex = Math.max(-1, ...Object.keys(refs).filter(key => /^\d+$/.test(key)).map(Number)) + 1;
+          for (const file of files) { const id = `capture-${uid()}`; pendingImages[id] = await fileData(file); refs[refIndex++] = id; }
+          if (name === 'materialImage') { const added=Object.values(refs).slice(Object.values(existingRefs||{}).length);if(values.replaceMaterialImages){patch.materialImageId=added[0];patch.materialImageIds=added.slice(1);}else if(patch.materialImageId||q.materialImageId)patch.materialImageIds=Object.values(refs);else{const list=Object.values(refs);patch.materialImageId=list[0];patch.materialImageIds=list.slice(1);} } else patch.noteImageIds = refs;
+        }
+        if(values.replaceMaterialImages&&!form.elements.materialImage.files.length)throw Error('请先选择新的材料图，再确认替换');
+        patch.images = pendingImages;
+        if (!patch.stem && ![patch.stemImageId,patch.questionImageId,patch.combinedImageId,q.stemImageId,q.questionImageId,q.combinedImageId,...Object.values(patch.stemImageIds||q.stemImageIds||{})].some(Boolean)) throw Error('请粘贴题干文字或添加题图');
+        const sharedIds=related.filter((r,i)=>values[`shared:${i}`]).map(r=>r.id);
+        if(sharedIds.length&&(!values.sharedConfirmed||sharedPreview!==materialSignature()))throw Error('材料或更新范围已变化，请重新预览并确认关联题');
+        const next = old ? applyMaterialEdit(archive(), q.id, patch,sharedIds) : addQuestion(archive(), { ...q, ...patch });
+        await ctx.saveArchive(next); close(); ctx.onSaved?.({ ids: [q.id], added: old ? 0 : 1 }); ctx.notify(old ? '补充已保存，原复盘进度和笔记保留。' : '已收进待重做，独立作答后再归因。');
+      } catch (error) { showError(form,error); button.disabled = false; }
+    });
+    if(section==='options')focusSection('options',option);
+    if(section==='crop')form.querySelector('[data-capture="crop"]').click();
+  }
+  function openImport(seed={}) {
+    let pending = { candidates: [], images: {}, source: '', warnings: [] };
+    let queued=Array.from(seed.files||[]);
+    show('批量收题 · 核对后一次保存', `<header class="capture-welcome"><small>01 选择来源　→　02 逐题核对　→　03 收进复盘</small><h3>把题目交给这里，<br>把时间留给思考。</h3><p>PDF套卷、多张截图、单图多题、表格与文字，都从同一个入口整理。</p></header><div class="capture-source-types"><button type="button" data-import-type="pdf"><b>PDF / 表格</b><span>文字卷、扫描卷、Excel</span></button><button type="button" data-import-type="image"><b>截图 / 照片</b><span>单题、多题、图形选项</span></button><button type="button" data-import-type="text"><b>粘贴文字</b><span>整题、多题、表格内容</span></button></div><form id="capture-import-source">${input('这批题目的共同来源（选填）', 'paper', '', 'placeholder="如：粉笔海南专项"')}${area('粘贴整题、多道题或题目表格', 'text', '', 3)}<label class="field"><span>选择文件（每份10MB以内，PDF每份最多50页）</span><input name="files" type="file" multiple accept=".pdf,.xlsx,.xls,.csv,.tsv,.txt,image/png,image/jpeg,image/webp"></label><div class="capture-file-queue" data-file-queue></div><p class="hint" data-staging-status></p><div class="backup-actions"><button type="button" class="btn secondary small" data-resume-import>读取上次待导入原文件</button><button type="button" class="btn ghost small" data-clear-import>清除本机待导入副本</button></div><p class="hint">可继续添加文件，也可拖入文件或粘贴截图。扫描PDF自动尝试识别；无可靠边界时可手动框选。图像识别与文件解析在本设备进行；首次使用需要联网加载解析组件。题目原图随私人备份保存。解析前会在本机暂存这批原文件（最多60MB），可关闭窗口后重新读取、联网重试；此暂存不跨设备，清理浏览器数据会删除。离线首次使用不能保证解析，文字粘贴仍可使用。</p><p role="status" data-import-status></p><p role="alert" class="form-error"></p><div class="form-actions"><button class="btn secondary" type="button" data-import-cancel>取消</button><button class="btn primary" type="submit">生成逐题核对清单</button></div></form>`);
+    const form = document.querySelector('#capture-import-source'); form.querySelector('[data-import-cancel]').onclick = close;
+    const refreshQueue=()=>{form.querySelector('[data-file-queue]').innerHTML=queued.map((f,i)=>`<div><span>${esc(f.name)} <small>${(f.size/1024/1024).toFixed(1)} MB</small></span><button type="button" class="btn secondary small" data-file-download="${i}">保存原文件</button><button type="button" class="btn ghost small" data-file-remove="${i}" aria-label="移除 ${esc(f.name)}">移除</button></div>`).join('');};
+    const addFiles=files=>{for(const f of files)if(!queued.some(q=>q.name===f.name&&q.size===f.size&&q.lastModified===f.lastModified))queued.push(f);refreshQueue();};
+    form.elements.text.value=seed.text||'';form.elements.paper.value=seed.paper||'';refreshQueue();
+    const stagedStatus=form.querySelector('[data-staging-status]');
+    const resume=form.querySelector('[data-resume-import]');
+    pendingImport().then(batch=>{if(form.isConnected)stagedStatus.textContent=batch?`本机保留了上次的 ${batch.files.length} 份原文件，可读取后重试。`:'尚无待导入副本。';}).catch(error=>{stagedStatus.textContent=error.message;});
+    resume.onclick=async()=>{try{const batch=await pendingImport();if(!batch){stagedStatus.textContent='尚无待导入副本。';return;}addFiles(batch.files);if(!form.elements.text.value)form.elements.text.value=batch.text;if(!form.elements.paper.value)form.elements.paper.value=batch.paper;stagedStatus.textContent='已读取原文件；联网后点击生成逐题核对清单重试，也可保存原文件或粘贴文字补题。';}catch(error){stagedStatus.textContent=error.message;}};
+    form.querySelector('[data-clear-import]').onclick=async()=>{try{await clearPendingImport();stagedStatus.textContent='已清除待导入副本，已收录题目和当前文件选择不受影响。';}catch(error){stagedStatus.textContent=error.message;}};
+    form.elements.files.addEventListener('change',()=>addFiles(form.elements.files.files));
+    form.addEventListener('dragover',e=>e.preventDefault());form.addEventListener('drop',e=>{e.preventDefault();addFiles(e.dataTransfer.files);});
+    form.addEventListener('paste',e=>{const images=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);if(images.length){e.preventDefault();addFiles(images);}});
+    form.addEventListener('click',e=>{const save=e.target.closest('[data-file-download]');if(save)downloadOriginal(queued[Number(save.dataset.fileDownload)]);const remove=e.target.closest('[data-file-remove]');if(remove){queued.splice(Number(remove.dataset.fileRemove),1);form.elements.files.value='';refreshQueue();}});
+    document.querySelectorAll('[data-import-type]').forEach(button=>button.onclick=()=>{if(button.dataset.importType==='text'){form.elements.text.focus();return;}form.elements.files.accept=button.dataset.importType==='image'?'image/png,image/jpeg,image/webp':'.pdf,.xlsx,.xls,.csv,.tsv,.txt';form.elements.files.click();});
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); const button = form.querySelector('[type="submit"]'); if (button.disabled) return; button.disabled = true;
+      controller = new AbortController(); const activeController = controller; const paper = form.elements.paper.value.trim(), text = form.elements.text.value.trim();
+      try {
+        try {await stageImport(queued,text,paper);stagedStatus.textContent='原文件与粘贴文字已暂存本机；失败可关闭后读取重试。';}catch(error){stagedStatus.textContent=error.message+'。当前窗口仍保留所选文件，可逐份保存原文件；关闭后不保证可恢复。';}
+        pending = await readQuestionFiles(queued.length?queued:form.elements.files.files, p => { if (form.isConnected) form.querySelector('[data-import-status]').textContent = p.phase; }, activeController.signal);
+        if (text) { pending.candidates.push(...parseQuestionSource(text,paper)); pending.source += `\n${text}`; }
+        if (!pending.candidates.length&&!pending.tables?.length) throw Error(pending.warnings.join('；') || '请粘贴题目或选择文件');
+        if (paper) pending.candidates.forEach(q => q.paper = paper);
+        if (form.isConnected) pending.tables?.length?mapColumns(pending,paper):preview(pending);
+      } catch (error) { if (form.isConnected) { showError(form,error); button.disabled = false; } } finally { if (controller === activeController) controller = null; }
+    });
+  }
+  function mapColumns(batch,paper) {
+    show('表格列映射 · 对应后再预览题目',`<p class="notice">按表头自动预选。请将内容对应到题干、材料和各选项；不需要的列可忽略，非题目工作表可取消。原始表格文字会保留在导入记录中。</p><form id="capture-column-map">${batch.tables.map((table,i)=>`<section class="capture-details"><label class="check"><input type="checkbox" name="${i}:selected" checked> ${esc(table.source||`工作表 ${i+1}`)} · ${table.rows.length} 行</label><div class="capture-column-map">${table.headers.map((header,j)=>`<label class="field"><span>${esc(header||`第 ${j+1} 列`)}<small>示例：${esc(String(table.rows[0]?.[j]||'空白').slice(0,70))}</small></span><select name="${i}:column:${j}"><option value="">忽略此列</option>${Object.entries(questionColumnFields).map(([field,label])=>`<option value="${field}" ${table.mapping[j]===field?'selected':''}>${label}</option>`).join('')}</select></label>`).join('')}</div></section>`).join('')}<p role="alert" class="form-error"></p><div class="form-actions"><button type="button" class="btn secondary" data-map-cancel>取消</button><button type="submit" class="btn primary">按此映射生成题目预览</button></div></form>`);
+    const form=document.querySelector('#capture-column-map');form.querySelector('[data-map-cancel]').onclick=close;
+    form.addEventListener('submit',event=>{event.preventDefault();try{const values=Object.fromEntries(new FormData(form)),mapped=[];batch.tables.forEach((table,i)=>{if(values[`${i}:selected`])mapped.push(...mapQuestionTable(table,table.headers.map((h,j)=>values[`${i}:column:${j}`]||''),paper));});if(!mapped.length&&!batch.candidates.length)throw Error('未找到有题干的记录，请核对列映射或取消非题目工作表');preview({...batch,candidates:[...batch.candidates,...mapped]});}catch(error){showError(form,error);}});
+  }
+  function batchImages(q,images,index){
+    const parts=[['whole','整题对照',q.questionImageId||q.combinedImageId],['material','材料',q.materialImageId],['stem','题干 / 图形',q.stemImageId],...Array.from('ABCD',(letter,i)=>[`option${letter}`,`选项 ${letter}`,q.optionImageIds?.[letter]||q.optionImageIds?.[i]]),...Object.values(q.materialImageIds||{}).map((id,i)=>['materialExtra',`附加材料 ${i+1}`,id])];
+    return `<section class="capture-region-gallery"><h3>题面图片 · 分区核对</h3><p class="hint">截图保留图形与表格；文字识别不会替代图推图案。每部分可单独补图或修边。</p><div class="capture-region-grid">${parts.map(([target,label,id])=>`<section class="capture-region"><h4>${label}${id?' <small>已有图片</small>':''}</h4>${id&&images[id]?`<a href="${esc(images[id])}" target="_blank" rel="noopener" aria-label="放大${label}"><img src="${esc(images[id])}" alt="${label}" loading="lazy"></a>`:`<p class="hint">${target==='whole'?'可用文字作答，无须强制补图':'文字完整可留空；有图时请补充'}</p>`}<div>${q.sourcePageImageIds?.length||imageRefs(q).length?`<button type="button" class="btn ghost small" data-batch-crop="${index}" data-target="${target}">修正边界</button>`:''}${!['whole','materialExtra'].includes(target)?`<button type="button" class="btn ghost small" data-batch-upload="${index}:${target}">补图</button><input hidden type="file" accept="image/png,image/jpeg,image/webp" data-batch-image-input="${index}:${target}">`:''}</div></section>`).join('')}</div></section>`;
+  }
+  function preview(batch, active=0) {
+    const current = archive();
+    const materials = [...new Set(batch.candidates.map(q => q.material).filter(Boolean))];
+    show(`核对 ${batch.candidates.length} 道候选题`, `<div class="capture-review-progress"><span>02 / 逐题核对</span><b>${batch.candidates.length} 道待整理</b></div><p class="notice amber">先核对题干、材料、四个选项与答案。做对但慢、猜对也可收录；不会自动剔除答对题。未填答案的题先待核对，不能直接通过复习关卡。</p>${batch.warnings.map(x => `<p class="hint">${esc(x)}</p>`).join('')}<form id="capture-import-preview"><div class="capture-batch-tools"><label class="field"><span>搜索候选题</span><input type="search" data-batch-search placeholder="题干、材料、考点、来源或题号"></label><label class="field"><span>按模块找题</span><select data-batch-filter><option value="">全部模块</option>${modules.filter(Boolean).map(m=>`<option>${m}</option>`).join('')}<option value="pending">待分类</option></select></label><div><button type="button" class="btn ghost" data-batch-selection="all">全选筛选结果</button><button type="button" class="btn ghost" data-batch-selection="none">取消筛选结果</button></div><p data-batch-count role="status"></p></div><nav class="capture-question-nav" aria-label="待收录题目目录">${batch.candidates.map((q,i)=>`<button type="button" data-batch-go="${i}" aria-pressed="${i===active}"><b>${i+1}</b><span>${esc(q.module||'待分类')}</span><small>${esc(q.point||'待核对')}</small></button>`).join('')}</nav><p class="notice" data-batch-empty hidden>没有匹配的候选题，请调整模块或关键词。</p>${materials.length ? `<details class="capture-details"><summary>共享材料：同一段只需核对一次（${materials.length}组）</summary>${materials.map((text,i) => area(`材料 ${i+1}（修改同步用于本组相关题）`, `material:${i}`, text, 5)).join('')}</details>` : ''}<div class="capture-candidates">${batch.candidates.map((q,i) => {
+      const repairId = matchImageRepair(q,current.wrongQuestions);
+      return `<article class="card capture-candidate" data-index="${i}" ${i!==active?'hidden':''}>
+      <div class="capture-candidate-heading"><label class="check"><input name="${i}:selected" type="checkbox" checked> 收录第 ${i+1} 道</label><span>${esc(q.paper||'本次导入')}${q.qno?` · 原题 ${esc(q.qno)}`:''}</span></div>
+      <details class="capture-recognition-notes"><summary>识别说明与待核对位置</summary><p class="hint">${(q.warnings||[]).map(esc).join('；')}</p></details>
+      <div class="capture-classification">${select('模块（识别建议，可改）',`${i}:module`,modules,q.module)}${input('具体题型 / 考点',`${i}:point`,q.point,`list="capture-topics-${i}"`)}<datalist id="capture-topics-${i}">${REVIEW_GUIDES.filter(g=>g.module===q.module).map(g=>`<option value="${esc(g.title)}"></option>`).join('')}</datalist><button type="button" class="btn ghost" data-batch-classify="${i}">重新识别分类</button></div>
+      <div class="capture-candidate-grid"><div class="capture-text-editor"><h3>核对文字</h3>${area('题干',`${i}:stem`,q.stem)}${q.material?`<p class="hint">关联共享材料 ${materials.indexOf(q.material)+1}，在上方统一核对。</p>`:area('本题材料（有需要时补充）',`${i}:material`,q.material||'',2)}<div class="form-grid">${q.options.map((o,j)=>input(`选项 ${'ABCD'[j]}`,`${i}:option${j}`,o)).join('')}${select('正确答案',`${i}:correctAnswer`,['',...'ABCD'],q.correctAnswer)}${select('原作答',`${i}:myAnswer`,['',...'ABCD'],q.myAnswer)}</div><details class="capture-source-meta"><summary>来源、题号与材料要求</summary><div class="form-grid">${input('来源',`${i}:paper`,q.paper)}${input('题号',`${i}:qno`,q.qno)}${select('本题是否需要独立材料',`${i}:materialRequired`,['','需要材料','不需要，题干已完整'],typeof q.materialRequired==='boolean'?(q.materialRequired?'需要材料':'不需要，题干已完整'):'')}</div></details></div>
+      <aside data-preview-images="${i}">${batchImages(q,batch.images,i)}</aside></div>
+      ${assetRefs(q).length?`<div class="backup-actions"><button type="button" class="btn secondary" data-batch-crop="${i}">从原页／原图手动修边</button><button type="button" class="btn ghost" data-batch-split="${i}">这张原图还有一道题</button></div>`:''}<div data-batch-crop-host="${i}"></div><label class="check"><input type="checkbox" name="${i}:imageAnswerSafe" ${q.imageAnswerSafe?'checked':''}> 已核对题图完整且不含答案、解析或作答标记</label><details><summary>使用整题图时，确认包含哪些内容</summary>${[['stem','完整题干'],['options','完整四个选项'],['material','本题所需材料']].map(([key,label])=>`<label class="check"><input name="${i}:coverage:${key}" type="checkbox" ${q.wholeCoverage?.[key]?'checked':''}> 整题图包含${label}</label>`).join('')}</details>${repairId&&q.questionImageId?`<label class="check"><input type="checkbox" name="${i}:repair" value="${esc(repairId)}"> 仅给同卷同题补整题图，保留原复盘进度</label>`:''}<div class="capture-next"><button type="button" class="btn secondary" data-batch-prev>上一题</button><button type="button" class="btn primary" data-batch-next>核对下一题</button></div></article>`;
+    }).join('')}</div><label class="check"><input name="confirmed" type="checkbox" required> 我已核对勾选题目的题干、材料、选项与识别结果</label><p role="alert" class="form-error"></p><div class="form-actions"><button class="btn secondary" type="button" data-import-cancel>取消</button><button class="btn primary" type="submit">保存勾选的题目</button></div></form>`);
+    const form = document.querySelector('#capture-import-preview'); form.querySelector('[data-import-cancel]').onclick = close;
+    const cards=[...form.querySelectorAll('.capture-candidate')],nav=[...form.querySelectorAll('[data-batch-go]')];let currentIndex=active,uploads=0;
+    const counts=()=>{form.querySelector('[data-batch-count]').textContent=`已选 ${cards.filter((c,i)=>form.elements[`${i}:selected`].checked).length} / ${cards.length} 道 · 筛选 ${nav.filter(b=>!b.hidden).length} 道${nav.some(b=>!b.hidden)?' · 当前 '+(currentIndex+1):''}`;};
+    const navigate=index=>{if(index<0||index>=cards.length)return;crop?.destroy();crop=null;currentIndex=index;cards.forEach((c,i)=>c.hidden=i!==index);nav.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));counts();cards[index].scrollIntoView({block:'start'});};
+    const remember=()=>{for(let i=0;i<batch.candidates.length;i++){const q=batch.candidates[i];for(const key of ['paper','qno','module','point','stem','correctAnswer','myAnswer'])q[key]=form.elements[`${i}:${key}`].value;q.options=[0,1,2,3].map(j=>form.elements[`${i}:option${j}`].value);q.material=q.material?form.elements[`material:${materials.indexOf(q.material)}`]?.value??q.material:form.elements[`${i}:material`]?.value||'';q._selected=form.elements[`${i}:selected`].checked;q.imageAnswerSafe=form.elements[`${i}:imageAnswerSafe`]?.checked||false;q.wholeCoverage=Object.fromEntries(['stem','options','material'].map(k=>[k,form.elements[`${i}:coverage:${k}`]?.checked||false]));if(form.elements[`${i}:materialRequired`].value)q.materialRequired=form.elements[`${i}:materialRequired`].value==='需要材料';}};
+    const filterCandidates=()=>{const value=form.querySelector('[data-batch-filter]').value,keys=form.querySelector('[data-batch-search]').value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);nav.forEach((b,i)=>{const mod=form.elements[`${i}:module`].value,q=batch.candidates[i],text=['stem','point','paper','qno'].map(k=>form.elements[`${i}:${k}`].value).concat(q.material?form.elements[`material:${materials.indexOf(q.material)}`]?.value||q.material:form.elements[`${i}:material`]?.value||'').join(' ').toLocaleLowerCase();b.hidden=(value==='pending'?!!mod:!!value&&mod!==value)||!keys.every(k=>text.includes(k));});const first=nav.find(b=>!b.hidden);form.querySelector('[data-batch-empty]').hidden=!!first;if(first){if(nav[currentIndex].hidden||cards.every(c=>c.hidden))navigate(Number(first.dataset.batchGo));}else cards.forEach(c=>c.hidden=true);counts();};
+    form.querySelector('[data-batch-filter]').onchange=filterCandidates;form.querySelector('[data-batch-search]').oninput=filterCandidates;
+    form.addEventListener('input',event=>{if(event.target.name!=='confirmed')form.elements.confirmed.checked=false;});
+    form.addEventListener('click',async e=>{
+      const go=e.target.closest('[data-batch-go]');if(go)navigate(Number(go.dataset.batchGo));
+      if(e.target.closest('[data-batch-next]')){const next=nav.find((b,i)=>i>currentIndex&&!b.hidden);if(next)navigate(Number(next.dataset.batchGo));else ctx.notify('已到最后一题，核对后可保存勾选题目。');}
+      if(e.target.closest('[data-batch-prev]')){const prev=nav.findLast((b,i)=>i<currentIndex&&!b.hidden);if(prev)navigate(Number(prev.dataset.batchGo));}
+      const selection=e.target.closest('[data-batch-selection]');if(selection){cards.forEach((c,i)=>{if(nav[i].hidden)return;const box=form.elements[`${i}:selected`];box.checked=selection.dataset.batchSelection==='all';box.dispatchEvent(new Event('change',{bubbles:true}));});counts();}
+      const classify=e.target.closest('[data-batch-classify]');if(classify){const i=Number(classify.dataset.batchClassify),stem=form.elements[`${i}:stem`].value,mod=detectModuleFromText(stem);form.elements[`${i}:module`].value=mod;form.elements[`${i}:point`].value=detectPointFromText(stem,mod);form.elements[`${i}:module`].dispatchEvent(new Event('change',{bubbles:true}));form.elements.confirmed.checked=false;}
+      const split=e.target.closest('[data-batch-split]');if(split){remember();const q=batch.candidates[Number(split.dataset.batchSplit)],sourceId=q.sourcePageImageIds?.[0]||q.questionImageId;batch.candidates.push({stem:'',material:'',options:['','','',''],module:'',point:'',paper:q.paper,qno:'',correctAnswer:'',myAnswer:'',questionImageId:sourceId,sourcePageImageIds:[...(q.sourcePageImageIds||[sourceId])],captureMode:'original',imageAnswerSafe:false,warnings:['从同一原页补收：请先框出这道题，再核对材料、题干与选项。']});preview(batch,batch.candidates.length-1);return;}
+      const upload=e.target.closest('[data-batch-upload]');if(upload)form.querySelector(`[data-batch-image-input="${upload.dataset.batchUpload}"]`).click();
+    });
+    form.addEventListener('change',async e=>{
+      const name=e.target.name||'';if(name.endsWith(':selected')){counts();return;}
+      if(name.endsWith(':module')){const i=Number(name.split(':')[0]),mod=e.target.value;form.querySelector(`#capture-topics-${i}`).innerHTML=REVIEW_GUIDES.filter(g=>g.module===mod).map(g=>`<option value="${esc(g.title)}"></option>`).join('');nav[i].querySelector('span').textContent=mod||'待分类';filterCandidates();}
+      if(e.target.dataset.batchImageInput){uploads++;form.querySelector('[type="submit"]').disabled=true;try{const [i,target]=e.target.dataset.batchImageInput.split(':'),file=e.target.files[0];if(!file)return;const data=await fileData(file),id=`capture-${uid()}`,q=batch.candidates[Number(i)];batch.images[id]=data;if(target==='material')q.materialImageId=id;else if(target==='stem')q.stemImageId=id;else q.optionImageIds=setOptionImageReference(q.optionImageIds,'ABCD'.indexOf(target.at(-1)),id);form.querySelector(`[data-preview-images="${i}"]`).innerHTML=batchImages(q,batch.images,i);form.elements.confirmed.checked=false;const safe=form.elements[`${i}:imageAnswerSafe`];if(safe)safe.checked=false;}catch(error){showError(form,error);}finally{uploads--;if(!uploads)form.querySelector('[type="submit"]').disabled=false;}}
+    });
+    cards.forEach((c,i)=>{if(batch.candidates[i]._selected===false){form.elements[`${i}:selected`].checked=false;form.elements[`${i}:selected`].dispatchEvent(new Event('change',{bubbles:true}));}});counts();
+    form.addEventListener('click',event=>{const button=event.target.closest('[data-batch-crop]');if(!button)return;crop?.destroy();const i=Number(button.dataset.batchCrop),q=batch.candidates[i],ids=[...new Set([...Object.values(q.sourcePageImageIds||{}),...imageRefs(q)])];crop=createImageCrop(form.querySelector(`[data-batch-crop-host="${i}"]`),{sources:ids.map((id,n)=>({id,url:batch.images[id],label:q.sourcePageImageIds?.includes(id)?`原始页 / 截图 ${q.sourcePageImageIds.indexOf(id)+1}`:`题目原图 ${n+1}`})),initialTarget:button.dataset.target||'whole',edits:q.imageEdits||[],onApply:async(data,detail)=>{const id=`crop-${uid()}`;batch.images[id]=data;if(detail.target==='whole')q.questionImageId=id;else if(detail.target==='stem'){q.stemImageId=id;q.stemImageIds=[];}else if(detail.target==='material'){q.materialImageId=id;q.materialImageIds=[];}else if(detail.target==='materialExtra')q.materialImageIds=[...(q.materialImageIds||[]),id];else q.optionImageIds=setOptionImageReference(q.optionImageIds,'ABCD'.indexOf(detail.target.at(-1)),id);q.imageEdits=[...(q.imageEdits||[]),{...detail,imageId:id,date:day()}];form.querySelector(`[data-preview-images="${i}"]`).innerHTML=batchImages(q,batch.images,i);if(form.elements[`${i}:imageAnswerSafe`])form.elements[`${i}:imageAnswerSafe`].checked=false;for(const key of ['stem','options','material'])form.elements[`${i}:coverage:${key}`].checked=false;form.elements.confirmed.checked=false;}});});
+    form.addEventListener('change', event => { if (!event.target.name.endsWith(':selected')) return; const card = event.target.closest('.capture-candidate'); card.querySelectorAll('input,select,textarea').forEach(input => { if (input !== event.target) input.disabled = !event.target.checked; }); });
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); const button = form.querySelector('[type="submit"]'); if (button.disabled) return; button.disabled = true;
+      try {
+        const values = Object.fromEntries(new FormData(form)); if (!values.confirmed) throw Error('请核对后勾选确认');
+        let next = structuredClone(archive()), added = 0, duplicates = 0, repaired = 0; const ids = [], usedImages = new Set(), known = new Set(next.wrongQuestions.filter(q => q.stem).map(questionFingerprint));
+        for (let i = 0; i < batch.candidates.length; i++) {
+          if (!values[`${i}:selected`]) continue;
+          const base = batch.candidates[i], q = { ...base, id: uid(), createdAt: day(), options: [0,1,2,3].map(j => values[`${i}:option${j}`]), imageAnswerSafe: !!values[`${i}:imageAnswerSafe`],contentConfirmed:true,wholeCoverage:Object.fromEntries(['stem','options','material'].map(key=>[key,!!values[`${i}:coverage:${key}`]])) };
+          if(values[`${i}:materialRequired`])q.materialRequired=values[`${i}:materialRequired`]==='需要材料';
+          for (const key of ['paper','qno','module','point','stem','correctAnswer','myAnswer']) q[key] = values[`${i}:${key}`]?.trim() || '';
+          q.sourceUrl = url(base.sourceUrl || '');
+          q.material = base.material ? values[`material:${materials.indexOf(base.material)}`] ?? base.material : values[`${i}:material`]||''; delete q.warnings;delete q._selected;
+          const repair = values[`${i}:repair`];
+          if (repair) { const original = next.wrongQuestions.find(x => x.id === repair); if (!original || matchImageRepair(q,next.wrongQuestions) !== repair) throw Error(`第${i+1}题的补图匹配发生变化，请重新核对`); next = editQuestion(next,repair,{ questionImageId:q.questionImageId,captureMode:q.captureMode,imageAnswerSafe:q.imageAnswerSafe,sourcePageImageIds:q.sourcePageImageIds||[],wholeCoverage:q.wholeCoverage,contentConfirmed:true });assetRefs(q).forEach(id=>usedImages.add(id));ids.push(repair); repaired++; continue; }
+          const fingerprint = questionFingerprint(q); if (q.stem && known.has(fingerprint) && next.wrongQuestions.some(other=>sameImportedQuestion(q,other,batch.images,next._images||{}))) { duplicates++; continue; }
+          const images = Object.fromEntries(assetRefs(q).filter(id => batch.images[id]).map(id => [id,batch.images[id]]));
+          next = addQuestion(next,{...q,images}); if (q.stem) known.add(fingerprint); assetRefs(q).forEach(id => usedImages.add(id)); ids.push(q.id); added++;
+        }
+        if (!added && !repaired && !duplicates) throw Error('请至少勾选一道题目');
+        if (added || repaired) {
+          for (const id of usedImages) if (batch.images[id]) next._images[id] = batch.images[id];
+          next.importSources = [...(next.importSources || []), { id:uid(),date:day(),text:batch.source,questionIds:ids }];
+          await ctx.saveArchive(next);
+        }
+        close(); ctx.onSaved?.({ids,added,repaired}); ctx.notify(`新增${added}题，补图${repaired}题${duplicates ? `，跳过${duplicates}道重复题` : ''}。`);
+      } catch (error) { showError(form,error); button.disabled = false; }
+    });
+  }
+  return { open, openImport, close };
+}

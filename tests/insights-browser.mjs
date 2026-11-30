@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';import { ensureVendorFile } from './vendor-runtime.mjs';
 import { createServer } from '../server.mjs';
 import { LocalStore } from '../backend/local-store.mjs';
 import { todayKey } from '../dist/engine.mjs';
@@ -10,9 +10,9 @@ const store=new LocalStore(dir), server=createServer({dataDirectory:dir});
 const raw={wrongQuestions:[{id:'q1',module:'资料分析',point:'基期',stem:'现期120，同比增长20%，基期是多少？',options:['100','110','120','144'],correctAnswer:'A',myAnswer:'B',paper:'构造样例',qno:'1',cause:'计算关',calcCause:'除法商位错误',notes:['120÷1.2=100'],createdAt:todayKey(),status:'待复盘',stage:0}],reviewRecords:[],daily:{},_images:{}};
 await store.put('local-user','legacy',0,raw);
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
-const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),page=await browser.newPage({viewport:{width:1194,height:834}}),errors=[];
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),page=await browser.newPage({viewport:{width:1194,height:834}}),errors=[];
 page.on('pageerror',e=>errors.push(e.message));
-const xlsx=await readFile('/tmp/zhijin-old-inspect/xlsx-0.20.3.cjs');
+const xlsx=await readFile(await ensureVendorFile('xlsx-0.20.3.cjs'));
 await page.route('https://cdn.sheetjs.com/**',r=>r.fulfill({status:200,contentType:'text/javascript',body:xlsx}));
 try{
   await page.goto(`${base}/#review`,{waitUntil:'networkidle'});

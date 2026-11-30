@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 import { LocalStore } from '../backend/local-store.mjs';
 import { DEFAULT_PROFILE, migrateState } from '../dist/engine.mjs';
@@ -29,7 +29,7 @@ await store.put('local-user', 'legacy', 0, fixture);
 const server = createServer({ dataDirectory: directory });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ headless: true, executablePath: existsSync(chromium.executablePath()) ? chromium.executablePath() : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = await chromium.launch({ headless: true, executablePath: browserExecutable() });
 const contexts = [], errors = [], statePuts = [];
 let page;
 const api = async kind => { const response = await fetch(`${url}/api/${kind}`); assert.equal(response.status, 200); return response.json(); };

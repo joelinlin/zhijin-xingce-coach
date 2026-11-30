@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
-import {chromium} from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';import { ensureVendorFile } from './vendor-runtime.mjs';
 import {createServer} from '../server.mjs';
 const directory=await mkdtemp('/tmp/zhijin-visible-capture-'),server=createServer({dataDirectory:directory});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true,executablePath:existsSync(chromium.executablePath())?chromium.executablePath():'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()});
 const page=await browser.newPage({viewport:{width:834,height:1112}}),origin=`http://127.0.0.1:${server.address().port}`,errors=[];
 page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
 await page.route('**/visible-capture-harness',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/question-capture.css"><button id="options">单独补选项图片</button><button id="crop">修正裁切边界</button><dialog id="modal"></dialog><p id="result"></p><script type="module">import {createQuestionCapture} from '/question-capture.mjs';window.raw={wrongQuestions:[],reviewRecords:[],_images:{}};window.capture=createQuestionCapture({getArchive:()=>raw,saveArchive:async value=>{raw=value},openModal:(title,body)=>{const modal=document.querySelector('#modal');modal.innerHTML='<h2>'+title+'</h2>'+body;if(!modal.open)modal.showModal()},notify:text=>document.querySelector('#result').textContent=text});document.querySelector('#options').onclick=()=>capture.open('q1',{section:'options',option:'B'});document.querySelector('#crop').onclick=()=>capture.open('q1',{section:'crop'});</script>`}));
-await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs',async route=>route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile('/tmp/zhijin-old-inspect/pdf-4.10.38.mjs','utf8')}));
-await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs',async route=>route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile('/tmp/zhijin-old-inspect/pdf-worker-4.10.38.mjs','utf8')}));
+await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs',async route=>route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile(await ensureVendorFile('pdf-4.10.38.mjs'),'utf8')}));
+await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs',async route=>route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:await readFile(await ensureVendorFile('pdf-worker-4.10.38.mjs'),'utf8')}));
 const save=async()=>{await page.locator('#question-capture-form [type="submit"]').click();await page.waitForFunction(()=>!document.querySelector('#modal').open);};
 try{
   await page.goto(`${origin}/visible-capture-harness`,{waitUntil:'networkidle'});

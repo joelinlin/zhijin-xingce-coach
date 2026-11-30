@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromium } from '/Users/jens/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 import { LocalStore } from '../backend/local-store.mjs';
 
@@ -8,7 +8,7 @@ const directory=await mkdtemp('/tmp/zhijin-learning-test-'),store=new LocalStore
 const q={id:'q1',module:'言语理解与表达',point:'逻辑填空',paper:'自选练习',sourceUrl:'',stem:'基层治理需要根据各地情况采取措施。',options:['因地制宜','因时制宜','循规蹈矩','墨守成规'],workbenchReview:{fields:{step_contrast:'因地制宜看当地条件；因时制宜看时间条件'}}};
 await store.put('local-user','legacy',0,{wrongQuestions:[q],reviewRecords:[],_images:{},untouched:{old:true}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}),page=await browser.newPage({viewport:{width:1194,height:834}}),errors=[];
+const browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),page=await browser.newPage({viewport:{width:1194,height:834}}),errors=[];
 page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
 const origin=`http://127.0.0.1:${server.address().port}`;
 await page.route('**/learning-harness',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/learning-cards.css"><button id="capture">题目积累</button><button id="words">词语本</button><button id="knowledge">知识卡</button><dialog id="modal"></dialog><div id="notice"></div><script type="module">
