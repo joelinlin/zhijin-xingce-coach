@@ -122,14 +122,14 @@ try {
     await route('practice'); await open(languageId); await redo('answer', '[data-answer="B"]').click();
     await page.locator('[name="mode"]').selectOption('independent'); await page.locator('[name="reason"]').fill('先定位凭空这一限定词，再判断选项动作是否缺少依据。'); await redo('commit').click();
     const contrast = '臆断：缺乏依据地下结论；推敲：反复斟酌，不等于凭空猜测。';
-    await page.locator('[name="step_contrast"]').fill(contrast); await redo('capture-learning').click(); await page.locator('#learning-card-form').waitFor();
+    await page.locator('[name="fault"]').fill(contrast); await redo('capture-learning').click(); await page.locator('#learning-card-form').waitFor();
     assert.equal(await page.locator('#learning-card-form [name="contrast"]').inputValue(), contrast);
     assert.match(await page.locator('#learning-card-form [name="context"]').inputValue(), /凭空/);
     await page.locator('#learning-card-form [name="term"]').fill('臆断／推敲'); await page.locator('#learning-card-form [name="meaning"]').fill('臆断强调无根据；推敲强调反复考虑。');
     await page.locator('#learning-card-form [type="submit"]').click();
     await until(async () => (await archive()).wordNotes?.length === 1, 'Learning card did not save');
     const card = (await archive()).wordNotes[0]; assert.equal(card.contrast, contrast); assert.deepEqual(card.questionIds, [languageId]);
-    const pending = await draft(languageId); assert.ok(pending.committed); assert.equal(pending.fields.step_contrast, contrast);
+    const pending = await draft(languageId); assert.ok(pending.committed); assert.equal(pending.fields.fault, contrast);
     assert.equal((await archive()).reviewRecords.some(record => record.wqid === languageId), false, 'Capturing a card must not silently complete review');
   });
   await step('text-only imported questions can be confirmed before answering without revealing feedback', async () => {

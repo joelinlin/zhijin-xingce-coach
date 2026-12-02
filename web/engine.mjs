@@ -288,7 +288,9 @@ export function validateReview(review, records = []) {
 export function migrateState(data) {
   if (!isObject(data) || ![1, 2].includes(data.version)) throw new Error('仅支持 v1 或 v2 学习备份');
   const state = structuredClone(data);
-  if (state.version === 2) return state;
+  // 新增字段的默认值对 v1/v2 一律兜底：老 v2 备份可能早于这些字段诞生，缺失时直接读写会崩。
+  const defaults = { historyRemoved: state.historyRemoved ?? {}, verified: state.verified ?? {}, completed: state.completed ?? {}, reviews: state.reviews ?? [], reviewDrafts: state.reviewDrafts ?? {} };
+  if (state.version === 2) return { ...state, ...defaults };
   const old = state.profile || {}, profile = { ...structuredClone(DEFAULT_PROFILE), ...old };
   profile.examSettings = Object.fromEntries(EXAMS.map(exam => [exam.id, {
     ...structuredClone(DEFAULT_PROFILE.examSettings[exam.id]),
@@ -298,7 +300,7 @@ export function migrateState(data) {
   profile.rules = old.rules ? structuredClone(old.rules) : Object.fromEntries(EXAMS.map(exam => [exam.id, {
     '资料分析': { count: old.targetCount ?? 20, accuracy: old.targetAccuracy ?? 85, minutes: old.targetMinutes ?? 25, version: 1 },
   }]));
-  return { ...state, version: 2, profile, reviews: state.reviews ?? [], records: (state.records || []).map(record => ({
+  return { ...state, version: 2, profile, ...defaults, records: (state.records || []).map(record => ({
     ...record, familiarity: familiar(record), minutes: record.minutes ?? null, guesses: record.guesses ?? 0,
     validity: record.validity ?? 'valid', complete: record.complete ?? false, ruleVersion: record.ruleVersion ?? null,
     template: record.template ?? '', scoreSource: record.scoreSource ?? '', cardCompleted: record.cardCompleted ?? false,
@@ -323,14 +325,17 @@ export function validateBackup(data) {
       }
     });
   }
-  if (!isObject(data.completed)) errors.push('备份中的 completed 必须是对象');
-  else if (Object.values(data.completed).some(value => typeof value !== 'boolean')) errors.push('任务完成状态必须是布尔值');
-  if (!isObject(data.verified)) errors.push('备份中的 verified 必须是对象');
-  else for (const [key, entry] of Object.entries(data.verified)) {
+  // 老备份可能早于这些字段诞生：缺失视为可迁移（migrateState 会补默认值），存在才校验类型。
+  if (data.completed !== undefined && !isObject(data.completed)) errors.push('备份中的 completed 必须是对象');
+  else if (isObject(data.completed) && Object.values(data.completed).some(value => typeof value !== 'boolean')) errors.push('任务完成状态必须是布尔值');
+  if (data.verified !== undefined && !isObject(data.verified)) errors.push('备份中的 verified 必须是对象');
+  else if (isObject(data.verified)) for (const [key, entry] of Object.entries(data.verified)) {
     if (!isObject(entry) || !MODULES.includes(entry.module) || !isText(entry.topic) || !isText(entry.source)
       || typeof entry.note !== 'string' || !isISO(entry.verifiedAt)) errors.push(`错题核对记录 ${key} 内容无效`);
   }
-  if (!legacy || data.reviews !== undefined) {
+  if (data.historyRemoved !== undefined && !isObject(data.historyRemoved)) errors.push('备份中的 historyRemoved 必须是对象');
+  if (data.reviewDrafts !== undefined && !isObject(data.reviewDrafts)) errors.push('备份中的 reviewDrafts 必须是对象');
+  if (data.reviews !== undefined) {
     if (!Array.isArray(data.reviews)) errors.push('备份中的 reviews 必须是数组');
     else {
       const ids = new Set(), records = Array.isArray(data.records) ? data.records.filter(isObject) : [];

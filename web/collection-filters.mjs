@@ -1,11 +1,21 @@
 // Collection filters operate on copies; searching never changes saved study evidence.
+export const PAGE_SIZES = [10, 50, 100, 500, 1000];
+export function normalizePageSize(value) {
+  const size = Math.floor(Number(value));
+  return PAGE_SIZES.includes(size) ? size : PAGE_SIZES[0];
+}
+export function pageSizeSelect(attribute, current = PAGE_SIZES[0]) {
+  const size = normalizePageSize(current);
+  return `<label class="page-size screen-reader-only-text"><span class="screen-reader-only">每页显示数量</span><select ${attribute} aria-label="每页显示数量">${PAGE_SIZES.map(n => `<option value="${n}" ${n === size ? 'selected' : ''}>${n} 条/页</option>`).join('')}</select></label>`;
+}
 export const collectionValues = (items, field) => [...new Set(items.map(item => String(item[field] || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b,'zh-CN'));
 const text = values => values.flat(Infinity).map(value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '')).join(' ').toLowerCase();
 const matches = (query, values) => String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean).every(term => text(values).includes(term));
 const selected = (value, filter) => !filter || filter === 'all' || value === filter;
-export function collectionPage(items, page = 1, size = 12) {
+export function collectionPage(items, page = 1, size = PAGE_SIZES[0]) {
+  size = normalizePageSize(size);
   const pages = Math.max(1, Math.ceil(items.length / size)), current = Math.max(1, Math.min(pages, Math.floor(Number(page) || 1)));
-  return { items: items.slice((current-1)*size, current*size), total: items.length, page: current, pages };
+  return { items: items.slice((current-1)*size, current*size), total: items.length, page: current, pages, size };
 }
 export function filterTrainingRecords(items, filters = {}) {
   return items.filter(item => selected(item.exam, filters.exam) && selected(item.module, filters.module)

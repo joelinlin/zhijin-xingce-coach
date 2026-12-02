@@ -1,5 +1,5 @@
 import { todayKey } from './engine.mjs';
-import { collectionValues, collectionPage, filterLearningCards } from './collection-filters.mjs';
+import { collectionValues, collectionPage, filterLearningCards, normalizePageSize, pageSizeSelect } from './collection-filters.mjs';
 
 const keys = { words: 'wordNotes', knowledge: 'knowledgeCards' };
 const logKeys = { words: 'wordNoteReviews', knowledge: 'knowledgeCardReviews' };
@@ -63,7 +63,7 @@ export function learningCardSeed(kind, existing = {}, question = null) {
     module: existing.module || question?.module || (word ? '言语理解' : '政治理论与常识'),
     meaning: existing.meaning ?? fields.step_meaning ?? '',
     prompt: existing.prompt ?? question?.stem ?? '', answer: existing.answer ?? fields.step_knowledge ?? '',
-    contrast: existing.contrast ?? fields.step_contrast ?? '',
+    contrast: existing.contrast ?? fields.step_contrast ?? fields.fault ?? '',
     questionIds: [...new Set([...(existing.questionIds || []), ...(question?.id ? [question.id] : [])])] };
 }
 
@@ -77,7 +77,7 @@ function sourceHtml(card) {
 }
 export function createLearningCards(ctx) {
   let currentKind = 'words', returnQuestionId = null;
-  const filters={words:{query:'',category:'all',module:'all',scope:'all',page:1},knowledge:{query:'',category:'all',module:'all',scope:'all',page:1}};
+  const filters={words:{query:'',category:'all',module:'all',scope:'all',page:1,size:10},knowledge:{query:'',category:'all',module:'all',scope:'all',page:1,size:10}};
   const choices=(items,selected)=>items.map(item=>{const [value,label]=Array.isArray(item)?item:[item,item];return `<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`;}).join('');
   const raw = () => ctx.getArchive();
   function show(title, content) {
@@ -89,8 +89,8 @@ export function createLearningCards(ctx) {
     return (card.questionIds || []).map(qid => questions.find(q => q.id === qid)).filter(Boolean);
   }
   function renderList(panel) {
-    const filter=filters[currentKind],all=entries(raw(),currentKind),result=collectionPage(filterLearningCards(all,filter,todayKey()),filter.page);filter.page=result.page;
-    panel.querySelector('[data-lc-list]').innerHTML = `<p class="hint">${result.total} 张${currentKind==='words'?'个人词语卡':'知识卡'}；按复习日期排列，新卡与到期卡优先回忆。记忆表现不能替代新题得分。</p><div class="lc-grid">${result.items.map(card => `<article class="lc-card"><div class="split"><span class="pill muted">${!card.nextReview || card.nextReview<=todayKey()?'待回忆':`下次 ${esc(card.nextReview)}`}</span><span class="pill muted">${esc(card.category||'未分类')}</span></div><h3>${esc(currentKind==='words'?card.term:card.prompt)}</h3>${card.context?`<p class="lc-context">${esc(card.context)}</p>`:''}<p class="hint">${esc(card.module||'模块待补')} · ${linkedQuestions(card).length}道关联原题 · 已完成 ${card.stage||0} 级回忆</p><div class="backup-actions">${btn('先回忆再核对','review',`data-id="${esc(card.id)}"`,true)}${btn('编辑积累','edit',`data-id="${esc(card.id)}"`)}</div></article>`).join('') || `<p class="notice">${all.length?'没有符合条件的积累卡，试试其他关键词或重置筛选。':'暂无积累卡。可以从复盘后的原题带入语境，也可直接新建。'}</p>`}</div><div class="pagination">${btn('上一页','page',`data-page="${result.page-1}" ${result.page===1?'disabled':''}`)}<span>第 ${result.page} / ${result.pages} 页 · 共 ${result.total} 张</span>${btn('下一页','page',`data-page="${result.page+1}" ${result.page===result.pages?'disabled':''}`)}</div>`;
+    const filter=filters[currentKind],all=entries(raw(),currentKind),result=collectionPage(filterLearningCards(all,filter,todayKey()),filter.page,filter.size);filter.page=result.page;
+    panel.querySelector('[data-lc-list]').innerHTML = `<p class="hint">${result.total} 张${currentKind==='words'?'个人词语卡':'知识卡'}；按复习日期排列，新卡与到期卡优先回忆。记忆表现不能替代新题得分。</p><div class="lc-grid">${result.items.map(card => `<article class="lc-card"><div class="split"><span class="pill muted">${!card.nextReview || card.nextReview<=todayKey()?'待回忆':`下次 ${esc(card.nextReview)}`}</span><span class="pill muted">${esc(card.category||'未分类')}</span></div><h3>${esc(currentKind==='words'?card.term:card.prompt)}</h3>${card.context?`<p class="lc-context">${esc(card.context)}</p>`:''}<p class="hint">${esc(card.module||'模块待补')} · ${linkedQuestions(card).length}道关联原题 · 已完成 ${card.stage||0} 级回忆</p><div class="backup-actions">${btn('先回忆再核对','review',`data-id="${esc(card.id)}"`,true)}${btn('编辑积累','edit',`data-id="${esc(card.id)}"`)}</div></article>`).join('') || `<p class="notice">${all.length?'没有符合条件的积累卡，试试其他关键词或重置筛选。':'暂无积累卡。可以从复盘后的原题带入语境，也可直接新建。'}</p>`}</div><div class="pagination">${btn('上一页','page',`data-page="${result.page-1}" ${result.page===1?'disabled':''}`)}<span>第 ${result.page} / ${result.pages} 页 · 共 ${result.total} 张</span>${btn('下一页','page',`data-page="${result.page+1}" ${result.page===result.pages?'disabled':''}`)}${pageSizeSelect('data-lc-page-size',filter.size)}</div>`;
   }
   function open(kind = 'words', keepReturn = false) {
     if (!keepReturn) returnQuestionId = null;
@@ -102,7 +102,7 @@ export function createLearningCards(ctx) {
     const panel = show(currentKind==='words'?'个人词语积累本':'政治与常识 · 问答知识卡', `<p class="notice">${currentKind==='words'?'保留原语境、词义侧重与易混项。先回忆再对照释义。':'一个问题、一个核对后的答案和依据。法律、时政请保留适用日期，不自动生成或核实知识。'}</p><div class="backup-actions">${returnQuestionId&&ctx.resumeQuestion?btn('返回刚才的复盘草稿','resume-question','',true):''}${btn('新建积累卡','new','',true)}${btn(currentKind==='words'?'切换知识卡':'切换词语本','switch')}</div><div class="filters"><input aria-label="搜索个人积累" data-lc-search value="${esc(filter.query)}" placeholder="搜索词语、语境、易混项或来源"><select aria-label="积累卡分类" data-lc-category>${choices([['all','全部主题分类'],...categories],filter.category)}</select><select aria-label="积累卡模块" data-lc-module>${choices([['all','全部模块'],...modules],filter.module)}</select><select aria-label="积累卡范围" data-lc-scope>${choices([['all','全部积累'],['due','到期与新卡'],['learning','仍在回忆'],['remembered','完成三级回忆']],filter.scope)}</select>${btn('重置筛选','reset')}</div><div data-lc-list></div>`);
     renderList(panel);
     panel.addEventListener('input', event => { if (event.target.matches('[data-lc-search]')) {filter.query=event.target.value;filter.page=1;renderList(panel);} });
-    panel.addEventListener('change', event => { for(const name of ['scope','category','module'])if(event.target.matches(`[data-lc-${name}]`)){filter[name]=event.target.value;filter.page=1;renderList(panel);} });
+    panel.addEventListener('change', event => { for(const name of ['scope','category','module'])if(event.target.matches(`[data-lc-${name}]`)){filter[name]=event.target.value;filter.page=1;renderList(panel);} if(event.target.matches('[data-lc-page-size]')){filter.size=normalizePageSize(event.target.value);filter.page=1;renderList(panel);} });
     panel.addEventListener('click', event => {
       const b = event.target.closest('[data-learning]'); if (!b||b.disabled) return;
       if (b.dataset.learning==='resume-question') ctx.resumeQuestion?.(returnQuestionId);

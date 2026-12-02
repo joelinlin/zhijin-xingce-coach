@@ -6,3 +6,5 @@ test-results/
 dist/server/
 dist/.openai/
 .cache/
+
+.tmp-*/

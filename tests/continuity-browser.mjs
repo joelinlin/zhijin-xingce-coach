@@ -42,8 +42,8 @@ try{
 
   await device(390);await action('drafts').click();await action('resume-draft').click();await page.locator('.rw-workbench').waitFor();
   assert.equal(await redo('answer','[data-answer="B"]').getAttribute('aria-pressed'),'true');await redo('pane','[data-pane="working"]').click();assert.match(await page.locator('[name="reason"]').inputValue(),/凭空/);
-  await redo('commit').click();await page.locator('[name="step_contrast"]').fill('臆断缺少依据；推敲表示反复斟酌。');await redo('capture-learning').click();await page.locator('[name="term"]').fill('臆断／推敲');await page.locator('[name="meaning"]').fill('臆断无根据；推敲反复考虑。');await page.locator('#learning-card-form [type="submit"]').click();await page.locator('[data-learning="resume-question"]').click();await page.locator('.rw-result').waitFor();
-  assert.equal(await page.locator('[name="step_contrast"]').inputValue(),'臆断缺少依据；推敲表示反复斟酌。');assert.equal((await archive()).reviewRecords.length,0);await redo('pause').first().click();
+  await redo('commit').click();await page.locator('[name="fault"]').fill('臆断缺少依据；推敲表示反复斟酌。');await redo('capture-learning').click();await page.locator('[name="term"]').fill('臆断／推敲');await page.locator('[name="meaning"]').fill('臆断无根据；推敲反复考虑。');await page.locator('#learning-card-form [type="submit"]').click();await page.locator('[data-learning="resume-question"]').click();await page.locator('.rw-result').waitFor();
+  assert.equal(await page.locator('[name="fault"]').inputValue(),'臆断缺少依据；推敲表示反复斟酌。');assert.equal((await archive()).reviewRecords.length,0);await redo('pause').first().click();
   await page.screenshot({path:`${artifacts}/review-entry-iphone.png`});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   console.log('PASS 独立 iPhone 上通过草稿列表恢复答案和依据；沉淀个人卡后返回同轮归因');
 
@@ -52,7 +52,7 @@ try{
   await page.locator('#question-capture-form [name="stem"]').fill('第二道训练构造题：这项措施应当因地____。');
   await page.locator('[data-capture-section="options"] > summary').click();
   for(const [i,value]of ['制宜','制时','制造','制约'].entries())await page.locator(`#question-capture-form [name="option${i}"]`).fill(value);
-  await page.locator('#question-capture-form [name="correctAnswer"]').selectOption('A');await page.locator('#question-capture-form [name="point"]').fill('逻辑填空');
+  await page.locator('#question-capture-form [name="correctAnswer"]').selectOption('A');await page.locator('#question-capture-form [name="module"]').selectOption('言语理解');await page.locator('#question-capture-form [name="point"]').selectOption('逻辑填空');
   await page.locator('#question-capture-form [type="submit"]').click();await page.locator('.rw-workbench').waitFor();await until(async()=>(await archive()).wrongQuestions.length===2);
   const captured=(await archive()).wrongQuestions.find(q=>q.id!==question.id);assert.equal(captured.sourceTrainingId,record.id);assert.equal(captured.sourceTrainingQuestion,2);
   await redo('pause').first().click();await action('training-inbox').click();await action('training-question','[data-question="2"]').click();await page.locator('.rw-workbench').waitFor();assert.equal((await archive()).wrongQuestions.length,2);

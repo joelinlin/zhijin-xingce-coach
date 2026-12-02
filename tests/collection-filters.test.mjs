@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectionValues,collectionPage,filterTrainingRecords,filterOriginalQuestions,filterReviewActions,filterLearningCards} from '../dist/collection-filters.mjs';
+import {collectionValues,collectionPage,filterTrainingRecords,filterOriginalQuestions,filterReviewActions,filterLearningCards,PAGE_SIZES,normalizePageSize,pageSizeSelect} from '../dist/collection-filters.mjs';
 import {saveLearningCard} from '../dist/learning-cards.mjs';
 
 test('训练筛选同时应用考试、模块、日期、熟悉度和多关键词，不污染训练证据',()=>{
@@ -28,11 +28,29 @@ test('改进动作按复测日期排序，到期筛选不把缺失日期当成�
 });
 test('分类筛选分页可访问尾页，条件变化收缩页码，无结果可恢复第一页',()=>{
   const rows=Array.from({length:25},(_,i)=>({id:i,module:i%2?'言语理解':'资料分析'}));
-  assert.deepEqual(collectionPage(rows,3).items.map(r=>r.id),[24]);
+  assert.deepEqual(collectionPage(rows,3).items.map(r=>r.id),[20,21,22,23,24]);
   assert.equal(collectionPage(rows.slice(0,2),3).page,1);
-  assert.deepEqual(collectionPage([],99),{items:[],page:1,pages:1,total:0});
+  assert.deepEqual(collectionPage([],99),{items:[],page:1,pages:1,total:0,size:10});
   assert.equal(collectionPage(rows,-2).page,1);
   assert.deepEqual(collectionValues([...rows,{module:''}], 'module').sort(),['言语理解','资料分析'].sort());
+});
+test('每页数量可选项统一为 10/50/100/500/1000，默认 10，非法值回退 10',()=>{
+  assert.deepEqual(PAGE_SIZES,[10,50,100,500,1000]);
+  assert.equal(normalizePageSize('50'),50);
+  assert.equal(normalizePageSize(500),500);
+  assert.equal(normalizePageSize(undefined),10);
+  assert.equal(normalizePageSize(12),10);
+  assert.equal(normalizePageSize(-1),10);
+  const rows=Array.from({length:25},(_,i)=>({id:i}));
+  assert.equal(collectionPage(rows,1,50).pages,1);
+  assert.equal(collectionPage(rows,1,1000).items.length,25);
+  assert.equal(collectionPage(rows,1,'100').size,100);
+  assert.equal(collectionPage(rows,1).size,10);
+  const select=pageSizeSelect('data-page-size="test"',50);
+  assert.match(select,/data-page-size="test"/);
+  assert.match(select,/value="50" selected/);
+  assert.match(pageSizeSelect('data-page-size="t"',12),/value="10" selected/);
+  for(const n of PAGE_SIZES)assert.match(select,new RegExp(`value="${n}"`));
 });
 test('个人积累支持主题、模块、来源和回忆阶段组合，老卡进入未分类',()=>{
   const rows=[{id:'new',term:'因地制宜',category:'条件变化',module:'言语理解',stage:0,source:'专项讲义'},

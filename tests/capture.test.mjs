@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitQuestionText, parseQuestionSource, parseQuestionTable, questionFingerprint, sameImportedQuestion, matchImageRepair, setOptionImageReference, repairedImageMap, questionAttachmentSlots, sharedMaterialCandidates, applyMaterialEdit, inspectQuestionTables, mapQuestionTable, readQuestionFiles } from '../dist/question-files.mjs';
+import { splitQuestionText, parseQuestionSource, parseQuestionTable, questionFingerprint, sameImportedQuestion, matchImageRepair, setOptionImageReference, repairedImageMap, questionAttachmentSlots, sharedMaterialCandidates, applyMaterialEdit, inspectQuestionTables, mapQuestionTable, readQuestionFiles, reviewFilterDecision, REVIEW_SLOW_SECONDS } from '../dist/question-files.mjs';
+import { materialLikely } from '../dist/question-content.mjs';
 import { captureRowsFromItems, captureSegmentPage, capturePlanQuestion } from '../dist/import-legacy/capture.mjs';
 import { normalizeCropRect, cropPixelBounds } from '../dist/image-crop.mjs';
 
@@ -115,4 +116,32 @@ test('图形题不能只因题干相同就去重；图片相同才确认重复',
  assert.equal(sameImportedQuestion(first,second,{},{}),false);
  assert.equal(sameImportedQuestion({...first,optionImageIds:{0:'old'}},second,{old:'图形甲'},{new:'图形甲'}),true);
  assert.equal(sameImportedQuestion({...first,optionImageIds:{}},{...second,optionImageIds:{}}),true);
+});
+
+test('导入复盘过滤：保留错题、未作答与非选择题，过滤答对且耗时低于90秒的题',()=>{
+  assert.equal(REVIEW_SLOW_SECONDS,90);
+  assert.equal(reviewFilterDecision({correctAnswer:'A',myAnswer:'B',seconds:10}),'keep');
+  assert.equal(reviewFilterDecision({correctAnswer:'A',myAnswer:'',seconds:10}),'keep');
+  assert.equal(reviewFilterDecision({correctAnswer:'20',myAnswer:'20',seconds:10}),'keep');
+  assert.equal(reviewFilterDecision({correctAnswer:'A',myAnswer:'a',seconds:0}),'filter');
+  assert.equal(reviewFilterDecision({correctAnswer:'A',myAnswer:'A',seconds:89}),'filter');
+  assert.equal(reviewFilterDecision({correctAnswer:'A',myAnswer:'A',seconds:90}),'keep');
+  assert.equal(reviewFilterDecision({correctAnswer:'A',myAnswer:'A',seconds:120}),'keep');
+});
+
+test('用时解析：表格“用时”列按秒入库，文本“用时1分30秒”合并为90秒',()=>{
+  const rows=parseQuestionTable('题干,正确答案,我的答案,用时\n第一题选A。,A,B,60\n');
+  assert.equal(rows[0].seconds,60);
+  assert.equal(splitQuestionText('题干内容\nA 甲\nB 乙\n正确答案：B\n用时：1分30秒').seconds,90);
+  assert.equal(splitQuestionText('题干\n正确答案：A\n耗时45秒').seconds,45);
+  assert.equal(splitQuestionText('题干\n正确答案：A\n用时1.5分').seconds,90);
+  assert.equal(splitQuestionText('题干\n正确答案：A').seconds,0);
+});
+
+test('materialLikely 程序预判是否需要补充材料',()=>{
+  assert.equal(materialLikely('资料分析','任意的题干'),true);
+  assert.equal(materialLikely('言语理解','根据以下材料，回答第 5 题。'),true);
+  assert.equal(materialLikely('言语理解','材料中提到的发展速度是'),true);
+  assert.equal(materialLikely('言语理解','评价工作时，要以事实为依据。'),false);
+  assert.equal(materialLikely('','根据上述图表，增长最快的是'),true);
 });

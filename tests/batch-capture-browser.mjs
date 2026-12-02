@@ -13,11 +13,21 @@ try{
  const file={name:'多题截图.png',mimeType:'image/png',buffer:Buffer.from(uri.split(',')[1],'base64')};
  await step('file inbox appends selections and lets the user remove one before recognizing',async()=>{
   await page.locator('#batch').click();await page.locator('[name="files"]').setInputFiles(file);await page.locator('[name="files"]').setInputFiles({...file,name:'第二张.png'});assert.equal(await page.locator('[data-file-remove]').count(),2);await page.locator('[data-file-remove="1"]').click();assert.equal(await page.locator('[data-file-remove]').count(),1);await page.screenshot({path:`${artifacts}/inbox-ipad.png`});await submit();await page.locator('#capture-import-preview').waitFor();assert.equal(await page.locator('.capture-candidate').count(),2);
+  // 程序初判与展示一致：判定"题面完整"的题预填不需要材料且材料区折叠；需补材料的题材料区展开
+  for(let i=0;i<2;i++){
+    await page.locator(`[data-batch-go="${i}"]`).click();
+    const heading=await page.locator(`[data-index="${i}"] .capture-candidate-heading`).innerText();
+    const skipped=/题面完整 · 材料已跳过/.test(heading);
+    const materialBox=page.locator(`[data-index="${i}"] details:has([name="${i}:material"])`);
+    assert.equal(await page.locator(`[name="${i}:materialRequired"]`).inputValue(),skipped?'不需要，题干已完整':'需要材料',`第${i+1}题材料要求未按初判预填`);
+    if(await materialBox.count())assert.equal((await materialBox.getAttribute('open'))===null,skipped,`第${i+1}题材料折叠状态与初判不一致`);
+  }
+  await page.locator('[data-batch-go="0"]').click();
  });
  await step('one screenshot becomes two distinct questions with material, stem and four option images',async()=>{
   assert.equal(await page.locator('.capture-candidate:not([hidden])').count(),1);assert.equal(await page.locator('[data-preview-images="0"] img').count(),7);assert.equal(await page.locator('[data-preview-images="1"] img').count(),7);
-  await page.locator('[name="0:stem"]').fill('从所给四个选项中，选择最合适的图形，已核对。');await page.locator('[data-batch-classify="0"]').click();assert.equal(await page.locator('[name="0:module"]').inputValue(),'判断推理');
-  await page.locator('[data-batch-go="1"]').click();await page.locator('[name="1:module"]').selectOption('资料分析');await page.locator('[data-batch-go="0"]').click();assert.match(await page.locator('[name="0:stem"]').inputValue(),/已核对/);await page.screenshot({path:`${artifacts}/batch-ipad.png`});
+  await page.locator('[name="0:stem"]').fill('从所给四个选项中，选择最合适的图形，已核对。');await page.locator('[data-batch-classify="0"]').click();assert.equal(await page.locator('[name="0:module"]').inputValue(),'判断推理');assert.match(await page.locator('[name="0:point"] option:checked').innerText(),/判断|图形|定义|类比|逻辑/);
+  await page.locator('[data-batch-go="1"]').click();await page.locator('[name="1:module"]').selectOption('资料分析');assert.match(await page.locator('[name="1:point"]').innerHTML(),/资料通用 · 审题到验算/);assert.doesNotMatch(await page.locator('[name="1:point"]').innerHTML(),/图形推理/);await page.locator('[name="1:point"]').selectOption('资料通用 · 审题到验算');await page.locator('[data-batch-go="0"]').click();assert.match(await page.locator('[name="0:stem"]').inputValue(),/已核对/);await page.locator('[data-batch-go="1"]').click();assert.equal(await page.locator('[name="1:point"]').inputValue(),'资料通用 · 审题到验算');await page.screenshot({path:`${artifacts}/batch-ipad.png`});
  });
  await step('candidate search, filtered selection and module changes keep the current view consistent',async()=>{
   await page.locator('[data-batch-filter]').selectOption('资料分析');assert.equal(await page.locator('[data-batch-go]:visible').count(),1);await page.locator('[data-batch-selection=none]').click();assert.equal(await page.locator('[name="0:selected"]').isChecked(),true);assert.equal(await page.locator('[name="1:selected"]').isChecked(),false);await page.locator('[data-batch-selection=all]').click();await page.locator('[name="1:module"]').selectOption('判断推理');assert.ok(await page.locator('[data-batch-empty]').isVisible());await page.locator('[data-batch-filter]').selectOption('');await page.locator('[data-batch-search]').fill('已核对');assert.equal(await page.locator('[data-batch-go]:visible').count(),1);await page.locator('[data-batch-search]').fill('');await page.locator('[data-batch-go="0"]').click();

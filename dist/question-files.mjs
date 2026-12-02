@@ -12,6 +12,14 @@ export function splitQuestionText(text) {
   const clean = String(text || '').replace(/\r/g, '');
   const correctAnswer = answer(clean.match(/(?:正确答案|参考答案)\s*[：:]\s*([A-DＡ-Ｄ])/i)?.[1]);
   const myAnswer = answer(clean.match(/(?:你的答案|我的答案)\s*[：:]\s*([A-DＡ-Ｄ])/i)?.[1]);
+  const timeMatch = clean.match(/(?:用时|耗时)\s*[：:]?\s*(\d+(?:\.\d+)?)\s*(分钟?|秒|s)?/i);
+  let seconds = 0;
+  if (timeMatch) {
+    const timeValue = Number(timeMatch[1]);
+    if (Number.isFinite(timeValue) && timeValue > 0) seconds = /^分/.test(timeMatch[2] || '') ? Math.round(timeValue * 60) : Math.round(timeValue);
+    const followUp = clean.slice(timeMatch.index + timeMatch[0].length).match(/^\s*(\d+(?:\.\d+)?)\s*秒/);
+    if (followUp) seconds += Math.round(Number(followUp[1]));
+  }
   const boundary = clean.search(/(?:正确答案|参考答案|你的答案|我的答案|答案解析|【解析】)\s*[：:]?/);
   const body = boundary < 0 ? clean : clean.slice(0, boundary);
   const extracted = extractOptionsFromText(body);
@@ -19,7 +27,15 @@ export function splitQuestionText(text) {
     const option = (extracted.options || []).find(x => x.normalize('NFKC').startsWith(letter));
     return option ? option.replace(/^[A-DＡ-Ｄ]\s*[．.、：:]\s*/, '').trim() : '';
   });
-  return { stem: extracted.stem.trim(), options, correctAnswer, myAnswer, sourceExplanation: boundary < 0 ? '' : clean.slice(boundary) };
+  return { stem: extracted.stem.trim(), options, correctAnswer, myAnswer, seconds, sourceExplanation: boundary < 0 ? '' : clean.slice(boundary) };
+}
+export const REVIEW_SLOW_SECONDS = 90;
+const normalizedLetter = value => String(value || '').normalize('NFKC').trim().toUpperCase();
+export function reviewFilterDecision(q) {
+  const valid = value => /^[A-D]$/.test(normalizedLetter(value));
+  const correct = valid(q.correctAnswer) && valid(q.myAnswer) && normalizedLetter(q.correctAnswer) === normalizedLetter(q.myAnswer);
+  if (!correct) return 'keep';
+  return (Number(q.seconds) || 0) >= REVIEW_SLOW_SECONDS ? 'keep' : 'filter';
 }
 function canonical(q, paper = '') {
   const split = splitQuestionText(q.stem || '');
@@ -31,10 +47,11 @@ function canonical(q, paper = '') {
   });
   return { ...q, stem: split.stem, paper: q.paper || paper, module: q.module || '', point: q.point || '', options: options.some(Boolean) ? options : split.options,
     correctAnswer: answer(q.correctAnswer || split.correctAnswer), myAnswer: answer(q.myAnswer || split.myAnswer), sourceExplanation: q.sourceExplanation || split.sourceExplanation,
+    seconds: Number(q.seconds) || 0,
     material: q.material || '', qno: String(q.qno || ''), warnings: ['自动识别的模块、考点、题号与材料归属，请对照原题核对。', ...(q.optMissing ? [`文本层缺少选项 ${q.optMissing}，请核对原图。`] : [])] };
 }
-export const questionColumnFields = {stem:'题干',material:'材料',optionA:'选项 A',optionB:'选项 B',optionC:'选项 C',optionD:'选项 D',correctAnswer:'正确答案',myAnswer:'原作答',module:'模块',point:'考点',paper:'来源／套卷',qno:'题号',cause:'错因',trap:'坑点',notes:'笔记',sourceUrl:'题源链接'};
-const columnAliases = {题干:'stem',题目:'stem',题目内容:'stem',材料:'material',共享材料:'material',模块:'module',考点:'point',来源:'paper',套卷:'paper',试卷:'paper',题号:'qno',正确答案:'correctAnswer',参考答案:'correctAnswer',答案:'correctAnswer',我的答案:'myAnswer',你的答案:'myAnswer',原作答:'myAnswer',错因:'cause',坑点:'trap',笔记:'notes',备注:'notes',题源链接:'sourceUrl'};
+export const questionColumnFields = {stem:'题干',material:'材料',optionA:'选项 A',optionB:'选项 B',optionC:'选项 C',optionD:'选项 D',correctAnswer:'正确答案',myAnswer:'原作答',module:'模块',point:'考点',paper:'来源／套卷',qno:'题号',cause:'错因',trap:'坑点',notes:'笔记',sourceUrl:'题源链接',seconds:'用时(秒)'};
+const columnAliases = {题干:'stem',题目:'stem',题目内容:'stem',材料:'material',共享材料:'material',模块:'module',考点:'point',来源:'paper',套卷:'paper',试卷:'paper',题号:'qno',正确答案:'correctAnswer',参考答案:'correctAnswer',答案:'correctAnswer',我的答案:'myAnswer',你的答案:'myAnswer',原作答:'myAnswer',错因:'cause',坑点:'trap',笔记:'notes',备注:'notes',题源链接:'sourceUrl',用时:'seconds',耗时:'seconds',做题用时:'seconds','用时(秒)':'seconds','耗时(秒)':'seconds','用时（秒）':'seconds','耗时（秒）':'seconds'};
 const columnField = header => columnAliases[header] || (/^(?:选项)?[ABCD]$/.test(header) ? `option${header.at(-1)}` : Object.hasOwn(questionColumnFields,header) ? header : '');
 function delimitedRows(text) {
   const separator = text.includes('\t') ? '\t' : ',', rows = [], row = [];

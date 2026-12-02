@@ -1,6 +1,7 @@
 import { TOPIC_CATALOG } from './content-catalog.mjs';
 import { REVIEW_GUIDES } from './review-guides.mjs';
 import { ZL_METHOD_CARDS } from './pedagogy/lib-ziliao.mjs';
+import { normalizePageSize, pageSizeSelect } from './collection-filters.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label={topic:'知识要点',steps:'题型走查',formula:'公式与速算'};
@@ -117,7 +118,7 @@ export function methodKnowledgeHTML(module=''){
 export function bindMethodKnowledge(host,{questions=()=>[],canApply=()=>false,onUse=()=>{},onQuestion=()=>{}}={}){
   const el=host.querySelector('.kb-library');if(!el)return;
   const tree=el.querySelector('[data-kb-tree]'),reader=el.querySelector('[data-kb-reader]'),query=el.querySelector('[data-rw-method-search]'),kind=el.querySelector('[data-kb-kind]'),source=el.querySelector('[data-rw-method-source]'),section=el.querySelector('[data-rw-method-section]'),loading=el.querySelector('[data-kb-loading]');
-  let module=el.dataset.module,selected='',current=[],page=1,loadingTimer=0;const opened=new Set();
+  let module=el.dataset.module,selected='',current=[],page=1,size=10,loadingTimer=0;const opened=new Set();
   const criteria=()=>({module,kind:kind.value,source:source.value,section:section.value,query:query.value});
   const options=(select,values,title)=>{const previous=select.value;select.replaceChildren(new Option(title,''),...values.map(v=>new Option(v,v)));if(values.includes(previous))select.value=previous;};
   // Status hint only: final content is rendered synchronously, so no async race is possible.
@@ -140,8 +141,8 @@ export function bindMethodKnowledge(host,{questions=()=>[],canApply=()=>false,on
   }
   function showOverview(){
     if(query.value.trim()){
-      const total=current.length,pages=Math.max(1,Math.ceil(total/20));page=Math.max(1,Math.min(page,pages));
-      reader.innerHTML=`<div class="kb-reader-heading"><small>搜索结果 · 保留知识路径</small><h3>${esc(query.value)}</h3><p class="kb-result-summary">共 ${total} 条内容 · 第 ${page} / ${pages} 页</p></div><div class="kb-search-results">${current.slice((page-1)*20,page*20).map(e=>`<div class="kb-result-card"><p class="kb-result-path">${esc([e.module,e.family,e.section].join(' / '))}</p>${entryButton(e)}<small class="kb-result-source">${esc(e.source)} · ${label[e.kind]}</small></div>`).join('')}</div><div class="word-pagination"><button class="btn secondary" type="button" data-kb-page="-1" ${page===1?'disabled':''}>上一页</button><span class="kb-page-current">第 ${page} / ${pages} 页</span><button class="btn secondary" type="button" data-kb-page="1" ${page===pages?'disabled':''}>下一页</button><span class="kb-page-total">共 ${total} 条 · 当前第 ${page} 页</span><div class="kb-page-numbers">${pageNumbers(page,pages)}</div></div>`;
+      const total=current.length,pages=Math.max(1,Math.ceil(total/size));page=Math.max(1,Math.min(page,pages));
+      reader.innerHTML=`<div class="kb-reader-heading"><small>搜索结果 · 保留知识路径</small><h3>${esc(query.value)}</h3><p class="kb-result-summary">共 ${total} 条内容 · 第 ${page} / ${pages} 页</p></div><div class="kb-search-results">${current.slice((page-1)*size,page*size).map(e=>`<div class="kb-result-card"><p class="kb-result-path">${esc([e.module,e.family,e.section].join(' / '))}</p>${entryButton(e)}<small class="kb-result-source">${esc(e.source)} · ${label[e.kind]}</small></div>`).join('')}</div><div class="word-pagination"><button class="btn secondary" type="button" data-kb-page="-1" ${page===1?'disabled':''}>上一页</button><span class="kb-page-current">第 ${page} / ${pages} 页</span><button class="btn secondary" type="button" data-kb-page="1" ${page===pages?'disabled':''}>下一页</button><span class="kb-page-total">共 ${total} 条 · 当前第 ${page} 页</span><div class="kb-page-numbers">${pageNumbers(page,pages)}</div>${pageSizeSelect('data-kb-page-size',size)}</div>`;
       return;
     }
     reader.innerHTML=`<div class="kb-reader-heading"><small>先看全貌 · 再沿分支深入</small><h3>${module||'行测方法'}知识脉络</h3><p>点击一个分支，展开它的章节与考点。每条知识都能回到所属目录。</p></div><div class="kb-map"><strong class="kb-map-root">${module||'行测方法'}</strong><div class="kb-map-branches">${(module?[...new Set(current.map(e=>e.family))]:KNOWLEDGE_MODULES.filter(m=>current.some(e=>e.module===m))).map(name=>{const rows=current.filter(e=>module?e.family===name:e.module===name);return `<button type="button" class="kb-branch-card" data-kb-path="${esc(name)}"><span>${esc(name)}</span><small>${rows.length} 条内容</small></button>`;}).join('')}</div></div><div data-kb-branch-content></div><p class="kb-tip">阅读方法后回到自己的题目：独立重做，再检查识别信号和适用条件。看过方法不计作掌握。</p>`;
@@ -164,6 +165,7 @@ export function bindMethodKnowledge(host,{questions=()=>[],canApply=()=>false,on
     module='';query.value='';kind.value='';source.value='';section.value='';page=1;opened.clear();updateOptions();render();
   }
   query.oninput=()=>{page=1;render();};kind.onchange=()=>{updateOptions();page=1;render();};source.onchange=()=>{updateOptions();page=1;render();};section.onchange=()=>{page=1;render();};
+  el.addEventListener('change',event=>{if(event.target.matches('[data-kb-page-size]')){size=normalizePageSize(event.target.value);page=1;showOverview();flashLoading();reader.scrollTop=0;}});
   tree.addEventListener('toggle',event=>{const d=event.target;if(d.dataset.kbFolder){if(d.open)opened.add(d.dataset.kbFolder);else opened.delete(d.dataset.kbFolder);}},true);
   el.addEventListener('click',event=>{
     const b=event.target.closest('button');if(!b)return;

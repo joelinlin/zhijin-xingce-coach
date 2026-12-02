@@ -17,26 +17,26 @@ async function route(name){await page.goto(`${base}/#${name}`,{waitUntil:'networ
 async function search(selector,value){await page.locator(selector).fill(value);await page.waitForTimeout(250);}
 async function noOverflow(){await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const dimensions=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,wide:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width&&r.right>innerWidth+1;}).slice(0,8).map(el=>({tag:el.tagName,cls:el.className,width:el.getBoundingClientRect().width}))}));assert.ok(dimensions.scroll<=dimensions.width+1,JSON.stringify(dimensions));}
 try{
-  await route('records');assert.equal(await page.locator('tbody tr').count(),12);
-  await page.locator('[data-action="records-page"]').last().click();await page.locator('[data-action="records-page"]').last().click();assert.equal(await page.locator('tbody tr').count(),1);
-  await page.locator('#record-filter').selectOption('资料分析');assert.equal(await page.locator('tbody tr').count(),12);
+  await route('records');assert.equal(await page.locator('tbody tr').count(),10);
+  await page.locator('[data-action="records-page"]').last().click();await page.locator('[data-action="records-page"]').last().click();assert.equal(await page.locator('tbody tr').count(),5);
+  await page.locator('#record-filter').selectOption('资料分析');assert.equal(await page.locator('tbody tr').count(),10);
   await page.locator('[data-record-filter="familiarity"]').selectOption('repeat');await page.getByText('没有符合条件的训练',{exact:true}).waitFor();
   await page.locator('[data-action="records-reset"]').first().click();await search('#record-query','训练 24');assert.equal(await page.locator('tbody tr').count(),1);
   await page.locator('[data-record-filter="from"]').fill('2026-11-29');await page.getByText('没有符合条件的训练',{exact:true}).waitFor();
   await page.locator('[data-action="records-reset"]').first().click();
-  await route('review');await page.locator('[data-action="review-tab"][data-tab="legacy"]').click();assert.equal(await page.locator('[data-action="select-legacy"]').count(),12);
+  await route('review');await page.locator('[data-action="review-tab"][data-tab="legacy"]').click();assert.equal(await page.locator('[data-action="select-legacy"]').count(),10);
   await page.locator('[data-action="legacy-page"]').last().click();await page.locator('[data-action="select-legacy"]').last().click();
-  await page.locator('[data-original-filter="module"]').selectOption('判断推理');assert.equal(await page.locator('[data-action="select-legacy"]').count(),12);assert.doesNotMatch(await page.locator('.review-detail').innerText(),/验收原题 24/);
+  await page.locator('[data-original-filter="module"]').selectOption('判断推理');assert.equal(await page.locator('[data-action="select-legacy"]').count(),10);assert.doesNotMatch(await page.locator('.review-detail').innerText(),/验收原题 24/);
   await page.locator('[data-original-filter="status"]').selectOption('待复盘');await page.getByText('没有符合条件的原题',{exact:true}).waitFor();
   assert.equal(await page.locator('.review-detail [data-action="study:original"]').count(),0);
   await page.locator('[data-action="originals-reset"]').first().click();await search('#review-query','万元 25');assert.equal(await page.locator('[data-action="select-legacy"]').count(),1);
-  await page.locator('[data-action="review-tab"][data-tab="actions"]').click();assert.equal(await page.locator('[data-action="edit-review"]').count(),12);
-  await page.locator('[data-action="actions-page"]').last().click();await page.locator('[data-action="actions-page"]').last().click();assert.equal(await page.locator('[data-action="edit-review"]').count(),1);
+  await page.locator('[data-action="review-tab"][data-tab="actions"]').click();assert.equal(await page.locator('[data-action="edit-review"]').count(),10);
+  await page.locator('[data-action="actions-page"]').last().click();await page.locator('[data-action="actions-page"]').last().click();assert.equal(await page.locator('[data-action="edit-review"]').count(),5);
   await page.locator('[data-action-filter="module"]').selectOption('资料分析');await page.locator('[data-action-filter="status"]').selectOption('diagnose');await page.getByText('没有符合条件的动作',{exact:true}).waitFor();
   await page.locator('[data-action="actions-reset"]').first().click();await search('#action-query','考点 24');assert.equal(await page.locator('[data-action="edit-review"]').count(),1);
-  await page.locator('[data-action="study:personal-words"]').click();assert.equal(await page.locator('.lc-card').count(),12);
-  await page.locator('[data-learning="page"]').last().click();await page.locator('[data-learning="page"]').last().click();assert.equal(await page.locator('.lc-card').count(),1);
-  await page.locator('[data-lc-category]').selectOption('实词·程度');assert.equal(await page.locator('.lc-card').count(),12);
+  await page.locator('[data-action="study:personal-words"]').click();assert.equal(await page.locator('.lc-card').count(),10);
+  await page.locator('[data-learning="page"]').last().click();await page.locator('[data-learning="page"]').last().click();assert.equal(await page.locator('.lc-card').count(),5);
+  await page.locator('[data-lc-category]').selectOption('实词·程度');assert.equal(await page.locator('.lc-card').count(),10);
   await page.locator('[data-lc-scope]').selectOption('remembered');assert.match(await page.locator('[data-lc-list]').innerText(),/没有符合条件/);
   await page.locator('[data-learning="reset"]').click();await search('[data-lc-search]','词语 24');assert.equal(await page.locator('.lc-card').count(),1);
   await page.locator('[data-learning="edit"]').click();await page.locator('[name="category"]').fill('成语·地方条件');await page.locator('#learning-card-form [type="submit"]').click();await page.locator('[data-lc-search]').waitFor();assert.equal(await page.locator('[data-lc-search]').inputValue(),'词语 24');assert.match(await page.locator('.lc-card').innerText(),/成语·地方条件/);

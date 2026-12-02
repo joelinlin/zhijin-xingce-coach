@@ -368,6 +368,23 @@ test('v1迁移保留原数据与附加字段，不补造耗时或完整组确认
   assert.deepEqual(migrateState(result), result);
 });
 
+test('老v2备份缺失新增字段时迁移兜底，避免运行时裸读写崩溃', () => {
+  const oldV2 = { version: 2, profile: structuredClone(profile), records: [], exam: 'hainan' };
+  const result = migrateState(oldV2);
+  assert.deepEqual(result.historyRemoved, {});
+  assert.deepEqual(result.verified, {});
+  assert.deepEqual(result.completed, {});
+  assert.deepEqual(result.reviews, []);
+  assert.deepEqual(result.reviewDrafts, {});
+  assert.deepEqual(validateBackup(result), []);
+  assert.deepEqual(migrateState(result), result);
+  // 复现线上崩溃场景：无守卫写入 historyRemoved 与 verified 不再抛错
+  result.historyRemoved['r1'] = new Date().toISOString();
+  result.verified['r1'] = { module: '政治理论' };
+  result.completed['t1'] = true;
+  assert.ok(result.historyRemoved['r1']);
+});
+
 test('v2备份不能把缺失标准、非法复盘关联或错误记录类型悄悄补成可验收证据', () => {
   for (const overrides of [{ reviews: null }, { reviews: [review({ recordId: 'missing' })] },
     { records: [record({ ruleVersion: undefined })] }, { records: [record({ complete: undefined })] },

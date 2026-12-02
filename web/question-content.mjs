@@ -4,6 +4,7 @@ export const plainText = value => typeof value === 'string' ? value.trim()
   : value && typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${key}：${plainText(item)}`).join('\n')
   : '';
 const text = plainText;
+export const materialLikely = (module, stem) => module === '资料分析' || /(?:根据|阅读)(?:下[列面述]|以下).*?(?:材料|图表|表格)|(?:以下|下列|上[述表图]|右[图表]|左[图表])(?:材料|柱状图|折线图|饼图|表格|图表)|材料中/.test(text(stem || ''));
 const unique = values => [...new Set(values.filter(value => typeof value === 'string' && value.trim()))];
 const imageValues = value => typeof value === 'string' ? [value] : Object.values(value || {});
 const meaningful = value => Boolean(text(value)) && !/^(?:图片题|截图题|题干待补|待补充|见图片|见原图)[。.]?$/.test(text(value));
@@ -27,7 +28,7 @@ export function resolveQuestionContent(raw, question) {
   const fullMaterial = wholeConfirmed && coverage.material === true;
   const missing = [];
   const materialRequired = typeof q.materialRequired === 'boolean' ? q.materialRequired
-    : Boolean(ref || materialText || materialIds.length || q.module === '资料分析' || /(?:根据|阅读)(?:下[列面述]|以下).*?(?:材料|图表|表格)|(?:以下|下列|上[述表图]|右[图表]|左[图表])(?:材料|柱状图|折线图|饼图|表格)|材料中/.test(text(q.stem)));
+    : Boolean(ref || materialText || materialIds.length) || materialLikely(q.module, q.stem);
   const materialAvailable = meaningful(materialText) || safe && materialIds.some(exists) || fullMaterial;
   const stemAvailable = meaningful(q.stem) || safe && stemIds.some(exists) || fullStem;
   if (materialRequired && !materialAvailable) missing.push(ref && !shared ? '关联材料未找到，请重新选择或补充材料' : '缺少本题需要的材料文字或材料图');

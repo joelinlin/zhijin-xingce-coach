@@ -124,18 +124,18 @@ try {
     await navigate('practice');
     const counts = await page.locator('.metric-value').allTextContents();
     assert.deepEqual(counts.slice(0, 2), [String(expectedPending), String(expectedDue)]);
-    selected = getReviewQueue(original, date, { status: 'due' }).slice(0, 12).find(({ question: q }) => q.stage === 2 && original._images[q.materialImageId || q.stemImageId] && /^[ABCD]$/.test(q.correctAnswer))?.question;
+    selected = getReviewQueue(original, date, { status: 'due' }).slice(0, 10).find(({ question: q }) => q.stage === 2 && original._images[q.materialImageId || q.stemImageId] && /^[ABCD]$/.test(q.correctAnswer))?.question;
     assert.ok(selected, 'Fixture needs a visible stage-2 question with original image and known answer');
   });
   await step('queue pagination exposes every question and point filtering preserves queue totals', async () => {
     await page.locator('[name="queue-mode"]').selectOption('all');
     const seen = new Set();
-    for (let i = 0; i < Math.ceil(original.wrongQuestions.length / 12); i++) {
+    for (let i = 0; i < Math.ceil(original.wrongQuestions.length / 10); i++) {
       const ids = await page.locator('.queue-list [data-action="study:original"]').evaluateAll(buttons => buttons.map(button => button.dataset.id));
-      assert.ok(ids.length <= 12);
+      assert.ok(ids.length <= 10);
       for (const id of ids) { assert.ok(!seen.has(id), 'Pagination repeated a question');seen.add(id); }
       const next = action('queue-page').filter({ hasText: '下一页' });
-      if (i + 1 < Math.ceil(original.wrongQuestions.length / 12)) { assert.equal(await next.isDisabled(), false);await next.click(); }
+      if (i + 1 < Math.ceil(original.wrongQuestions.length / 10)) { assert.equal(await next.isDisabled(), false);await next.click(); }
       else assert.equal(await next.isDisabled(), true);
     }
     assert.equal(seen.size, original.wrongQuestions.length, 'Some archived questions cannot be reached through pagination');

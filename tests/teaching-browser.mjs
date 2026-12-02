@@ -25,16 +25,16 @@ try{
   assert.equal(await page.locator('.rw-module-steps').count(),0);assert.equal(await page.locator('.rw-method-explorer').count(),0);
   await page.locator('[data-redo="answer"][data-answer="B"]').click();await page.locator('[name="mode"]').selectOption('independent');await page.locator('[name="reason"]').fill('我误把主体与所属机构当作相同关系。');await redo('commit').click();
   await page.locator('[data-guide="analogy"]').waitFor();assert.equal(await page.locator('.rw-step-list > li').count(),4);
-  assert.match(await page.locator('.rw-guide-standard').innerText(),/一级关系.*二级辨析/s);assert.ok(await page.locator('[name="step_relation2"]').isVisible());
+  assert.match(await page.locator('.rw-guide-standard').innerText(),/一级关系.*二级辨析/s);assert.ok(await page.locator('[name="fault"]').isVisible());assert.equal(await page.locator('[name^="step_"]').count(),0);
+  assert.match(await page.locator('.rw-tally').innerText(),/正字落点/);assert.match(await page.locator('.rw-tally').innerText(),/尚无错因记录/);
  });
  await step('subtype switching restores evidence and does not reuse argument requirements for translation',async()=>{
-  await page.locator('[name="step_sentence"]').fill('医生使用听诊器开展工作。');
+  await page.locator('[name="fault"]').fill('医生使用听诊器开展工作，主体是人不是机构。');
   await page.locator('[data-redo="topic"][data-topic="翻译推理与集合"]').click();await page.locator('[data-guide="translate"]').waitFor();
   assert.match(await page.locator('.rw-step-list').innerText(),/逆否关系/);assert.equal(await page.locator('[name="step_claim"]').count(),0);
-  await page.locator('[data-redo="topic"][data-topic="类比推理"]').click();assert.equal(await page.locator('[name="step_sentence"]').inputValue(),'医生使用听诊器开展工作。');
-  await page.locator('[name="step_relation2"]').fill('对应关系中，题干为职业使用工具，不是机构包含人员。');
+  await page.locator('[data-redo="topic"][data-topic="类比推理"]').click();assert.equal(await page.locator('[name="fault"]').inputValue(),'医生使用听诊器开展工作，主体是人不是机构。');
   await page.locator('[data-guide="analogy"]').scrollIntoViewIfNeeded();await page.screenshot({path:`${artifacts}/ipad-review.png`});
-  await redo('pause').first().click();await open();assert.match(await page.locator('[name="step_relation2"]').inputValue(),/职业使用工具/);
+  await redo('pause').first().click();await open();assert.match(await page.locator('[name="fault"]').inputValue(),/主体是人/);
  });
  await step('inline method handbook filters, opens steps and carries a method into the review',async()=>{
   await page.locator('.rw-method-compare > summary').click();await redo('methods-inline').click();
@@ -49,7 +49,13 @@ try{
   await page.locator('[name="cause"]').selectOption({index:1});await page.locator('[name="calcCause"]').selectOption({index:1});
   await page.locator('[name="fault"]').fill('将工具对应关系误判成机构包含关系。');await page.locator('[name="nextAction"]').fill('看到职业与器物，先造使用关系句，再比较工具与机构两个维度。');await redo('save').click();
   await until(async()=>(await store.get('local-user','legacy')).archive.reviewRecords.length===1);
-  const saved=(await store.get('local-user','legacy')).archive;assert.equal(saved.wrongQuestions[0].workbenchReview.fields.chosenMethod,'类比推理');assert.match(saved.reviewRecords[0].process.step_relation2,/职业使用工具/);assert.equal(saved.reviewRecords[0].preAnswerEvidence.reason,'我误把主体与所属机构当作相同关系。');
+  const saved=(await store.get('local-user','legacy')).archive;assert.equal(saved.wrongQuestions[0].workbenchReview.fields.chosenMethod,'类比推理');assert.match(saved.reviewRecords[0].process.fault,/机构包含关系/);assert.equal(saved.reviewRecords[0].preAnswerEvidence.reason,'我误把主体与所属机构当作相同关系。');
+ });
+ await step('cause tally counts each review and flags a cause once it fills a full zheng',async()=>{
+  await open();await page.locator('[data-redo="answer"][data-answer="B"]').click();await page.locator('[name="mode"]').selectOption('independent');await page.locator('[name="reason"]').fill('仍然误判主体与机构关系。');await redo('commit').click();
+  const tally=page.locator('.rw-tally');await tally.waitFor();assert.match(await tally.innerText(),/（1次）/);
+  await page.locator('[name="calcCause"]').selectOption({index:1});assert.equal(await tally.locator('li.current').count(),1);
+  await redo('pause').first().click();
  });
  await step('standalone knowledge preserves all sources, filters and empty search',async()=>{
   await page.locator('[data-action="study:methods"]').click();const explorer=page.locator('.rw-method-explorer');assert.equal(await explorer.locator('[data-method-use]').count(),0);assert.match(await explorer.locator('[data-rw-search-status]').innerText(),/400 条内容/);

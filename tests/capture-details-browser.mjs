@@ -43,6 +43,8 @@ try {
   await page.locator('#capture-import-preview').waitFor();
   assert.equal(await page.locator('textarea[name^="material:"]').count(),1);
   await page.locator('summary').filter({hasText:'共享材料：'}).click();await page.locator('[name="material:0"]').fill('统一修正的材料');
+  // 导入复盘过滤默认开启：答对且无用时记录的题会被过滤，这里取消勾选以验证不过滤路径
+  await page.locator('[name="filterAnswered"]').uncheck();
   await page.locator('[name="confirmed"]').check();await page.locator('#capture-import-preview [type="submit"]').click();
   await page.waitForFunction(()=>raw.wrongQuestions.length===4);
   const added=await page.evaluate(()=>raw.wrongQuestions.slice(2));assert.ok(added.every(q=>q.material==='统一修正的材料'));assert.equal(added[0].myAnswer,added[0].correctAnswer);

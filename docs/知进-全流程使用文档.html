@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知进 · 全流程使用文档（附截图）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1e7;color:#263d31;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.85}
+main{max-width:1080px;margin:36px auto;background:#fffefa;border:1px solid #d7e1cf;padding:52px 62px;border-radius:22px;box-shadow:0 15px 65px rgba(35,64,45,.06)}
+h1{font-family:"Songti SC",serif;font-size:2.1rem;margin:.2em 0 .4em}
+h2{font-family:"Songti SC",serif;font-size:1.5rem;margin:2.4em 0 .7em;padding-bottom:.3em;border-bottom:2px solid #dfe8d8}
+h3{font-size:1.12rem;margin:1.6em 0 .5em;color:#2c5a3c}
+p,li{font-size:.98rem}
+.kicker{color:#557d5c;font-size:13px;letter-spacing:3px}
+.sub{color:#66806d;margin:.2em 0 1.6em}
+img{width:100%;max-width:960px;border:1px solid #d7e1cf;border-radius:12px;display:block;margin:14px 0 6px;box-shadow:0 4px 20px rgba(35,64,45,.06)}
+figcaption{font-size:.84rem;color:#6d8a72;margin-bottom:18px}
+table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:.92rem}
+th,td{border:1px solid #d7e1cf;padding:9px 12px;text-align:left;vertical-align:top}
+th{background:#f1f6ec;color:#335c40;white-space:nowrap}
+code{background:#f1f6ec;padding:1px 6px;border-radius:4px;font-size:.9em}
+.flow{background:#f6f9f2;border-left:4px solid #6f9c74;padding:12px 18px;border-radius:0 10px 10px 0;margin:10px 0 18px}
+.flow b{color:#335c40}
+.toc{columns:2;column-gap:36px;font-size:.94rem}
+.toc a{color:#335c40;text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.hint{background:#fff7e6;border:1px solid #f2d9a0;padding:10px 16px;border-radius:10px;font-size:.9rem}
+</style>
+<body>
+<main>
+<div class="kicker">ZHIJIN · STUDY COACH</div>
+<h1>知进 · 全流程使用文档</h1>
+<p class="sub">覆盖从「补题 → 导入 → 核对 → 重做 → 归因 → 统计 → 验收」的完整链路。每一步都写明<span class="flow" style="display:inline;padding:1px 8px"><b>输入</b> → <b>程序处理</b> → <b>输出</b></span>，并附真实页面截图。</p>
+
+<h2>目录</h2>
+<div class="toc">
+<a href="#s1">1. 首次进入与页面总览</a><br>
+<a href="#s2">2. 补充原题（单题）</a><br>
+<a href="#s3">3. 批量导入复盘题目</a><br>
+<a href="#s4">4. 历史记录核对（两步流程）</a><br>
+<a href="#s5">5. 导入复盘过滤规则</a><br>
+<a href="#s6">6. 练习室与复习队列</a><br>
+<a href="#s7">7. 独立重做与归因</a><br>
+<a href="#s8">8. 归因统计（次数看板）</a><br>
+<a href="#s9">9. 训练记录与周验收</a><br>
+<a href="#s10">10. 方法库 / 词库 / 基本功</a><br>
+<a href="#s11">11. 备份、同步与历史恢复</a><br>
+<a href="#s12">12. 删除与数据关联同步</a><br>
+</div>
+
+<h2 id="s1">1. 首次进入与页面总览</h2>
+<figure><img src="screenshots/01-home.png" alt="首页"><figcaption>图 1 · 今日训练首页：目标、今日任务与入口</figcaption></figure>
+<div class="flow"><b>输入：</b>顶部选择考试类型（如海南省考），在「学习设置」填考试日期、目标分与卷型预算。<br>
+<b>程序处理：</b>按卷型和时间预算生成今日任务清单，计算同口径整卷证据数。<br>
+<b>输出：</b>首页显示整卷目标、作答预算、今日任务（开始 / 记录反馈）。</div>
+<p>左侧导航：<b>今日训练 / 训练记录 / 全题复盘 / 模考战术 / 周验收</b> 为主流程；底部「备份学习数据」进入学习设置，含练习室、历史线索、错因与训练统计等入口。</p>
+
+<h2 id="s2">2. 补充原题（单题）</h2>
+<figure><img src="screenshots/08-add-question.png" alt="补充原题表单"><figcaption>图 2 · 补充原题单题表单：识别、模块-考点联动、材料初判</figcaption></figure>
+<div class="flow"><b>输入：</b>练习室点「新增题目／截图」→ 粘贴题目文本、上传单题截图或 PDF；可手动填题干、四个选项、答案、模块、考点。<br>
+<b>程序处理：</b>① 识别文本与图片（OCR）自动拆出题干与 A–D；② 按题干初判模块与考点；③ <b>模块-考点联动</b>：切换模块即刷新分组考点下拉，原考点若不属于新模块则重置；④ 初判是否需要材料（资料分析 / 含「根据以下材料」等关键词自动提示并预填「需要材料」）；⑤「重新识别分类」可随时按题干重跑识别。<br>
+<b>输出：</b>保存后题目进入「待重做」，独立作答前不显示旧笔记与方法；材料、题面、选项的完整度决定能否通过关卡。</div>
+<p class="hint">提示：材料区默认折叠不是“不需要材料”的最终结论——程序初判只是提示，人工可展开补充并勾选核对。题面完整度仍需你确认。</p>
+
+<h2 id="s3">3. 批量导入复盘题目</h2>
+<div class="flow"><b>输入：</b>练习室 / 学习设置点「批量添加题目」→ 上传多张截图、PDF、表格（CSV/XLSX）或粘贴文本 → 表格场景先做列映射。<br>
+<b>程序处理：</b>① 自动识别每题的题干、四个选项、答案与模块-考点归类；② 自动判断是否需要材料：<b>题干与四选项完整且不需要材料的题，材料填写区自动折叠跳过</b>，需要材料的题才展开；③ 每题标注「程序判定：题面完整 · 材料已跳过 / 需补材料 / 题面待核对」；④ 模块筛选 + 关键词搜索，可全选/取消筛选结果；⑤ 每题可「重新识别分类」、修边补图、合并共享材料。<br>
+<b>输出：</b>勾选保存后进入复习队列；未填答案的题标为待核对，不推进关卡。</div>
+<p class="hint">导入提速要点：完整题不用逐题填材料；需要材料的题集中在共享材料区核对一次，再按题勾选关联即可。</p>
+
+<h2 id="s4">4. 历史记录核对（固定两步流程）</h2>
+<figure><img src="screenshots/03-history.png" alt="历史线索页面"><figcaption>图 3 · 历史线索：程序归类标识、模块筛选、套卷筛选、批量删除</figcaption></figure>
+<figure><img src="screenshots/07-verify-modal.png" alt="核对弹窗"><figcaption>图 4 · 核对弹窗：第 1 步题面与归类、第 2 步错因，支持粘贴/图片识别</figcaption></figure>
+<div class="flow"><b>输入：</b>学习设置点「核对 805 条历史线索」→ 用关键词、模块分类、<b>套卷导入名称</b>筛选 → 点「第 1 步 · 核对」。<br>
+<b>程序处理：</b>① 按题干初判是否需补材料、归类模块-考点（可修正）；② 从原文本识别题干与选项预填；③ 粘贴完整题干到输入框点「识别题干与选项」自动拆分；④ 粘贴单题截图或选图片文件可 OCR 补全；⑤ 错因候选随模块-考点联动；⑥ <b>未全部核对完不允许进入诊断</b>（固定先核对后诊断）。<br>
+<b>输出：</b>核对结果写入并标注「已核对」；问题诊断基于核对后的题面、模块、考点、错因生成；勾选删除后同步清除关联核对结果与筛选计数。</div>
+
+<h2 id="s5">5. 导入复盘过滤规则</h2>
+<div class="flow"><b>输入：</b>批量核对界面的「导入复盘过滤」勾选框（默认开启）。<br>
+<b>程序处理：</b>普通答对且耗时低于 90 秒（1.5 分钟）的题自动跳过；<b>答错题、未作答、答对但耗时 ≥ 90 秒的题保留</b>。耗时从表格「用时」列或「用时1分30秒」等文本解析。<br>
+<b>输出：</b>保存后提示过滤数量；关闭勾选框可收进全部题。</div>
+
+<h2 id="s6">6. 练习室与复习队列</h2>
+<figure><img src="screenshots/02-practice.png" alt="练习室"><figcaption>图 5 · 练习室：复习范围、模块/考点/错因筛选与入口</figcaption></figure>
+<div class="flow"><b>输入：</b>选择复习范围（到期复习 / 待复盘 / 反复出错 / 错题重刷 / 全部），按模块、考点、错因筛选。<br>
+<b>程序处理：</b>按间隔复习状态与筛选条件生成队列，每页固定条数，支持翻页与每页数量切换（10/50/100/500/1000）。<br>
+<b>输出：</b>「开始本组 5 题」进入独立重做；可编辑原题、补录选项图片、PDF 裁切修正、错题重刷。</div>
+
+<h2 id="s7">7. 独立重做与归因</h2>
+<div class="flow"><b>输入：</b>点「独立复习 / 独立重刷」进入工作台 → 隐藏答案与旧笔记，在材料/题干上圈画，选择 A–D 并填关键依据 → 点「提交本次答案，再归因」。<br>
+<b>程序处理：</b>提交后冻结答案与用时，才揭晓标准答案、旧笔记与方法；按本轮表现判断关卡推进（答对且能复述才升级，猜对/记忆命中不算独立通过）；错、慢、猜对或未确定归因可暂存待诊断。<br>
+<b>输出：</b>更新原题关卡与复习日期，写入复盘日志；归因结果供错因统计与改进动作使用。</div>
+
+<h2 id="s8">8. 归因统计（次数看板）</h2>
+<figure><img src="screenshots/04-causes.png" alt="归因统计"><figcaption>图 6 · 归因统计：6 项次数指标 + 高频错因排序表</figcaption></figure>
+<figure><img src="screenshots/09-causes-insights.png" alt="统计与导出"><figcaption>图 7 · 分模块统计与分类导出</figcaption></figure>
+<div class="flow"><b>输入：</b>练习室或侧栏点「错因与训练统计」；进阶点「分模块统计与分类导出」设置日期、模块、状态、考点与错因筛选。<br>
+<b>程序处理：</b>按题数与次数分别聚合：归类题数、复盘次数、归因待核对、关联题期内答错次数、明确同错因失败次数、独立复发题数；高频错因按失败次数排序；重复作答编号已排除。<br>
+<b>输出：</b>次数看板、模块卡片、纠正进展次数与多张分类导出表（模块汇总 / 考点汇总 / 错因明细 / 习惯 / 统计口径）。</div>
+<p class="hint">口径：错题占比不等于考点错误率；「明确同错因」要求日志写明相同一级与二级原因；「通过」仅指符合事先条件的本组新题验证。</p>
+
+<h2 id="s9">9. 训练记录与周验收</h2>
+<figure><img src="screenshots/05-records.png" alt="训练记录"><figcaption>图 8 · 训练记录：按模块筛选、分页、每页数量</figcaption></figure>
+<div class="flow"><b>输入：</b>记录整卷或分组训练（来源、日期、模块、题量、正确数、用时），上传粉笔报告可解析。<br>
+<b>程序处理：</b>按考试类型与筛选条件展示记录，按同口径整卷证据评估目标分；周验收比较近 7 天与前 7 天的复盘、正确率与新增收题。<br>
+<b>输出：</b>训练记录表、整卷目标进度、周验收报告；异常题可回流收题再独立重做。</div>
+
+<h2 id="s10">10. 方法库 / 词库 / 基本功</h2>
+<figure><img src="screenshots/06-review.png" alt="全题复盘"><figcaption>图 9 · 全题复盘：改进动作与旧复盘资料</figcaption></figure>
+<div class="flow"><b>输入：</b>练习室点「方法库」「成语与实词」「找数基本功」「计算基本功」。<br>
+<b>程序处理：</b>方法库按模块/家族/章节检索并保留知识路径；词库按词语卡片与例句复习；基本功限时出题（找数定位 / 四则计算），识别未完成不计定位达标。<br>
+<b>输出：</b>方法提示与提示卡、词语复习记录、基本功成绩单独统计（不换算行测分数）；未达标题可回流收题。</div>
+
+<h2 id="s11">11. 备份、同步与历史恢复</h2>
+<div class="flow"><b>输入：</b>学习设置 → 登录云端账号 / 立即同步 / 导出学习备份 / 恢复学习备份 / 历史版本恢复 / 上传旧复盘资料。<br>
+<b>程序处理：</b>本机 localStorage 与云数据库双写；冲突时提示先导出本机备份再选云端版本；旧 v1/v2 备份加载时自动补齐缺失字段并校验。<br>
+<b>输出：</b>跨设备同步状态提示、备份文件、历史版本恢复结果；老数据不会因缺新字段被拒载或崩溃。</div>
+<p class="hint">未登录或网络异常时本机暂存；登录后自动补同步。iOS 可用「分享 → 添加到主屏幕」像应用一样打开。</p>
+
+<h2 id="s12">12. 删除与数据关联同步</h2>
+<div class="flow"><b>输入：</b>历史记录页勾选若干题 →「删除所选」→ 二次确认。<br>
+<b>程序处理：</b>写入删除标记，<b>同步清除这些题的核对结果（模块/考点归类、题干、选项、错因）</b>，并刷新筛选、计数与诊断范围；原始导入数据仍保留在备份中可恢复。<br>
+<b>输出：</b>确认提示显示删除条数与清除的核对结果条数；列表中不再出现已删题，全选不含已删项，问题诊断同步更新。</div>
+
+<h2>附录 · 常见问题</h2>
+<table>
+<tr><th>问题</th><th>处理方式</th></tr>
+<tr><td>页面报 Local access only</td><td>部署环境未进入公网模式；重新发布后访问固定链接，服务端在检测到部署端口时自动放行。</td></tr>
+<tr><td>老备份无法读取</td><td>老 v2 数据缺新字段会自动补齐并校验；若提示"现有学习数据无法读取"，先导出备份再恢复。</td></tr>
+<tr><td>模块切换后考点没了</td><td>原考点不属于新模块时会重置为"未选择"，请在新模块的分组下拉中重新选择。</td></tr>
+<tr><td>答对题被过滤掉了</td><td>确认耗时是否低于 90 秒；批量核对界面取消"导入复盘过滤"勾选即可全部收进。</td></tr>
+<tr><td>归因统计次数为 0</td><td>次数基于复盘日志与已核对归因；先完成独立重做与归因提交，再查看统计。</td></tr>
+</table>
+
+<p class="sub" style="margin-top:40px">文档对应的应用版本：全流程共性优化版 · 截图由本地真实浏览器渲染生成，数据为演示样例。</p>
+</main>
+</body>
+</html>

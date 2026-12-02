@@ -1,10 +1,16 @@
 import { prepareLegacyImport } from './legacy-adapter.mjs';
 import { openReminders } from './reminders.mjs';
-import { collectionValues, collectionPage, filterTrainingRecords, filterOriginalQuestions, filterReviewActions } from './collection-filters.mjs';
+import { collectionValues, collectionPage, filterTrainingRecords, filterOriginalQuestions, filterReviewActions, PAGE_SIZES, normalizePageSize, pageSizeSelect } from './collection-filters.mjs';
 import { EXAMS, MODULES, DEFAULT_PROFILE, todayKey, validateRecord, validateProfile, validateBackup, validateReview, assessment, moduleAssessment, paperAssessment, weeklySummary, migrateState } from './engine.mjs';
 import { parseLegacy, loadLegacy, saveLegacy, clearLegacy } from './legacy.mjs';
 import { createStudyFeatures } from './features.mjs';
-import { resolveQuestionContent } from './question-content.mjs';
+import { resolveQuestionContent, materialLikely } from './question-content.mjs';
+import { splitQuestionText } from './question-files.mjs';
+import { detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
+import { reviewCauseOptions } from './redo-workbench.mjs';
+import { recognizeScreenshots } from './ocr.mjs';
+import { topicsForModule, topicGroupsForModule, moduleOfTopic } from './module-topics.mjs';
+import { topicGuideFor } from './topic-review-steps.mjs';
 import { mockDayTasks, comparePaperModules } from './paper-feedback.mjs';
 import { evaluateAction } from './study.mjs';
 import { readHistory, historyStatus, restoreArchiveHistory, createSync, loadArchive, pushArchive, acceptArchiveRemote, setCloudTransport, setCloudActive } from './sync.mjs';
@@ -27,9 +33,10 @@ catch { storageBlocked=true; storageError='现有学习数据无法读取。请�
 let timer=null;
 try { timer=JSON.parse(localStorage.getItem(TIMER_KEY)||'null'); if(timer&&(!Number.isFinite(timer.elapsed)||!Number.isFinite(timer.startedAt)))timer=null; }catch{}
 let legacy=null, legacyLoading=true, legacyError='';
-let history=null, historyError=false, historyPage=1, historyQuery='', historyFilter='all';
-let recordFilter='all', reviewTab='legacy', reviewQuery='', selectedLegacy=null, legacyPage=1;
-let recordPage=1, actionPage=1;
+let history=null, historyError=false, historyPage=1, historyPageSize=10, historyQuery='', historyFilter='all', historyModule='all', historyPaper='all';
+let historySelection=new Set();
+let recordFilter='all', reviewTab='legacy', reviewQuery='', selectedLegacy=null, legacyPage=1, legacyPageSize=10;
+let recordPage=1, recordPageSize=10, actionPage=1, actionPageSize=10;
 const recordFilters={query:'',familiarity:'all',validity:'all',from:'',to:''};
 const originalFilters={module:'all',topic:'all',cause:'all',status:'all'};
 const actionFilters={query:'',module:'all',status:'all',due:'all'};
@@ -62,7 +69,7 @@ const button=(label,action,extra='',kind='secondary')=>`<button class="btn ${kin
 const empty=(title,text,action='')=>`<div class="empty-state">${icon('chart')}<h3>${title}</h3><p>${text}</p>${action}</div>`;
 const metric=(label,value,note)=>`<div class="metric"><span class="metric-label">${label}</span><strong class="metric-value">${value}</strong><span class="metric-note">${note}</span></div>`;
 const header=(eyebrow,title,description,actions='')=>`<div class="page-header"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="page-description">${description}</p></div><div class="header-actions">${actions}</div></div>`;
-const collectionPager=(result,action)=>`<div class="pagination">${button('上一页',action,`data-page="${result.page-1}" ${result.page===1?'disabled':''}`,'secondary small')}<span>第 ${result.page} / ${result.pages} 页 · 共 ${result.total} 条</span>${button('下一页',action,`data-page="${result.page+1}" ${result.page===result.pages?'disabled':''}`,'secondary small')}</div>`;
+const collectionPager=(result,action)=>`<div class="pagination">${button('上一页',action,`data-page="${result.page-1}" ${result.page===1?'disabled':''}`,'secondary small')}<span>第 ${result.page} / ${result.pages} 页 · 共 ${result.total} 条</span>${button('下一页',action,`data-page="${result.page+1}" ${result.page===result.pages?'disabled':''}`,'secondary small')}${pageSizeSelect(`data-page-size="${action}"`,result.size)}</div>`;
 const addButton=button('批量导入报告','study:batch')+button(`${icon('plus')}记录训练`,'record','','primary');
 const field=(label,name,value='',type='text',attrs='')=>`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
 const select=(label,name,items,value)=>`<label class="field"><span>${label}</span><select name="${name}">${options(items,value)}</select></label>`;
@@ -120,7 +127,7 @@ function dailyReminder(){
   return `<section class="notice daily-reminder"><strong>今日复习提醒</strong><p>${due}道待复盘或到期原题。先独立做一小组，再记录具体问题；不要求一次清空。</p><div class="backup-actions">${button('开始原题复习','study:practice','','primary small')}${button('提醒已读','reminder-dismiss','','secondary small')}${button('提醒时间与设备','reminder-settings','','ghost small')}${button('试发系统通知','reminder-notify','','ghost small')}</div><p class="hint">首开提醒与后台推送分别设置。后台推送需服务配置、设备授权并实际试收。</p></section>`;
 }
 function renderRecords(){
-  const result=collectionPage(filterTrainingRecords(state.records,{...recordFilters,exam:state.exam,module:recordFilter}),recordPage);recordPage=result.page;
+  const result=collectionPage(filterTrainingRecords(state.records,{...recordFilters,exam:state.exam,module:recordFilter}),recordPage,recordPageSize);recordPage=result.page;
   const rows=result.items,hasRecords=state.records.some(r=>r.exam===state.exam);
   const filters=`<div class="filters"><input id="record-query" value="${esc(recordFilters.query)}" placeholder="搜索题源、考点或训练笔记" aria-label="搜索训练记录"><select id="record-filter" aria-label="筛选训练模块">${options([['all','全部模块'],...MODULES],recordFilter)}</select><select data-record-filter="familiarity" aria-label="筛选题目熟悉度">${options([['all','全部熟悉度'],...Object.entries(familiarityLabels)],recordFilters.familiarity)}</select><select data-record-filter="validity" aria-label="筛选作答有效性">${options([['all','全部记录'],['valid','有效作答'],['invalid','未有效作答']],recordFilters.validity)}</select><label class="field"><span>开始日期</span><input type="date" data-record-filter="from" value="${esc(recordFilters.from)}" aria-label="训练开始日期"></label><label class="field"><span>结束日期</span><input type="date" data-record-filter="to" value="${esc(recordFilters.to)}" aria-label="训练结束日期"></label>${button('重置筛选','records-reset','','ghost small')}</div>`;
   return header('PRACTICE / 留下完整证据','每一组，都能回看。','全部未见、熟题、混合与未知分开保存；缺少的时间留空。',addButton)+`<section class="card"><div class="card-header"><h2>${result.total} 组训练</h2></div><div class="card-body">${filters}${rows.length?`<div class="table-wrap"><table><thead><tr><th>日期／题源</th><th>表现</th><th>时间与口径</th><th>下一步</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.date)}</strong><small class="source-name">${esc(r.source)}</small><span class="record-module">${esc(r.module)}</span></td><td><strong class="score">${r.module==='整卷模考'?`${number(r.paperScore)} 分`:`${number(pct(r))}%`}</strong><small>${r.correct}/${r.total} · 未答 ${r.unanswered} · 猜答 ${r.guesses}</small></td><td><span>${r.minutes==null?'用时未知':`${number(r.minutes)} 分钟`}</span><small>${familiarityLabels[r.familiarity]} · ${esc(r.difficulty)}</small><span class="pill ${r.validity==='invalid'?'amber':recordPass(r)?'green':'muted'}">${r.validity==='invalid'?'未有效作答':recordPass(r)?'本组联合达标':'保留训练证据'}</span></td><td>${button('查看／编辑','edit-record',`data-id="${esc(r.id)}"`,'ghost small')}${button('全题复盘','review-record',`data-id="${esc(r.id)}"`,'secondary small')}${sourceLink(r)}${r.sourceReportId?button('查看导入原文','study:source-report',`data-id="${esc(r.id)}"`,'ghost small'):''}</td></tr>`).join('')}</tbody></table></div>${collectionPager(result,'records-page')}`:hasRecords?empty('没有符合条件的训练','尝试更换关键词、日期或模块。',button('重置筛选','records-reset')):empty('从第一组真实训练开始','选择粉笔的报告，简短回填即可。',addButton)}</div></section>`;
@@ -177,7 +184,7 @@ function legacyDetail(q){
   return `<section class="card"><div class="card-header"><h2>${esc(q.topic||q.module)}</h2><div class="backup-actions">${button('编辑原题','study:edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${button('独立复习','study:original',`data-id="${esc(q.id)}"`,'secondary small')}${button('建立改进动作','review-legacy',`data-id="${esc(q.id)}"`,'primary small')}</div></div><div class="card-body"><p class="muted">${esc(q.paper)} · 原题号 ${esc(q.qno||'未知')}</p>${q.flags.map(f=>`<p class="notice amber">${esc(f)}</p>`).join('')}<h3>材料</h3><div class="original-stem">${esc(content.material.text||(!content.material.required?'本题无独立材料。':''))}</div>${images(content.material.imageIds,'材料图')}<h3>题干</h3><div class="original-stem">${esc(content.stem.text)}</div>${images(content.stem.imageIds,'题干图')}${images(content.wholeImageIds,'原题整图：材料、题干与选项请对照原图')}<h3>${original.responseType==='number'?'数值作答':'选项'}</h3>${original.responseType==='number'?'<p>此题为计算基本功短答题。</p>':content.options.map(o=>`<div class="original-stem"><strong>${o.letter}.</strong> ${esc(o.text||'请对照原题图')}</div>${images(o.imageIds,`选项 ${o.letter}`)}`).join('')}${content.missing.length?`<p class="notice amber">题面待核对：${content.missing.map(esc).join('；')}。点击“编辑原题”补齐。</p>`:''}<details><summary>查看原答案与复盘笔记</summary><p>原答案：${esc(q.correctAnswer)} · 原作答：${esc(q.myAnswer)}</p><p>错因：${esc(textValue(q.cause))}</p><pre class="note-text">${esc(textValue(q.steps))}</pre><pre class="note-text">${esc(textValue(q.notes))}</pre>${noteEntries.map(([key,id])=>imageMarkup(id,`笔记图 ${key}`)).join('')}<p class="hint">旧复习日志 ${logs.length} 条，均保留为原题记录；未知耗时不补造。</p></details></div></section>`;
 }
 function renderReview(){
-  const allActions=state.reviews.filter(r=>r.exam===state.exam),actionResult=collectionPage(filterReviewActions(allActions,actionFilters,todayKey()),actionPage);actionPage=actionResult.page;
+  const allActions=state.reviews.filter(r=>r.exam===state.exam),actionResult=collectionPage(filterReviewActions(allActions,actionFilters,todayKey()),actionPage,actionPageSize);actionPage=actionResult.page;
   const actions=actionResult.items;
   const actionControls=`<div class="filters"><input id="action-query" value="${esc(actionFilters.query)}" placeholder="搜索考点、错因或纠正动作" aria-label="搜索改进动作"><select data-action-filter="module" aria-label="筛选动作模块">${options([['all','全部模块'],...collectionValues(allActions,'module')],actionFilters.module)}</select><select data-action-filter="status" aria-label="筛选动作状态">${options([['all','全部原题状态'],...Object.entries(statusLabels)],actionFilters.status)}</select><select data-action-filter="due" aria-label="筛选动作复测日期">${options([['all','全部复测安排'],['due','已到期复测']],actionFilters.due)}</select>${button('重置筛选','actions-reset','','ghost small')}<span>${actionResult.total} 条动作</span></div>`;
   const tabs=`<div class="filters">${button(`改进动作 ${allActions.length}`,'review-tab','data-tab="actions"',reviewTab==='actions'?'primary':'secondary')}${button(`旧复盘资料 ${legacy?.questions.length||0}`,'review-tab','data-tab="legacy"',reviewTab==='legacy'?'primary':'secondary')}${button('805条线索','route','data-route="history"','ghost')}${button('导入旧备份','legacy-import','','ghost')}</div>`;
@@ -186,7 +193,7 @@ function renderReview(){
     if(!legacy)body=empty(legacyLoading?'正在读取旧复盘资料':'把原有复盘接进来',legacyError||'从“文件”选择旧应用导出的 JSON，保留原题、图片、笔记与关联。',button('选择旧复盘 JSON','legacy-import'));
     else{
       const scoped=legacy.questions.filter(q=>originalFilters.module==='all'||q.module===originalFilters.module);
-      const result=collectionPage(filterOriginalQuestions(legacy.questions,{...originalFilters,query:reviewQuery}),legacyPage);legacyPage=result.page;
+      const result=collectionPage(filterOriginalQuestions(legacy.questions,{...originalFilters,query:reviewQuery}),legacyPage,legacyPageSize);legacyPage=result.page;
       const shown=result.items,selected=shown.find(q=>q.id===selectedLegacy)||shown[0];
       const originalControls=`<select data-original-filter="module" aria-label="筛选原题模块">${options([['all','全部模块'],...collectionValues(legacy.questions,'module')],originalFilters.module)}</select><select data-original-filter="topic" aria-label="筛选原题考点">${options([['all','全部考点'],...collectionValues(scoped,'topic')],originalFilters.topic)}</select><select data-original-filter="cause" aria-label="筛选原题错因">${options([['all','全部错因'],...collectionValues(scoped,'cause')],originalFilters.cause)}</select><select data-original-filter="status" aria-label="筛选原题状态">${options([['all','全部复习状态'],...collectionValues(legacy.questions.map(q=>({status:q.raw?.status||'待核对'})),'status')],originalFilters.status)}</select>${button('重置筛选','originals-reset','','ghost small')}`;
       body=`<div class="notice amber">旧资料不自动归入当前考试，也不参与新题验收。${legacy.summary.missingImageReferences.length}处图片引用缺失，${legacy.summary.orphanReviewCount}条日志暂未找到关联题目，原数据均保留。</div><div class="filters"><input id="review-query" value="${esc(reviewQuery)}" placeholder="搜索原题、考点或试卷" aria-label="搜索旧复盘">${originalControls}<span>${result.total}题</span></div>${!result.total?empty('没有符合条件的原题','尝试更换关键词、考点或错因。',button('重置筛选','originals-reset')):''}<div class="split-layout"><div class="review-list">${shown.map(q=>`<button class="review-card ${selected?.id===q.id?'selected':''}" data-action="select-legacy" data-id="${esc(q.id)}"><strong>${esc(q.topic||q.module)}</strong><small>${esc(q.paper)} · ${esc(q.qno)}</small><p>${esc(String(q.stem).slice(0,80))}</p></button>`).join('')}${collectionPager(result,'legacy-page')}</div><div class="review-detail">${legacyDetail(selected)}</div></div>`;
@@ -266,22 +273,184 @@ function download(data,name){const url=URL.createObjectURL(new Blob([typeof data
 function showConfirm(title,text,action,id=''){openModal(title,`<p>${esc(text)}</p>`,button('取消','close')+button('确认',action,`data-id="${esc(id)}"`,'primary'));}
 function renderHistory() {
   if(!history) return header('REVIEW / 历史题目线索','先核对，再诊断。','导入的历史标签保留原样，帮助你回到具体题目。')+empty(historyError?'历史数据暂时无法加载':'正在读取历史记录',historyError?'请刷新页面重新加载本地题目文件。':'稍等片刻。');
+  const removed=state.historyRemoved||{};
   const query=historyQuery.trim().toLowerCase();
-  const filtered=history.records.filter(r=>(historyFilter==='all'||historyFilter==='flagged'&&r.flags.length||historyFilter==='noted'&&state.verified[r.id]||historyFilter==='pending'&&!state.verified[r.id])&&(!query||`${r.paper} ${r.module} ${r.topic} ${r.stem}`.toLowerCase().includes(query)));
-  const pages=Math.max(1,Math.ceil(filtered.length/12)); historyPage=Math.min(historyPage,pages);
-  const shown=filtered.slice((historyPage-1)*12,historyPage*12);
-  return header('REVIEW / 805 条历史线索','先核对，再诊断。','原始标签来自自动整理。历史线索不参与当前正确率与达标计算。')+`
-    <div class="metric-grid">${metric('历史记录',`${history.summary.records}<small>条</small>`,`${history.summary.papers} 套卷 · 含 3 套模考`)}${metric('题号冲突',`${history.summary.duplicateGroups}<small>组</small>`,'相同套卷与题号，需要对照原卷')}${metric('已有核对笔记',`${Object.keys(state.verified).length}<small>条</small>`,'整理依据与修正意见，保留原导入内容')}</div>
-    <div class="notice amber"><strong>这批记录需要对照原题。</strong> 已发现标签错配、相邻题目混入，以及 ${history.summary.truncatedStems} 条题干可能截断。表内没有独立标记的国考真题或职测 C 类记录。</div>
-    <div class="filters"><label class="search-input"><span class="screen-reader-only">搜索历史题目</span><input id="history-query" placeholder="搜索套卷、考点或题干关键词" value="${esc(historyQuery)}"></label><label><span class="screen-reader-only">筛选历史记录</span><select id="history-filter">${options([['all','全部线索'],['flagged','存在核对提示'],['pending','尚无核对笔记'],['noted','已有核对笔记']],historyFilter)}</select></label><span class="muted">${filtered.length} 条</span></div>
-    <div class="history-list">${shown.map(r=>`<article class="history-card"><div class="history-head"><span>${esc(r.paper)} · 第 ${r.question} 题</span><span class="pill ${state.verified[r.id]?'green':'muted'}">${state.verified[r.id]?'已有核对笔记':'待核对'}</span></div><h3>${esc(r.module)} <span>/ ${esc(r.topic)}</span></h3><div class="flag-list">${r.flags.map(flag=>`<span class="pill amber">${flag}</span>`).join('')}</div><p class="history-stem">${esc(r.stem)}</p><div class="history-footer"><span>原记录：答案 ${esc(r.correctAnswer)} · 作答 ${esc(r.userAnswer)}</span><button class="btn secondary small" data-action="verify" data-id="${r.id}">${state.verified[r.id]?'查看核对笔记':'核对并留笔记'}</button></div></article>`).join('')}</div>
-    ${!shown.length?empty('没有符合条件的题目','换一个关键词或筛选条件。'):''}<div class="pagination"><button class="btn secondary small" data-action="history-page" data-page="${historyPage-1}" ${historyPage===1?'disabled':''}>上一页</button><span>第 ${historyPage} / ${pages} 页</span><button class="btn secondary small" data-action="history-page" data-page="${historyPage+1}" ${historyPage===pages?'disabled':''}>下一页</button></div>`;
+  const filtered=history.records.filter(r=>{if(removed[r.id])return false;if(historyPaper!=='all'&&r.paper!==historyPaper)return false;if(!(historyFilter==='all'||historyFilter==='flagged'&&r.flags.length||historyFilter==='noted'&&state.verified[r.id]||historyFilter==='pending'&&!state.verified[r.id]))return false;const shown=displayClassify(r);if(historyModule!=='all'&&shown.module!==historyModule)return false;return !query||`${r.paper} ${r.module} ${r.topic} ${shown.module} ${shown.topic} ${r.stem}`.toLowerCase().includes(query);});
+  const pages=Math.max(1,Math.ceil(filtered.length/historyPageSize)); historyPage=Math.min(historyPage,pages);
+  const shown=filtered.slice((historyPage-1)*historyPageSize,historyPage*historyPageSize);
+  const verifiedCount=filtered.filter(r=>state.verified[r.id]).length;
+  const removedCount=Object.keys(removed).length;
+  const totalLeft=history.records.filter(r=>!removed[r.id]).length;
+  const selectedShown=shown.filter(r=>historySelection.has(r.id)).length;
+  const orderNotice=verifiedCount<filtered.length?`<div class="notice amber"><strong>固定流程：第 1 步核对 → 第 2 步诊断。</strong>当前范围还有 <b>${filtered.length-verifiedCount}</b> 题未核对；全部核对完成后，诊断才会基于核对结果展开。</div>`:`<div class="notice green"><strong>核对已完成。</strong>当前范围全部题目已核对，可进入第 2 步问题诊断。</div>`;
+  return header('REVIEW / 历史题目线索','先核对，再诊断。','处理顺序固定：先逐题核对（模块/考点为程序初步判定，可修正），核对完成后基于核对结果进行问题诊断。')+`
+    <div class="metric-grid">${metric('待处理记录',`${totalLeft}<small>条</small>`,`${history.summary.papers} 套卷 · 已删除 ${removedCount} 条`)}${metric('题号冲突',`${history.summary.duplicateGroups}<small>组</small>`,'相同套卷与题号，需要对照原卷')}${metric('核对进度',`${verifiedCount}<small>/${filtered.length}</small>`,'已核对题数 / 当前筛选范围')}${metric('已选择',`${historySelection.size}<small>条</small>`,'勾选后可批量删除')}</div>
+    ${orderNotice}
+    <div class="filters"><label class="search-input"><span class="screen-reader-only">搜索历史题目</span><input id="history-query" placeholder="搜索套卷、考点或题干关键词" value="${esc(historyQuery)}"></label><label><span class="screen-reader-only">筛选历史记录</span><select id="history-filter">${options([['all','全部线索'],['flagged','存在核对提示'],['pending','待核对'],['noted','已核对']],historyFilter)}</select></label><label><span class="screen-reader-only">按模块筛选</span><select id="history-module">${options([['all','全部模块'],...[...new Set(history.records.map(r=>displayClassify(r).module).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(m=>[m,m])],historyModule)}</select></label><label><span class="screen-reader-only">按套卷筛选</span><select id="history-paper">${options([['all','全部套卷'],...[...new Set(history.records.map(r=>r.paper).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(p=>[p,p])],historyPaper)}</select></label><span class="muted">${filtered.length} 条</span><span class="filters-actions"><button class="btn secondary small" data-action="history-select-all">全选本页</button><button class="btn secondary small" data-action="history-clear-selection" ${historySelection.size?'':'disabled'}>清除选择</button><button class="btn danger small" data-action="history-delete-selected" ${historySelection.size?`data-count="${historySelection.size}"`:'disabled'}>删除所选${historySelection.size?`（${historySelection.size}）`:''}</button><button class="btn primary small" data-action="history-diagnose" data-pending="${filtered.length-verifiedCount}">问题诊断（第 2 步）</button></span></div>
+    <div class="history-list">${shown.map(r=>{const v=state.verified[r.id];const dc=displayClassify(r);const initMod=dc.module;const initTopic=dc.topic;
+      return `<article class="history-card"><div class="history-head"><label class="history-check"><input type="checkbox" class="history-select" data-select-id="${esc(r.id)}" ${historySelection.has(r.id)?'checked':''}><span class="screen-reader-only">选择本题</span></label><span>${esc(r.paper)} · 第 ${r.question} 题</span><span class="pill ${v?'green':'muted'}">${v?'已核对':'待核对'}</span></div><h3>${esc(initMod)} <span>/ ${esc(initTopic)}</span>${v?`<span class="pill green">错因：${esc(v.cause?.first||'未选择')}</span>`:` <span class="pill amber">程序识别 · 可修正</span>`}</h3><div class="flag-list">${materialLikely(r.module,r.stem)?'<span class="pill amber">程序判断：需补材料</span>':''}${r.flags.map(flag=>`<span class="pill amber">${flag}</span>`).join('')}</div><p class="history-stem">${esc(v?.stem||r.stem)}</p><div class="history-footer"><span>原记录：答案 ${esc(r.correctAnswer)} · 作答 ${esc(r.userAnswer)||'未作答'}</span><button class="btn secondary small" data-action="verify" data-id="${r.id}">${v?'查看核对内容':'第 1 步 · 核对'}</button>${v?`<button class="btn secondary small" data-action="diagnose" data-id="${r.id}">问题诊断</button>`:''}</div></article>`;}).join('')}</div>
+    ${!shown.length?empty('没有符合条件的题目','换一个关键词或筛选条件。'):''}<div class="pagination"><button class="btn secondary small" data-action="history-page" data-page="${historyPage-1}" ${historyPage===1?'disabled':''}>上一页</button><span>第 ${historyPage} / ${pages} 页 · 共 ${filtered.length} 条</span><button class="btn secondary small" data-action="history-page" data-page="${historyPage+1}" ${historyPage===pages?'disabled':''}>下一页</button>${pageSizeSelect('data-page-size="history"',historyPageSize)}</div>`;
+}
+const classifyCache=new Map();
+function parsePastedQuestion(text){
+  const split=splitQuestionText(text);
+  if(split.options.some(Boolean))return split;
+  const splitOptionLine=line=>{
+    const re=/[\uFF21-\uFF24A-D]\s*(?:[\uff0e.\u3001\uff1a:]|\s)\s*/g;
+    const marks=[];let m;
+    while((m=re.exec(line))){const i=m.index,letter=m[0].trim()[0];
+      if(i>0&&!/[\s\uff0e.\u3001\uff1a:]/.test(line[i-1]))continue;
+      if(i>0&&/[A-Za-z0-9_]/.test(line[i-1]))continue;
+      marks.push({i,end:re.lastIndex,letter});}
+    if(marks.length<2)return null;
+    const parts=[];
+    if(marks[0].i>0){const head=line.slice(0,marks[0].i).trim();if(head)parts.push({letter:null,body:head});}
+    for(let k=0;k<marks.length;k++){const stop=k+1<marks.length?marks[k+1].i:line.length;parts.push({letter:marks[k].letter,body:line.slice(marks[k].end,stop).trim()});}
+    return parts;
+  };
+  const body=text.replace(/\r/g,'').split(/(?:正确答案|参考答案|你的答案|我的答案|答案解析|【解析】)\s*[：:]?/)[0];
+  const lines=body.split('\n');const options=['','','',''];const stemLines=[];
+  for(const line of lines){
+    const inline=splitOptionLine(line.trim());
+    if(inline){for(const p of inline){if(!p.letter){stemLines.push(p.body);continue;}const idx='ABCD'.indexOf(p.letter.normalize('NFKC').toUpperCase());if(idx>=0&&!options[idx]&&p.body)options[idx]=p.body;}continue;}
+    const m=line.trim().match(/^([A-D\uFF21-\uFF24])\s*[\uff0e.\u3001\uff1a:]?\s+(\S.*)$/)||line.trim().match(/^([A-D\uFF21-\uFF24])[\uff0e.\u3001\uff1a:]\s*(\S.*)$/);
+    if(m&&/[\uFF21-\uFF24A-D]/.test(m[1])&&m[2]){const idx='ABCD'.indexOf(m[1].normalize('NFKC').toUpperCase());if(idx>=0&&!options[idx]){options[idx]=m[2].trim();continue;}}
+    stemLines.push(line);
+  }
+  return options.some(Boolean)?{...split,stem:stemLines.join('\n').trim()||split.stem,options}:split;
+}
+function programClassify(r){
+  if(!classifyCache.has(r.id)){
+    const text=`${r.paper||''} ${r.stem||''}`;
+    const module=detectModuleFromText(text)||'';
+    const topic=module?detectPointFromText(r.stem||'',module)||'':'';
+    classifyCache.set(r.id,{module,topic});
+  }
+  return classifyCache.get(r.id);
+}
+function displayClassify(r){
+  const v=state.verified[r.id];
+  const prog=programClassify(r);
+  return {module:v?.module||prog.module||r.module||'',topic:v?.topic||prog.topic||r.topic||'',byProgram:!v};
+}
+function historyInScope(r){
+  const removed=state.historyRemoved||{};
+  if(removed[r.id])return false;
+  if(historyPaper!=='all'&&r.paper!==historyPaper)return false;
+  if(!(historyFilter==='all'||historyFilter==='flagged'&&r.flags.length||historyFilter==='noted'&&state.verified[r.id]||historyFilter==='pending'&&!state.verified[r.id]))return false;
+  const shown=displayClassify(r);
+  if(historyModule!=='all'&&shown.module!==historyModule)return false;
+  const query=historyQuery.trim().toLowerCase();
+  return !query||`${r.paper} ${r.module} ${r.topic} ${shown.module} ${shown.topic} ${r.stem}`.toLowerCase().includes(query);
+}
+function shownHistoryIds(){
+  return history.records.filter(historyInScope).slice((historyPage-1)*historyPageSize,historyPage*historyPageSize).map(r=>r.id);
+}
+function verifyLabel(r){const v=state.verified[r.id]||{};return `${v.module||r.module||'未归类'} / ${v.topic||r.topic||'未归类'}${v.module||v.topic?'（已核对）':'（程序初步判定，可修正）'}`;}
+function openDiagnose(id){
+  const r=history?.records.find(x=>x.id===id); if(!r) return;
+  const v=state.verified[id]||{},opts=v.options||{};
+  const missingOptions=['A','B','C','D'].filter(k=>!opts[k]);
+  const items=[];
+  if(v.module||v.topic)items.push(['归类核对结果',`${v.module||'未选择'} / ${v.topic||'未选择'}${(v.module&&v.module!==r.module)||(v.topic&&v.topic!==r.topic)?`（原导入：${r.module} / ${r.topic}，已按人工核对修正）`:'（与原导入一致）'}`]);
+  if(materialLikely(r.module,r.stem)&&!v.material)items.push(['材料缺口','程序判定本题需要材料原文，但尚未补充；建议先对照原卷补齐材料，再做诊断。']);
+  if(missingOptions.length===4)items.push(['选项缺口','四个选项均未补充；基于核对结果的判断会缺选项维度。']);
+  else if(missingOptions.length)items.push(['选项缺口',`选项 ${missingOptions.join('、')} 未补充。`]);
+  const answered=r.userAnswer?`${r.userAnswer}（原记录答案 ${r.correctAnswer}，${r.userAnswer===r.correctAnswer?'作答正确':'作答与正确答案不一致'}）`:'未作答';
+  items.push(['作答情况',answered]);
+  if(v.cause?.first)items.push(['错因核对结果',`${v.cause.first}${v.cause.second?` · ${v.cause.second}`:''}${v.cause.note?`（${v.cause.note}）`:''}`]);
+  else items.push(['错因核对结果','第 2 步错因尚未核对：打开本题核对，在第 2 步确认一级/二级错因。']);
+  items.push(['建议动作',r.userAnswer&&r.userAnswer!==r.correctAnswer?'进入错题重做与复盘，按核对后的模块/考点定位断点。':r.userAnswer?'作答正确：核对耗时，答对但慢的题保留复盘，快题可从核对列表删除。':'先补齐题干/选项/材料，再安排独立作答。']);
+  openModal('问题诊断 · 基于核对结果',`<p class="muted">${esc(r.paper)} · 第 ${r.question} 题</p><div class="notice green">本题已完成核对（第 1 步），以下诊断基于核对结果。</div><div class="original-stem">${esc(v.stem||r.stem)}</div><ul class="diag-list">${items.map(([k,t])=>`<li><b>${k}</b><span>${esc(t)}</span></li>`).join('')}</ul>`,button('关闭','close','')+'');
+}
+function openHistoryDiagnosis(pending){
+  if(pending>0){showConfirm('先完成核对，再进入诊断',`固定流程要求先核对、后诊断。当前筛选范围还有 ${pending} 题未核对。建议先用筛选器切到“待核对”，逐题核对完成后再回到这一步。`,'close');
+    openModal('问题诊断 · 基于核对结果',`<div class="notice amber"><strong>第 1 步尚未完成。</strong>当前筛选范围还有 ${pending} 题未核对。处理顺序固定为“先核对，后诊断”：请先逐题核对（补充题干/选项/材料、确认模块与考点），全部核对完成后再进入诊断。</div><p class="muted">提示：用“待核对”筛选器快速定位未核对题目；也可勾选已补齐原题的记录并删除，缩小核对范围。</p>`,button('我知道了，先去核对','close',''));
+    return;}
+  const inRange=history.records.filter(historyInScope);
+  const verified=inRange.filter(r=>state.verified[r.id]);
+  const byModule={},byTopic=[],noMaterial=[],noOptions=[],corrected=[];
+  for(const r of verified){const v=state.verified[r.id];byModule[v.module||r.module]=(byModule[v.module||r.module]||0)+1;
+    if(v.topic)byTopic.push(v.topic);
+    if(materialLikely(r.module,r.stem)&&!v.material)noMaterial.push(r);
+    if(!['A','B','C','D'].some(k=>v.options?.[k]))noOptions.push(r);
+    if((v.module&&v.module!==r.module)||(v.topic&&v.topic!==r.topic))corrected.push(r);}
+  const top=n=>n.length?n.slice(0,5).map(r=>`<li>${esc(r.paper)} · 第 ${r.question} 题</li>`).join(''):'<li>无</li>';
+  const uniqTopics=[...new Set(byTopic)].slice(0,12);
+  openModal('问题诊断 · 基于核对结果',`<p class="muted">当前范围 ${inRange.length} 题，已全部核对完成。</p><div class="notice green">第 1 步核对已完成，以下为基于核对结果的诊断。</div><ul class="diag-list">
+  <li><b>核对后模块分布</b><span>${Object.entries(byModule).map(([k,n])=>`${esc(k)} ${n} 题`).join('；')||'无'}</span></li>
+  <li><b>核对后考点（前 ${uniqTopics.length} 个）</b><span>${uniqTopics.map(esc).join('、')||'未归类'}</span></li>
+  <li><b>归类被人工修正</b><span>${corrected.length} 题</span></li>
+  <li><b>仍缺材料原文</b><span>${noMaterial.length} 题<ul>${top(noMaterial)}</ul></span></li>
+  <li><b>仍缺选项</b><span>${noOptions.length} 题<ul>${top(noOptions)}</ul></span></li>
+  <li><b>下一步</b><span>缺材料/缺选项的题先补齐；归类修正过的题以核对结果为准，进入对应模块的错题重做与复盘。</span></li>
+  </ul>`,button('关闭','close',''));
 }
 function openVerify(id) {
   const r=history?.records.find(r=>r.id===id); if(!r) return;
   modalContext={type:'verify',id};
-  const note=state.verified[id]||{module:MODULES.includes(r.module)?r.module:'政治理论与常识',topic:r.topic,source:'',note:''};
-  openModal('核对历史题目',`<p class="muted">${esc(r.paper)} · 原题号 ${r.question}</p><div class="notice amber">请对照原卷或粉笔报告核对题号、题干和答案。以下保留原导入内容，核对笔记不会参与新题验收。</div><div class="original-stem">${esc(r.stem)}</div><p>原记录答案：${esc(r.correctAnswer)} · 你的作答：${esc(r.userAnswer)}</p><form id="verify-form"><div class="form-grid"><label class="field"><span>核对后的模块</span><select name="module">${options(MODULES,note.module)}</select></label><label class="field"><span>核对后的考点</span><input name="topic" value="${esc(note.topic)}" required></label><label class="field full-width"><span>核对依据</span><input name="source" value="${esc(note.source)}" placeholder="例如：粉笔原卷第 93 题 / 原始报告页码" required></label><label class="field full-width"><span>核对结论与修正意见</span><textarea name="note" rows="4" required placeholder="记录真实题号、答案、分类；缺少原题时先保留待核对。">${esc(note.note)}</textarea></label></div><div class="form-error" role="alert"></div><div class="form-actions"><button type="button" class="btn secondary" data-action="close">取消</button><button type="submit" class="btn primary">保存核对笔记</button></div></form>`);
+  const v=state.verified[id]||{},opts=v.options||{};
+  const prog=programClassify(r);
+  const progSplit=v.stem?null:parsePastedQuestion(r.stem||'');
+  const progOptions=v.options||progSplit?.options||{};
+  const progStem=v.stem??(progSplit?.options.some(Boolean)&&progSplit.stem?progSplit.stem:r.stem);
+  const progOptionCount=['A','B','C','D'].filter(k=>progOptions[k]).length;
+  const optionInput=letter=>`<label class="field"><span>选项 ${letter}</span><input name="option${letter}" value="${esc(progOptions[letter]||'')}" placeholder="程序未识别出该选项，可对照原卷补充"></label>`;
+  const needsMaterial=materialLikely(r.module,r.stem);
+  const mod0=v.module||prog.module||r.module||'';
+  let topic0=v.topic||prog.topic||r.topic||'';
+  const topicGroupsHtml=mod=>{const groups=topicGroupsForModule(mod);const extra=topic0&&!groups.some(({topics})=>topics.includes(topic0))&&moduleOfTopic(topic0)!==mod?[topic0]:[];
+    return `<option value="">未选择</option>${groups.filter(({topics})=>topics.length).map(({group,topics})=>`<optgroup label="${esc(group)}">${topics.map(t=>`<option value="${esc(t)}" ${topic0===t?'selected':''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}${extra.length?`<optgroup label="其他（未归类）">${extra.map(t=>`<option value="${esc(t)}" selected>${esc(t)}</option>`).join('')}</optgroup>`:''}`;};
+  const topicStepsHtml=(mod,topic)=>{const guide=topic?topicGuideFor(mod,topic):'';if(!guide)return '<p class="hint">选择考点后，这里显示该考点的复盘步骤（随考点动态切换）。</p>';
+    return `<div class="rw-teaching-heading"><small>${esc(guide.title)}</small></div><ol class="rw-step-list">${guide.steps.map((step,i)=>`<li><span class="rw-step-number">${i+1}</span><div><h4>${esc(step.title.replace(/^[①②③④⑤⑥]\s*/,''))}</h4><p>${esc(step.ask)}</p></div></li>`).join('')}</ol><p class="hint"><b>防坑</b> ${esc(guide.pitfall)}　<b>合格线</b> ${esc(guide.pass)}</p>`;};
+  openModal('核对历史题目',`<p class="muted">${esc(r.paper)} · 原题号 ${r.question}</p><div class="notice amber"><strong>固定流程：程序识别 → 第 1 步核对题面与归类 → 第 2 步核对错因。</strong>程序已针对题目内容初步归类（${esc(mod0||'未识别')}${prog.topic?` / ${esc(prog.topic)}`:''}${state.verified[id]?'，本题为已核对结果':'，为程序识别结果，可修正'}）${progOptionCount?`，并从题目文本识别出 ${progOptionCount} 个选项预填到下方`:'，未识别出选项结构'}。原导入内容保留不动，核对结果不参与新题验收。${needsMaterial?'<br><b>程序初步判断：本题需要阅读材料，当前未导入材料原文，建议对照原卷补充。</b>':''}</div><div class="original-stem">${esc(r.stem)}</div><p>原记录答案：${esc(r.correctAnswer)} · 你的作答：${esc(r.userAnswer)}</p><div class="verify-ocr" data-verify-ocr><b>粘贴识别与图片识别</b><p class="muted">两种补全方式：① 把题目文本直接粘贴到“核对后的题干”输入框，会动态识别并自动补全题干与选项；② 把单题截图（原卷或粉笔报告均可）直接粘贴到本弹窗，或选择图片文件，识别后自动填入。识别结果仍需人工核对。</p><input type="file" id="verify-ocr-input" accept="image/png,image/jpeg,image/webp"><span class="muted" data-verify-ocr-status></span></div><form id="verify-form"><div class="form-grid"><label class="field"><span>模块归类（程序初步判定 · 可修正）</span><select name="module">${options([['','未选择'],...MODULES.filter(m=>m!=='整卷模考').map(m=>[m,m])],mod0)}</select></label><label class="field"><span>考点归类（初步判定 · 可修正，随模块联动）</span><select name="topic">${topicGroupsHtml(mod0)}</select></label><div class="field full-width verify-topic-steps" data-topic-steps>${topicStepsHtml(mod0,mod0&&moduleOfTopic(topic0)===mod0?topic0:'')}</div><label class="field full-width"><span>核对后的题干（缺原题或题干截断时，在此补齐完整题干）</span><textarea name="stem" rows="6" required placeholder="把题目文本粘贴或输入到这里，点下方「识别题干与选项」自动拆分填入；与原导入一致时保留原文即可。">${esc(progStem)}</textarea></label><div class="field full-width field-actions"><button type="button" class="btn secondary small" data-verify-parse>识别题干与选项</button><span class="muted">把题目文本粘贴或输入到题干框后点此识别：自动拆出题干、填入选项 A–D，供校正核对。</span></div><label class="field full-width"><span>补充材料原文${needsMaterial?'（程序判断本题需要材料）':'（选填）'}</span><textarea name="material" rows="4" placeholder="${needsMaterial?'建议对照原卷粘贴本题材料，供后续复盘使用。':'资料分析等需要材料的题在此补充原文。'}">${esc(v.material||'')}</textarea></label>${['A','B','C','D'].map(optionInput).join('')}<div class="field full-width verify-step-title"><b>第 2 步 · 核对错因</b><span class="muted">基于核对后的题面与归类，确认本题真正的卡点；选填，随模块与考点联动。</span></div><label class="field"><span>一级错因</span><select name="causeFirst">${options([['','未选择'],...topicGuideFor(mod0,topic0)&&reviewCauseOptions(mod0,topic0).first.map(c=>[c,c])],v.cause?.first)}</select></label><label class="field"><span>二级错因 / 具体哪一步</span><select name="causeSecond">${options([['','未选择'],...((mod0&&reviewCauseOptions(mod0,topic0,v.cause?.first).second)||[]).map(c=>[c,c])],v.cause?.second)}</select></label><label class="field full-width"><span>错因说明（具体到本题卡住的一步）</span><textarea name="causeNote" rows="3" placeholder="如：单位是亿元看成万元，换算时方向搞反。">${esc(v.cause?.note||'')}</textarea></label></div><div class="form-error" role="alert"></div><div class="form-actions"><button type="button" class="btn secondary" data-action="close">取消</button><button type="submit" class="btn primary">保存核对与错因</button></div></form>`);
+  const moduleSel=$('#verify-form [name="module"]'),topicSel=$('#verify-form [name="topic"]');
+  const refreshTopicSteps=()=>{$('#modal [data-topic-steps]').innerHTML=topicStepsHtml(moduleSel.value,topicSel.value);};
+  moduleSel.addEventListener('change',()=>{const mod=moduleSel.value;topic0=topicSel.value&&moduleOfTopic(topicSel.value)===mod?topicSel.value:'';topicSel.innerHTML=topicGroupsHtml(mod);refreshTopicSteps();refreshCauseOptions();});
+  const causeFirstSel=$('#verify-form [name="causeFirst"]'),causeSecondSel=$('#verify-form [name="causeSecond"]');
+  const refreshCauseOptions=()=>{const mod=moduleSel.value,second=mod?reviewCauseOptions(mod,topicSel.value,causeFirstSel.value).second:[];const keep=causeFirstSel.value&&second.includes(causeSecondSel.value)?causeSecondSel.value:'';causeSecondSel.innerHTML=options([['','未选择'],...second.map(c=>[c,c])],keep);};
+  causeFirstSel.addEventListener('change',refreshCauseOptions);
+  topicSel.addEventListener('change',refreshTopicSteps);
+  const status=$('#modal [data-verify-ocr-status]');
+  const recognize=async file=>{
+    if(!file)return;
+    status.textContent='准备识别组件…';
+    try{
+      const [result]=await recognizeScreenshots([file],p=>{status.textContent=p.phase==='recognizing text'?`识别中 ${Math.round((p.progress||0)*100)}%`:'准备识别组件…';});
+      const split=parsePastedQuestion(result.text||'');
+      if(!split.stem&&!split.options.some(Boolean))throw Error('没有识别出题干或选项，请换一张更清晰的整题截图，或手动填写。');
+      if(split.stem)$('#modal [name="stem"]').value=split.stem;
+      'ABCD'.split('').forEach((letter,i)=>{const el=$(`#modal [name="option${letter}"]`);if(el&&split.options[i])el.value=split.options[i];});
+      status.textContent=split.correctAnswer?`识别完成，检测到参考答案 ${split.correctAnswer}（仅供参考，原记录不改动）。`:'识别完成，已填入题干与选项，请核对后保存。';
+    }catch(error){status.textContent=error.message;}
+  };
+  const input=$('#verify-ocr-input');
+  input.addEventListener('change',()=>{recognize(input.files[0]);input.value='';});
+  $('#modal').addEventListener('paste',event=>{
+    const file=[...(event.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));
+    if(file){event.preventDefault();recognize(file);return;}
+    const text=event.clipboardData?.getData('text/plain')||'';
+    if(!text.trim())return;
+    const target=event.target,split=parsePastedQuestion(text);
+    const hasOptions=split.options.some(Boolean);
+    if(!hasOptions&&target.closest?.('#verify-form')&&(target.name==='material'||/^option[A-D]$/.test(target.name||'')))return;
+    event.preventDefault();
+    const stemArea=$('#modal [name="stem"]');
+    if(!hasOptions){stemArea.value=split.stem||text.trim();status.textContent='粘贴内容里没有识别出选项结构，已按原文填入题干框，请手动整理。';return;}
+    stemArea.value=split.stem||text.trim();
+    let filled=0;'ABCD'.split('').forEach((letter,i)=>{const el=$(`#modal [name="option${letter}"]`);if(el&&split.options[i]){el.value=split.options[i];filled++;}});
+    status.textContent=`已从粘贴内容识别：题干${split.stem?'已补全':'未识别'}，自动填入 ${filled} 个选项${split.correctAnswer?`，检测到参考答案 ${split.correctAnswer}（仅供参考）`:''}。请人工核对后保存。`;
+  });
+  $('#modal [data-verify-parse]').addEventListener('click',()=>{
+    const stemArea=$('#modal [name="stem"]');
+    const text=stemArea.value.trim();
+    if(!text){status.textContent='题干框为空：先把题目文本粘贴或输入到题干框，再点识别。';return;}
+    const split=parsePastedQuestion(text);
+    if(!split.options.some(Boolean)){stemArea.value=split.stem||text;status.textContent='未识别出选项结构：已把内容整理为题干原文，可对照原卷手动补充选项。';return;}
+    stemArea.value=split.stem||text;
+    let filled=0;'ABCD'.split('').forEach((letter,i)=>{const el=$(`#modal [name="option${letter}"]`);if(el&&split.options[i]){el.value=split.options[i];filled++;}});
+    status.textContent=`识别完成：题干已整理，自动填入 ${filled} 个选项${split.correctAnswer?`，检测到参考答案 ${split.correctAnswer}（仅供参考）`:''}。请校正核对后保存。`;
+  });
 }
 function render(){
   const route=activeRoute();$('#navigation').innerHTML=routes.map(([id,label,ic])=>`<a href="#${id}" class="nav-link ${route===id?'active':''}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('');
@@ -338,6 +507,17 @@ async function performAction(b){
   if(action==='focus')showConfirm('确认下周投入调整？',`仅调整 ${examLabel(state.exam)}。依据当前周验收记录，采用${b.dataset.focus==='balanced'?'资料90、言语90、判断75':b.dataset.focus==='verbal'?'资料60、言语120、判断75':'资料60、言语90、判断105'}分钟的六小时比例；总量随每日容量缩放。`,'confirm-focus',b.dataset.focus);
   if(action==='confirm-focus'){state.profile.weeklyFocus={...state.profile.weeklyFocus,[state.exam]:id};save();$('#modal').close();render();notify('已采用这项周计划安排。');}
   if(action==='verify')openVerify(id);
+  if(action==='diagnose')openDiagnose(id);
+  if(action==='history-diagnose')openHistoryDiagnosis(Number(b.dataset.pending));
+  if(action==='history-select-all'){shownHistoryIds().forEach(x=>historySelection.add(x));render();}
+  if(action==='history-clear-selection'){historySelection.clear();render();}
+  if(action==='history-delete-selected'){const ids=[...historySelection],vCount=ids.filter(x=>state.verified[x]).length;showConfirm('确认删除所选题目？',`将把 ${ids.length} 道历史题目从核对列表中删除${vCount?`，并同步清除 ${vCount} 条已核对结果（归类、题干、选项、错因）`:''}。原始导入数据保留在备份中，可随时恢复；清除的核对结果需要重新核对。相关筛选、计数与诊断会同步更新。此操作需要再次确认。`,'confirm-history-delete');}
+  if(action==='confirm-history-delete'){
+    let removedCount=0,clearedVerified=0;
+    for(const x of historySelection){state.historyRemoved[x]=new Date().toISOString();removedCount++;if(state.verified[x]){delete state.verified[x];clearedVerified++;}}
+    historySelection.clear();save();$('#modal').close();render();
+    notify(`已删除 ${removedCount} 题，并同步清除 ${clearedVerified} 条核对结果；相关筛选、计数与诊断已更新。`);
+  }
   if(action==='history-page'){historyPage=Number(b.dataset.page);render();}
   if(action==='history-recovery')await openHistoryRecovery();
   if(action==='backup'){download({kind:'zhijin-complete',version:1,state,legacyArchive:legacy?.raw||null},`知进完整备份_${todayKey()}.json`);notify('已导出学习数据与当前旧题资料。');}
@@ -385,7 +565,9 @@ document.addEventListener('change',event=>{
   if(el.dataset.recordFilter){recordFilters[el.dataset.recordFilter]=el.value;recordPage=1;render();}
   if(el.dataset.actionFilter){actionFilters[el.dataset.actionFilter]=el.value;actionPage=1;render();}
   if(el.dataset.originalFilter){originalFilters[el.dataset.originalFilter]=el.value;if(el.dataset.originalFilter==='module'){originalFilters.topic='all';originalFilters.cause='all';}legacyPage=1;selectedLegacy=null;render();}
-  if(el.id==='history-filter'){historyFilter=el.value;historyPage=1;render();}
+  if(el.classList?.contains('history-select')){const x=el.dataset.selectId;if(el.checked)historySelection.add(x);else historySelection.delete(x);render();}
+  if(el.id==='history-filter'){historyFilter=el.value;historyPage=1;render();}   if(el.id==='history-module'){historyModule=el.value;historyPage=1;render();}   if(el.id==='history-paper'){historyPaper=el.value;historyPage=1;render();}
+  if(el.dataset.pageSize){const size=normalizePageSize(el.value);if(el.dataset.pageSize==='history'){historyPageSize=size;historyPage=1;}else if(el.dataset.pageSize==='records-page'){recordPageSize=size;recordPage=1;}else if(el.dataset.pageSize==='actions-page'){actionPageSize=size;actionPage=1;}else if(el.dataset.pageSize==='legacy-page'){legacyPageSize=size;legacyPage=1;selectedLegacy=null;}render();}
   if(el.id==='day-mode'){state.profile.dayModes={...state.profile.dayModes,[`${todayKey()}:${state.exam}`]:el.value};save();render();}
 });
 let searchTimeout;
@@ -436,8 +618,8 @@ document.addEventListener('submit',event=>{
     if(!errors.length){state.profile=p;save();$('#modal').close();render();notify('后续验收标准已保存，旧记录仍按原版本保留。');}
   }
   if(f.id==='verify-form'){
-    const entry={module:data.module,topic:data.topic.trim(),source:data.source.trim(),note:data.note.trim(),verifiedAt:new Date().toISOString()};if(!entry.topic||!entry.source||!entry.note)errors.push('请填写考点、依据与结论');
-    if(!errors.length){state.verified[modalContext.id]=entry;save();$('#modal').close();render();notify('核对笔记已保存。');}
+    const entry={stem:data.stem.trim(),module:data.module,topic:(data.topic||'').trim(),material:(data.material||'').trim(),note:'',options:{A:(data.optionA||'').trim(),B:(data.optionB||'').trim(),C:(data.optionC||'').trim(),D:(data.optionD||'').trim()},cause:{first:(data.causeFirst||'').trim(),second:(data.causeSecond||'').trim(),note:(data.causeNote||'').trim()},verifiedAt:new Date().toISOString()};if(!entry.stem)errors.push('请填写核对后的题干信息');
+    if(!errors.length){state.verified[modalContext.id]=entry;save();$('#modal').close();render();notify('核对内容已保存。');}
   }
   if(errors.length)f.querySelector('.form-error').textContent=errors.join('；');
 });
@@ -446,10 +628,10 @@ $('#backup-input').addEventListener('change',async event=>{
   try{const raw=JSON.parse(await file.text()),data=raw.kind==='zhijin-complete'?raw.state:raw,archive=raw.kind==='zhijin-complete'?raw.legacyArchive:null;const errors=validateBackup(data);if(errors.length)throw Error(errors.slice(0,3).join('；'));if(archive)parseLegacy(archive);modalContext={importData:migrateState(data),archive};showConfirm('恢复学习备份？',`包含${data.records.length}条训练记录。恢复会替换当前学习数据并同步，建议先导出本机备份。`,'confirm-import');}catch(error){notify(`无法恢复：${error.message}`);}event.target.value='';
 });
 function bindLegacyAudit(adaptation){
-  const panel=$('[data-legacy-audit-results]'),query=$('[data-legacy-audit-query]'),status=$('[data-legacy-audit-status]');let page=1;
+  const panel=$('[data-legacy-audit-results]'),query=$('[data-legacy-audit-query]'),status=$('[data-legacy-audit-status]');let page=1,size=10;
   const labels={converted:'已转换',warning:'待核对','removed-field':'已清除字段',skipped:'已排除记录'};
-  function draw(){const keys=query.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean),rows=adaptation.report.filter(r=>(!status.value||r.status===status.value)&&keys.every(k=>[r.id,r.collection,r.reason].join(' ').toLocaleLowerCase().includes(k))),result=collectionPage(rows,page,20);page=result.page;panel.innerHTML=result.items.map(r=>`<p><b>${esc(labels[r.status]||r.status)}</b> · ${esc(r.id||r.collection)}<br>${esc(r.reason)}</p>`).join('')||'<p class="hint">没有匹配的处理记录。</p>';panel.insertAdjacentHTML('beforeend',`<div class="pagination"><button type="button" class="btn secondary" data-legacy-audit-page="-1" ${page===1?'disabled':''}>上一页</button><span>第 ${page} / ${result.pages} 页 · 共 ${result.total} 项</span><button type="button" class="btn secondary" data-legacy-audit-page="1" ${page===result.pages?'disabled':''}>下一页</button></div>`);}
-  query.oninput=()=>{page=1;draw();};status.onchange=()=>{page=1;draw();};panel.onclick=event=>{const b=event.target.closest('[data-legacy-audit-page]');if(b&&!b.disabled){page+=Number(b.dataset.legacyAuditPage);draw();}};draw();
+  function draw(){const keys=query.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean),rows=adaptation.report.filter(r=>(!status.value||r.status===status.value)&&keys.every(k=>[r.id,r.collection,r.reason].join(' ').toLocaleLowerCase().includes(k))),result=collectionPage(rows,page,size);page=result.page;size=result.size;panel.innerHTML=result.items.map(r=>`<p><b>${esc(labels[r.status]||r.status)}</b> · ${esc(r.id||r.collection)}<br>${esc(r.reason)}</p>`).join('')||'<p class="hint">没有匹配的处理记录。</p>';panel.insertAdjacentHTML('beforeend',`<div class="pagination"><button type="button" class="btn secondary" data-legacy-audit-page="-1" ${page===1?'disabled':''}>上一页</button><span>第 ${page} / ${result.pages} 页 · 共 ${result.total} 项</span><button type="button" class="btn secondary" data-legacy-audit-page="1" ${page===result.pages?'disabled':''}>下一页</button>${pageSizeSelect('data-legacy-audit-size',size)}</div>`);}
+  query.oninput=()=>{page=1;draw();};status.onchange=()=>{page=1;draw();};panel.onclick=event=>{const b=event.target.closest('[data-legacy-audit-page]');if(b&&!b.disabled){page+=Number(b.dataset.legacyAuditPage);draw();}};panel.addEventListener('change',event=>{if(event.target.matches('[data-legacy-audit-size]')){size=normalizePageSize(event.target.value);page=1;draw();}});draw();
 }
 const legacyInput=document.createElement('input');legacyInput.type='file';legacyInput.accept='application/json,.json';legacyInput.id='legacy-input';legacyInput.hidden=true;document.body.append(legacyInput);
 legacyInput.addEventListener('change',async event=>{
