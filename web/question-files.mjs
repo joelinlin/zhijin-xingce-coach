@@ -1,7 +1,7 @@
 import { loadPdfLibrary, readStudyFiles, STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
 import { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGenericStructured, reorderPdfItemsDetailed, detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
 import { capturePdfCompositeImages } from './import-legacy/pdf-images.mjs';
-import { editQuestion } from './repetition.mjs';
+import { editQuestions } from './repetition.mjs';
 import { recognizeScreenshots } from './ocr.mjs';
 import { ocrLayoutItems, cropQuestionRegions } from './question-layout.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
@@ -160,12 +160,13 @@ export function applyMaterialEdit(raw, id, patch, relatedIds = []) {
   if (!original) throw Error('未找到原题');
   const allowed = new Set(sharedMaterialCandidates(raw, original).map(q => q.id));
   if (relatedIds.some(id => !allowed.has(id))) throw Error('关联材料范围已变化，请重新预览确认');
-  let next = editQuestion(raw, id, patch);
-  const saved = next.wrongQuestions.find(q => q.id === id);
   const fields = ['material','materialImageId','materialImageIds','materialRequired','materialSuspect','materialMismatch'];
-  const shared = Object.fromEntries(fields.filter(key => saved[key] !== undefined).map(key => [key, structuredClone(saved[key])]));
-  for (const otherId of [...new Set(relatedIds)]) next = editQuestion(next, otherId, { ...shared, contentConfirmed:false });
-  return next;
+  // 共享字段取补丁应用后的值（与 editQuestion 的 Object.assign 语义一致）。
+  const merged = { ...original, ...patch };
+  const shared = Object.fromEntries(fields.filter(key => merged[key] !== undefined).map(key => [key, structuredClone(merged[key])]));
+  // 原题与所有关联题一次写入：原来每题都 editQuestion（整档克隆），关联 20 题要克隆 21 次全部图片。
+  const entries = [{ id, patch }, ...[...new Set(relatedIds)].map(otherId => ({ id: otherId, patch: { ...shared, contentConfirmed: false } }))];
+  return editQuestions(raw, entries);
 }
 const readBlob = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(Error('图片读取失败')); reader.readAsDataURL(blob); });
 function check(signal) { if (signal?.aborted) throw new DOMException('已取消读取', 'AbortError'); }

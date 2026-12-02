@@ -1,6 +1,7 @@
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => value ?? '';
 const imageMap = value => Object.fromEntries(Object.entries(value ?? {}).filter(([, id]) => id !== null && id !== ''));
+const validatedParsed = new WeakSet();
 
 export function parseLegacy(data) {
   if (!isObject(data) || !Array.isArray(data.wrongQuestions))
@@ -85,7 +86,7 @@ export function parseLegacy(data) {
     };
   });
   const ids = new Set(questions.map(question => question.id));
-  return {
+  const parsed = {
     questions, reviewRecords, images,
     summary: {
       questionCount: questions.length,
@@ -98,6 +99,8 @@ export function parseLegacy(data) {
     },
     raw: data,
   };
+  validatedParsed.add(parsed);
+  return parsed;
 }
 
 const DATABASE = 'zhijin.legacy.v1';
@@ -144,7 +147,8 @@ export async function loadLegacy() {
 }
 
 export async function saveLegacy(parsed) {
-  const { raw } = parseLegacy(parsed?.raw);
+  // parseLegacy 已在调用前完成全量校验；保存时不再重复解析数百道题和图片引用。
+  const raw = validatedParsed.has(parsed) ? parsed.raw : parseLegacy(parsed?.raw).raw;
   await archiveTransaction('readwrite', store => store.put(raw, ARCHIVE));
 }
 

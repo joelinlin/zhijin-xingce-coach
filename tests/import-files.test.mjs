@@ -41,11 +41,11 @@ test('cancel rejects rather than returning partial success',async()=>{
 });
 test('screenshots keep originals, run OCR, cap six, and report outer file progress',async()=>{
  globalThis.FileReader=class{readAsDataURL(){this.result='data:image/png;base64,AA==';queueMicrotask(()=>{this.onload();this.onloadend();});}abort(){this.onabort();this.onloadend();}};
- let recognized=0,terminated=0;
- globalThis.Tesseract={createWorker:async()=>({recognize:async f=>{recognized++;return {data:{text:`识别 ${f.name}`,confidence:95}};},terminate(){terminated++;}})};
+ let recognized=0,terminated=0,created=0;
+ globalThis.Tesseract={createWorker:async()=>{created++;return {recognize:async f=>{recognized++;return {data:{text:`识别 ${f.name}`,confidence:95}};},terminate(){terminated++;}}}};
  const progress=[];
  const result=await readStudyFiles(Array.from({length:7},(_,i)=>file(`${i+1}.png`,'x','image/png')),p=>progress.push(p));
- assert.equal(result.images.length,6);assert.equal(recognized,6);assert.equal(terminated,6);
+ assert.equal(result.images.length,6);assert.equal(recognized,6);assert.equal(created,1);assert.equal(terminated,0);
  assert.match(result.warnings.at(-1),/最多识别6张/);assert.ok(progress.some(p=>p.index===4&&p.total===7));
  assert.ok(result.text.indexOf('1.png')<result.text.indexOf('6.png'));
 });

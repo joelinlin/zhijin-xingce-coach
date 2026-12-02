@@ -2,7 +2,7 @@ import { createWordLibrary } from './word-library.mjs';
 import { collectionValues, collectionPage, normalizePageSize, pageSizeSelect } from './collection-filters.mjs';
 import { todayKey, MODULES, validateRecord, validateBackup } from './engine.mjs';
 import { parseBatchReport, diagnosticClues, evidenceTasks, evaluateAction } from './study.mjs';
-import { getReviewQueue, isRescreenEligible, addQuestion, mergeArchives } from './repetition.mjs';
+import { getReviewQueue, isRescreenEligible, addQuestions, mergeArchives } from './repetition.mjs';
 import { readStudyFiles } from './import-files.mjs';
 import { calculationItem, calculationChoiceItem, CALCULATION_TYPES, CALCULATION_STRATEGIES, prepareFindingItem, gradeDrillItem, summarizeDrill, importedCalculationItems, sampleDrillItems } from './drills.mjs';
 import { createInkCanvas } from './ink-canvas.mjs';
@@ -177,6 +177,14 @@ export function createStudyFeatures(ctx){
   function syncBatchCandidate(index){const card=$(`[data-candidate="${index}"]`);if(!card)return;const selected=card.querySelector(`[name="${index}:selected"]`);card.querySelectorAll('input,select,textarea').forEach(control=>{if(control!==selected)control.disabled=!selected.checked;});const paper=card.querySelector('[data-paper-fields]');if(paper){const whole=card.querySelector(`[name="${index}:module"]`).value==='整卷模考';paper.hidden=!whole;paper.querySelectorAll('input,select,textarea').forEach(control=>{control.disabled=!selected.checked||!whole;});}}
   async function saveBatch(form){
     const data=Object.fromEntries(new FormData(form)),reports=batch.kind==='reports',records=[],questions=[];let next=structuredClone(raw());
+    // 预计算已有导入签名：原来每道候选题都对全部旧题做 some + JSON.stringify，
+    // 20 道候选 × 805 道旧题要序列化上万次；集合化后降到 O(1) 查询且完全不改判重口径。
+    const seenImportKeys=new Set();
+    for(const old of next.wrongQuestions){
+      if(old.importKey)seenImportKeys.add(old.importKey);
+      seenImportKeys.add(JSON.stringify([old.paper,String(old.qno ?? ''),old.stem]));
+    }
+    const pendingQuestions=[];
     const sourceReportId=uuid();next.reports=[...(next.reports||[]),{id:sourceReportId,date:batch.date,source:batch.source,text:batch.sourceText}];
     const attachmentIds=[];for(const img of batch.images){const id=`source-${uuid()}`;next._images={...next._images,[id]:img.dataUrl};attachmentIds.push(id);}
     for(let i=0;i<batch.candidates.length;i++){
@@ -185,8 +193,10 @@ export function createStudyFeatures(ctx){
         if(r.module==='整卷模考')Object.assign(r,{paperScore:Number(v('paperScore')),scoreSource:v('scoreSource')||'',template:S().profile.examSettings[S().exam].template,cardMinutes:null,cardCompleted:false});
         const signature=JSON.stringify([r.date,r.exam,r.module,r.source,r.total,r.correct,r.minutes,r.topic]);r.importKey=signature;if(S().records.some(x=>x.importKey===signature)||records.some(x=>x.importKey===signature))continue;
         const errors=validateRecord(r);if(errors.length)throw Error(`第${i+1}条：${errors.join('；')}`);records.push(r);
-      }else{const q={...base,id:uuid(),createdAt:v('date'),module:v('module'),point:v('topic').trim(),paper:v('source').trim(),qno:v('qno'),stem:v('stem'),material:v('material'),options:[0,1,2,3].map(j=>v(`option${j}`)),correctAnswer:v('answer'),myAnswer:v('myAnswer')};const signature=JSON.stringify([q.paper,q.qno,q.stem]);q.importKey=signature;if(next.wrongQuestions.some(x=>x.importKey===signature||JSON.stringify([x.paper,String(x.qno||''),x.stem])===signature))continue;next=addQuestion(next,q);questions.push(q);}
+      }else{const q={...base,id:uuid(),createdAt:v('date'),module:v('module'),point:v('topic').trim(),paper:v('source').trim(),qno:v('qno'),stem:v('stem'),material:v('material'),options:[0,1,2,3].map(j=>v(`option${j}`)),correctAnswer:v('answer'),myAnswer:v('myAnswer')};const signature=JSON.stringify([q.paper,q.qno,q.stem]);q.importKey=signature;if(seenImportKeys.has(signature))continue;seenImportKeys.add(signature);pendingQuestions.push(q);questions.push(q);}
     }
+    // 批量收题只在末尾深拷贝一次归档，替代原来每道题克隆全部旧题与图片。
+    if(pendingQuestions.length)next=addQuestions(next,pendingQuestions);
     if(!records.length&&!questions.length)throw Error('没有新的已选记录；相同批量内容不会重复添加。');
     const proposed=records.length?{...S(),records:[...S().records,...records]}:null;if(proposed){const errors=validateBackup(proposed);if(errors.length)throw Error(errors[0]);}
     await persistArchive(next);

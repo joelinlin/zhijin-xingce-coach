@@ -142,6 +142,78 @@ export function addQuestion(archive, fields) {
   return result;
 }
 
+// 批量收题只深拷贝一次归档：原来每加一道题都克隆全部原题与图片，批越大越慢。
+export function addQuestions(archive, fieldsList) {
+  const raw = rawArchive(archive);
+  if (!Array.isArray(fieldsList) || !fieldsList.length) return structuredClone(raw);
+  const images = { ...(raw._images ?? {}) };
+  const seen = new Set(raw.wrongQuestions.map(question => question.id));
+  const prepared = [];
+  for (const fields of fieldsList) {
+    if (!isObject(fields) || !nonempty(fields.id)) throw new TypeError('新增原题需要唯一编号');
+    if (seen.has(fields.id)) continue;
+    if (!validDate(fields.createdAt)) throw new TypeError('新增原题需要有效的创建日期');
+    const { images: incoming = {}, ...values } = fields;
+    if (!isObject(incoming) || Object.values(incoming).some(value => typeof value !== 'string' || !value.startsWith('data:image/')))
+      throw new TypeError('新增图片必须是图片 data URI 映射');
+    for (const [id, data] of Object.entries(incoming)) {
+      if (Object.hasOwn(images, id) && images[id] !== data) throw new Error(`图片编号 ${id} 已被其他内容使用`);
+      images[id] = data;
+    }
+    const question = {
+      qtype: '单题', paper: '手动录入', qno: '', material: '', options: ['', '', '', ''],
+      myAnswer: '', correctAnswer: '', cause: '', calcCause: '', trap: '', notes: [],
+      steps: { time: '', subject: '', qtype: '' }, materialImageId: null, stemImageId: null,
+      ...structuredClone(values), status: '待复盘', stage: 0, nextReview: null, lastReviewAt: null, demo: false,
+    };
+    const errors = validateQuestionPatch(question);
+    if (errors.length) throw new TypeError(errors.join('；'));
+    seen.add(fields.id);
+    prepared.push(question);
+  }
+  if (!prepared.length) return structuredClone(raw);
+  const result = structuredClone(raw);
+  result.wrongQuestions.push(...prepared);
+  result._images = images;
+  if (Object.hasOwn(result, '_imgCount')) result._imgCount = Object.keys(result._images).length;
+  return result;
+}
+
+// 批量补图/改题同样只克隆一次，逐题校验与单题接口保持一致。
+export function editQuestions(archive, entries) {
+  const raw = rawArchive(archive);
+  if (!Array.isArray(entries) || !entries.length) return structuredClone(raw);
+  const images = { ...(raw._images ?? {}) };
+  let hasImages = false;
+  const prepared = [];
+  for (const entry of entries) {
+    const existing = questionById(raw, entry?.id);
+    const patch = entry?.patch;
+    const errors = validateQuestionPatch(patch, existing);
+    if (errors.length) throw new TypeError(errors.join('；'));
+    const { images: incoming = {}, ...fields } = patch;
+    if (Object.hasOwn(patch, 'images')) hasImages = true;
+    if (!isObject(incoming) || Object.values(incoming).some(value => typeof value !== 'string' || !value.startsWith('data:image/')))
+      throw new TypeError('新增图片必须是图片 data URI 映射');
+    for (const [id, data] of Object.entries(incoming)) {
+      if (Object.hasOwn(images, id) && images[id] !== data) throw new Error(`图片编号 ${id} 已被其他内容使用`);
+      images[id] = data;
+    }
+    prepared.push({ id: entry.id, fields: structuredClone(fields), previousSteps: existing.steps ?? {}, steps: isObject(patch.steps) ? structuredClone(patch.steps) : null });
+  }
+  const result = structuredClone(raw);
+  for (const item of prepared) {
+    const target = questionById(result, item.id);
+    Object.assign(target, item.fields);
+    if (item.steps) target.steps = { time: '', subject: '', qtype: '', ...item.previousSteps, ...item.steps };
+  }
+  if (hasImages) {
+    result._images = images;
+    if (Object.hasOwn(result, '_imgCount')) result._imgCount = Object.keys(result._images).length;
+  }
+  return result;
+}
+
 function validateAttempt(raw, id, attempt, records) {
   const original = questionById(raw, id);
   if (!isObject(attempt) || !nonempty(attempt.attemptId)) throw new TypeError('原题复习需要唯一作答编号');

@@ -85,6 +85,22 @@ test('确认材料同步仅更新勾选题，原笔记、选项图和复盘关�
   assert.equal(next.wrongQuestions[2].material,text);assert.equal(raw.wrongQuestions[0].material,text);
   assert.throws(()=>applyMaterialEdit(raw,'q1',{material:'不得保存'},['outside']),/范围已变化/);
 });
+test('共享材料批量同步只克隆一次归档，关联题数增加不再线性放大', () => {
+  const text='共享材料'.repeat(30);
+  const bigImage='data:image/png;base64,'+'A'.repeat(20000);
+  const base={id:'q0',paper:'卷甲',qno:'1',stem:'原题',options:['甲','乙','丙','丁'],material:text,materialRef:'g',materialSuspect:true};
+  const peers=Array.from({length:20},(_,i)=>({...base,id:`q${i+1}`,qno:String(i+2),notes:[`笔记${i}`]}));
+  const raw={wrongQuestions:[base,...peers],reviewRecords:[],_images:Object.fromEntries(Array.from({length:20},(_,i)=>[`img-${i}`,bigImage]))};
+  const originalClone=globalThis.structuredClone;
+  let clones=0;
+  globalThis.structuredClone=(value,...args)=>{if(value===raw)clones++;return originalClone(value,...args);};
+  let next;
+  try{next=applyMaterialEdit(raw,'q0',{material:'核对后的新材料',materialSuspect:false},peers.map(q=>q.id));}finally{globalThis.structuredClone=originalClone;}
+  assert.equal(clones,1,`20 道关联题应只克隆整档 1 次，实际 ${clones}`);
+  assert.ok(next.wrongQuestions.every(q=>q.material==='核对后的新材料'&&q.materialSuspect===false));
+  assert.equal(next.wrongQuestions[1].notes[0],'笔记0');
+  assert.equal(raw.wrongQuestions[0].material,text);
+});
 test('手动裁剪支持反向边界输入与边角小图，输出像素区域不越界', () => {
   assert.deepEqual(normalizeCropRect({x:-5,y:105,width:200,height:0}),{x:0,y:99,width:100,height:1});
   assert.deepEqual(cropPixelBounds({x:25,y:10,width:50,height:60},1200,800),{x:300,y:80,width:600,height:480});

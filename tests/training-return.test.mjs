@@ -33,6 +33,22 @@ test('选项计算与定位未达标题保留题面回流，已导入原题复�
  const original={id:'old',stage:5,status:'已掌握',stem:'原题'},imported={...s,items:[{...s.items[0],sourceQuestionId:'old'}]};const reused=returnTrainingMistakes({wrongQuestions:[original]},imported,'2026-11-29',()=> 'dup');assert.equal(reused.added,0);assert.equal(reused.changed,true);assert.equal(returnTrainingMistakes(reused.archive,imported,'2026-11-29',()=> 'dup').changed,false);assert.deepEqual(reused.ids,['old']);assert.equal(reused.archive.wrongQuestions.length,1);assert.equal(reused.archive.wrongQuestions[0].stage,5);assert.equal(reused.archive.wrongQuestions[0].trainingLinks[0].recordId,'s');
 });
 
+test('批量错题回流只克隆一次原题归档，不再每题重复复制全部图片',()=>{
+  const bigImage='data:image/png;base64,'+'A'.repeat(20000);
+  const archive={wrongQuestions:Array.from({length:100},(_,i)=>({id:`old-${i}`,stem:`原题${i}`,trainingFingerprint:`fp-${i}`})),_images:Object.fromEntries(Array.from({length:20},(_,i)=>[`img-${i}`,bigImage]))};
+  const s={id:'perf',type:'calculate',kind:'add',items:Array.from({length:10},(_,i)=>({q:`计算${i}`,prompt:`1+${i}`,answer:i+1})),results:Array.from({length:10},(_,i)=>({index:i,correct:false,answer:'0'}))};
+  const originalClone=globalThis.structuredClone;
+  let clones=0;
+  globalThis.structuredClone=(value,...args)=>{if(value===archive)clones++;return originalClone(value,...args);};
+  let result;
+  let serial=0;
+  try{result=returnTrainingMistakes(archive,s,'2026-11-29',()=>`new-${++serial}`);}finally{globalThis.structuredClone=originalClone;}
+  assert.equal(result.added,10);
+  assert.equal(result.archive.wrongQuestions.length,110);
+  assert.ok(clones<=2,`批量回流克隆整档次数应≤2，实际 ${clones}`);
+  assert.equal(archive.wrongQuestions.length,100);
+});
+
 test('同一基本功题再次训练回流保留各组关联，重复点击不重复写',()=>{
  const s={id:'first',type:'find',items:[{q:'找数',material:'2025年12万元',options:['10','11','12','13'],answer:2}],results:[{index:0,correct:false,answer:0}]};
  const a=returnTrainingMistakes({wrongQuestions:[]},s,'2026-11-29',()=> 'q');const b=returnTrainingMistakes(a.archive,{...s,id:'second'},'2026-11-29',()=> 'duplicate');

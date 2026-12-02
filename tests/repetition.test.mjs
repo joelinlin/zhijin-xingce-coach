@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { parseLegacy } from '../dist/legacy.mjs';
-import { getReviewQueue, validateQuestionPatch, editQuestion, addQuestion, recordOriginalReview, recordRescreenReview, mergeArchives } from '../dist/repetition.mjs';
+import { getReviewQueue, validateQuestionPatch, editQuestion, addQuestion, addQuestions, editQuestions, recordOriginalReview, recordRescreenReview, mergeArchives } from '../dist/repetition.mjs';
 
 const question = (overrides = {}) => ({
   id: 'q1', module: '资料分析', point: '基期计算', paper: '练习', qno: '1', stem: '示例题干',
@@ -148,6 +148,46 @@ test('文字或图片录入从待复盘开始，不凭录入增加练习数，�
   assert.equal(again.reviewRecords.length, 0);
   const text = addQuestion(raw, { id: 'text', createdAt: '2026-11-28', module: '常识', point: '科技', stem: '文字题' });
   assert.equal(text.wrongQuestions.at(-1).stem, '文字题');
+});
+
+test('批量收题结果与逐题添加一致，归档只深拷贝一次', () => {
+  const raw = backup({ _images: { old: 'data:image/png;base64,AAAA' }, _imgCount: 1 });
+  const fields = [
+    { id: 'n1', createdAt: '2026-11-28', stem: '批量题一', images: { i1: 'data:image/png;base64,BBBB' } },
+    { id: 'n2', createdAt: '2026-11-28', stem: '批量题二', options: ['A', 'B', 'C', 'D'], images: { i2: 'data:image/png;base64,CCCC' } },
+    { id: 'q1', createdAt: '2026-11-28', stem: '重复编号应跳过' },
+  ];
+  const expected = fields.reduce((archive, item) => addQuestion(archive, item), structuredClone(raw));
+  const originalClone = globalThis.structuredClone;
+  let rawClones = 0;
+  globalThis.structuredClone = (value, ...args) => { if (value === raw) rawClones++; return originalClone(value, ...args); };
+  let result;
+  try { result = addQuestions(raw, fields); } finally { globalThis.structuredClone = originalClone; }
+  assert.equal(rawClones, 1);
+  assert.deepEqual(result, expected);
+  assert.equal(raw.wrongQuestions.length, 1);
+  assert.throws(() => addQuestions(raw, [{ id: 'bad', createdAt: '2026-11-28', stem: '' }]), /题干/);
+});
+
+test('批量补图与逐题编辑结果一致，归档只深拷贝一次', () => {
+  const raw = backup({
+    wrongQuestions: [question(), question({ id: 'q2', stem: '第二题', steps: { time: '现期', subject: '主体', qtype: '基期', formula: '旧公式' } })],
+    _images: { old: 'data:image/png;base64,AAAA' }, _imgCount: 1,
+  });
+  const entries = [
+    { id: 'q1', patch: { stem: '批量改一', steps: { time: '现期' } } },
+    { id: 'q2', patch: { stem: '批量改二', images: { i2: 'data:image/png;base64,CCCC' } } },
+  ];
+  const expected = entries.reduce((archive, entry) => editQuestion(archive, entry.id, entry.patch), structuredClone(raw));
+  const originalClone = globalThis.structuredClone;
+  let rawClones = 0;
+  globalThis.structuredClone = (value, ...args) => { if (value === raw) rawClones++; return originalClone(value, ...args); };
+  let result;
+  try { result = editQuestions(raw, entries); } finally { globalThis.structuredClone = originalClone; }
+  assert.equal(rawClones, 1);
+  assert.deepEqual(result, expected);
+  assert.equal(raw.wrongQuestions[0].stem, '示例题干');
+  assert.equal(result._imgCount, 2);
 });
 
 test('图片录入拒绝覆盖同名不同图片，并保留待补图片引用', () => {

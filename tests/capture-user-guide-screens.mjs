@@ -1,5 +1,6 @@
 // 生成用户使用文档所需的真实页面截图（本地服务 + 真实浏览器渲染）
 import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { chromium, browserExecutable } from './browser-runtime.mjs';
 import { createServer } from '../server.mjs';
 
@@ -44,4 +45,6 @@ await shot('09-causes-insights', 'causes', async () => {
 
 await browser.close();
 await new Promise(r => server.close(r));
+// 截图重生成后同步内联到文档，保证单个 HTML 仍可独立打开（不依赖同级 screenshots 目录）。
+await import(fileURLToPath(new URL('../scripts/inline-guide-screens.mjs', import.meta.url)));
 console.log('DONE');

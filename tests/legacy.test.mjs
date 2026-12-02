@@ -142,5 +142,8 @@ test('没有IndexedDB时明确拒绝保存，不回退到localStorage', async ()
   if (globalThis.indexedDB) return;
   await assert.rejects(loadLegacy(), /IndexedDB/);
   await assert.rejects(saveLegacy(parseLegacy(backup())), /IndexedDB/);
+  const parsed = parseLegacy(backup());
+  parsed.raw.wrongQuestions[0].stem = 123; // 校验已在 parseLegacy 完成；保存不应再次全量解析
+  await assert.rejects(saveLegacy(parsed), /IndexedDB/);
   await assert.rejects(clearLegacy(), /IndexedDB/);
 });

@@ -1,5 +1,5 @@
 import { stageImport, pendingImport, clearPendingImport, downloadOriginal } from './import-staging.mjs';
-import { addQuestion, editQuestion } from './repetition.mjs';
+import { addQuestion, editQuestion, addQuestions, editQuestions } from './repetition.mjs';
 import { splitQuestionText, parseQuestionSource, readQuestionFiles, questionFingerprint, sameImportedQuestion, matchImageRepair, questionAttachmentSlots, repairedImageMap, setOptionImageReference, sharedMaterialCandidates, applyMaterialEdit, questionColumnFields, mapQuestionTable, readQuestionOriginalPage, reviewFilterDecision } from './question-files.mjs';
 import { createImageCrop } from './image-crop.mjs';
 import { detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
@@ -206,7 +206,10 @@ export function createQuestionCapture(ctx) {
       event.preventDefault(); const button = form.querySelector('[type="submit"]'); if (button.disabled) return; button.disabled = true;
       controller = new AbortController(); const activeController = controller; const paper = form.elements.paper.value.trim(), text = form.elements.text.value.trim();
       try {
-        try {await stageImport(queued,text,paper);stagedStatus.textContent='原文件与粘贴文字已暂存本机；失败可关闭后读取重试。';}catch(error){stagedStatus.textContent=error.message+'。当前窗口仍保留所选文件，可逐份保存原文件；关闭后不保证可恢复。';}
+        // 暂存原文件与识别并行：不再等 IndexedDB 写完才开始 OCR。
+        stageImport(queued,text,paper)
+          .then(()=>{if(form.isConnected)stagedStatus.textContent='原文件与粘贴文字已暂存本机；失败可关闭后读取重试。';})
+          .catch(error=>{if(form.isConnected)stagedStatus.textContent=error.message+'。当前窗口仍保留所选文件，可逐份保存原文件；关闭后不保证可恢复。';});
         pending = await readQuestionFiles(queued.length?queued:form.elements.files.files, p => { if (form.isConnected) form.querySelector('[data-import-status]').textContent = p.phase; }, activeController.signal);
         if (text) { pending.candidates.push(...parseQuestionSource(text,paper)); pending.source += `\n${text}`; }
         if (!pending.candidates.length&&!pending.tables?.length) throw Error(pending.warnings.join('；') || '请粘贴题目或选择文件');
@@ -270,7 +273,7 @@ export function createQuestionCapture(ctx) {
       try {
         const values = Object.fromEntries(new FormData(form)); if (!values.confirmed) throw Error('请核对后勾选确认');
         let next = structuredClone(archive()), added = 0, duplicates = 0, repaired = 0, filteredOut = 0; const ids = [], usedImages = new Set(), known = new Set(next.wrongQuestions.filter(q => q.stem).map(questionFingerprint));
-        const filterOn = !!values.filterAnswered;
+        const newQuestions = [], repairs = [], filterOn = !!values.filterAnswered;
         for (let i = 0; i < batch.candidates.length; i++) {
           if (!values[`${i}:selected`]) continue;
           const base = batch.candidates[i], q = { ...base, id: uid(), createdAt: day(), options: [0,1,2,3].map(j => values[`${i}:option${j}`]), imageAnswerSafe: !!values[`${i}:imageAnswerSafe`],contentConfirmed:true,wholeCoverage:Object.fromEntries(['stem','options','material'].map(key=>[key,!!values[`${i}:coverage:${key}`]])) };
@@ -279,14 +282,17 @@ export function createQuestionCapture(ctx) {
           q.sourceUrl = url(base.sourceUrl || '');
           q.material = base.material ? values[`material:${materials.indexOf(base.material)}`] ?? base.material : values[`${i}:material`]||''; delete q.warnings;delete q._selected;
           const repair = values[`${i}:repair`];
-          if (repair) { const original = next.wrongQuestions.find(x => x.id === repair); if (!original || matchImageRepair(q,next.wrongQuestions) !== repair) throw Error(`第${i+1}题的补图匹配发生变化，请重新核对`); next = editQuestion(next,repair,{ questionImageId:q.questionImageId,captureMode:q.captureMode,imageAnswerSafe:q.imageAnswerSafe,sourcePageImageIds:q.sourcePageImageIds||[],wholeCoverage:q.wholeCoverage,contentConfirmed:true });assetRefs(q).forEach(id=>usedImages.add(id));ids.push(repair); repaired++; continue; }
+          if (repair) { const original = next.wrongQuestions.find(x => x.id === repair); if (!original || matchImageRepair(q,next.wrongQuestions) !== repair) throw Error(`第${i+1}题的补图匹配发生变化，请重新核对`); repairs.push({ id:repair, patch:{ questionImageId:q.questionImageId,captureMode:q.captureMode,imageAnswerSafe:q.imageAnswerSafe,sourcePageImageIds:q.sourcePageImageIds||[],wholeCoverage:q.wholeCoverage,contentConfirmed:true } });assetRefs(q).forEach(id=>usedImages.add(id));ids.push(repair); repaired++; continue; }
           const fingerprint = questionFingerprint(q); if (q.stem && known.has(fingerprint) && next.wrongQuestions.some(other=>sameImportedQuestion(q,other,batch.images,next._images||{}))) { duplicates++; continue; }
           if (filterOn && reviewFilterDecision({ correctAnswer:q.correctAnswer, myAnswer:q.myAnswer, seconds:Number(base.seconds) || 0 }) === 'filter') { filteredOut++; continue; }
           const images = Object.fromEntries(assetRefs(q).filter(id => batch.images[id]).map(id => [id,batch.images[id]]));
-          next = addQuestion(next,{...q,images}); if (q.stem) known.add(fingerprint); assetRefs(q).forEach(id => usedImages.add(id)); ids.push(q.id); added++;
+          newQuestions.push({...q,images}); if (q.stem) known.add(fingerprint); assetRefs(q).forEach(id => usedImages.add(id)); ids.push(q.id); added++;
         }
         if (!added && !repaired && !duplicates) throw Error('请至少勾选一道题目');
         if (added || repaired) {
+          // 批量接口只在最后深拷贝一次归档，避免每道题重复复制 805 道旧题和全部图片。
+          if (repaired) next = editQuestions(next, repairs);
+          if (added) next = addQuestions(next, newQuestions);
           for (const id of usedImages) if (batch.images[id]) next._images[id] = batch.images[id];
           next.importSources = [...(next.importSources || []), { id:uid(),date:day(),text:batch.source,questionIds:ids }];
           await ctx.saveArchive(next);
