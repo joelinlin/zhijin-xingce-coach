@@ -23,6 +23,9 @@ export function returnTrainingMistakes(archive, session, date, uid) {
   for (const q of result.wrongQuestions)
     if (q.trainingFingerprint && !fingerprints.has(q.trainingFingerprint)) fingerprints.set(q.trainingFingerprint, q.id);
   const staged = new Map();
+  const stagedIds = new Set();
+  // 本轮新建题尚未写入 result，重复指纹题对它的关联必须等 addQuestions 写回后再执行。
+  const deferredLinks = [];
   const linkedInSession = questionNo => Boolean(findTrainingQuestion(result, session.id, questionNo)) || staged.has(questionNo);
   for (const outcome of session.results.filter(r => !r.correct || r.qualified === false)) {
     const item = session.items[outcome.index];
@@ -38,7 +41,8 @@ export function returnTrainingMistakes(archive, session, date, uid) {
     const previousId = fingerprints.get(fingerprint);
     if (previousId) {
       if (!linkedInSession(outcome.index + 1)) changed = true;
-      applyTrainingLink(result, previousId, session.id, outcome.index + 1);
+      if (stagedIds.has(previousId)) deferredLinks.push({ questionId: previousId, recordId: session.id, questionNo: outcome.index + 1, own: false });
+      else applyTrainingLink(result, previousId, session.id, outcome.index + 1);
       ids.push(previousId);
       continue;
     }
@@ -55,10 +59,22 @@ export function returnTrainingMistakes(archive, session, date, uid) {
     });
     if (!fingerprints.has(fingerprint)) fingerprints.set(fingerprint, id);
     staged.set(outcome.index + 1, id);
+    stagedIds.add(id);
     ids.push(id); added++; changed = true;
   }
   // 新增题一次性写回：原来每道错题都 addQuestion（整档克隆）+ 每条关联再克隆一次。
   if (pending.length) result = addQuestions(result, pending);
+  for (const link of deferredLinks) {
+    applyTrainingLink(result, link.questionId, link.recordId, link.questionNo);
+    // 同轮重复指纹与新建题共用一条原题时，首个训练题号也补记进 trainingLinks，两个题号各一条。
+    const question = result.wrongQuestions.find(q => q.id === link.questionId);
+    const ownNo = Number(question?.sourceTrainingQuestion);
+    if (question && Number.isInteger(ownNo) && ownNo >= 1) {
+      question.trainingLinks ||= [];
+      if (!question.trainingLinks.some(item => item.recordId === link.recordId && Number(item.question) === ownNo))
+        question.trainingLinks.push({ recordId: link.recordId, question: ownNo });
+    }
+  }
   return { archive: result, ids, added, changed };
 }
 

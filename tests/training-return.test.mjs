@@ -33,6 +33,26 @@ test('选项计算与定位未达标题保留题面回流，已导入原题复�
  const original={id:'old',stage:5,status:'已掌握',stem:'原题'},imported={...s,items:[{...s.items[0],sourceQuestionId:'old'}]};const reused=returnTrainingMistakes({wrongQuestions:[original]},imported,'2026-11-29',()=> 'dup');assert.equal(reused.added,0);assert.equal(reused.changed,true);assert.equal(returnTrainingMistakes(reused.archive,imported,'2026-11-29',()=> 'dup').changed,false);assert.deepEqual(reused.ids,['old']);assert.equal(reused.archive.wrongQuestions.length,1);assert.equal(reused.archive.wrongQuestions[0].stage,5);assert.equal(reused.archive.wrongQuestions[0].trainingLinks[0].recordId,'s');
 });
 
+test('同一轮两条同指纹错题只新增一题且两个题号都保留关联',()=>{
+  const item={q:'同一道题',prompt:'同一道题',options:['A','B','C','D'],answer:1,responseType:'choice',material:''};
+  const session={id:'session-dup',type:'basic',items:[item,{...item}],results:[{index:0,correct:false,answer:0},{index:1,correct:false,answer:0}]};
+  let serial=0;
+  const out=returnTrainingMistakes({wrongQuestions:[],reviewRecords:[],_images:{}},session,'2026-12-02',()=>`q-${++serial}`);
+  assert.equal(out.added,1);
+  assert.equal(out.ids.length,2);
+  assert.equal(out.ids[0],out.ids[1]);
+  assert.equal(out.archive.wrongQuestions.length,1);
+  const question=out.archive.wrongQuestions[0];
+  const links=question.trainingLinks.filter(link=>link.recordId==='session-dup').map(link=>Number(link.question));
+  assert.deepEqual(links.sort((a,b)=>a-b),[1,2]);
+  assert.equal(findTrainingQuestion(out.archive,'session-dup',1).id,out.ids[0]);
+  assert.equal(findTrainingQuestion(out.archive,'session-dup',2).id,out.ids[1]);
+  const again=returnTrainingMistakes(out.archive,session,'2026-12-02',()=> 'dup');
+  assert.equal(again.added,0);
+  assert.equal(again.changed,false);
+  assert.equal(again.archive.wrongQuestions.length,1);
+});
+
 test('批量错题回流只克隆一次原题归档，不再每题重复复制全部图片',()=>{
   const bigImage='data:image/png;base64,'+'A'.repeat(20000);
   const archive={wrongQuestions:Array.from({length:100},(_,i)=>({id:`old-${i}`,stem:`原题${i}`,trainingFingerprint:`fp-${i}`})),_images:Object.fromEntries(Array.from({length:20},(_,i)=>[`img-${i}`,bigImage]))};
