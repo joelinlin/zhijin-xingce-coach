@@ -66,6 +66,7 @@
     "demoDirs": 1,
     "verifySource": {
       "entries": 139,
+      "skippedEntries": 0,
       "parity": 71,
       "demoConstants": 0,
       "distDemoFiles": 0,

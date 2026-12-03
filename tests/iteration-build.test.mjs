@@ -156,6 +156,39 @@ test('P0-2 verify-source 检测源码/产物不配对（临时副本）', async 
   }
 });
 
+test('P0-2 mobile 产物目录整体缺失时跳过其清单条目；目录存在时照旧失败（临时副本）', async () => {
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'xingce-managed-'));
+  const manifestPath = path.join(temporary, 'manifest.json');
+  try {
+    await fs.mkdir(path.join(temporary, 'web'));
+    await fs.mkdir(path.join(temporary, 'dist'));
+    await fs.writeFile(path.join(temporary, 'web/a.mjs'), 'export const a=1;\n', 'utf8');
+    await fs.writeFile(path.join(temporary, 'dist/a.mjs'), 'export const a=1;\n', 'utf8');
+    // 两个被 gitignore 的产物目录都不存在：对应 entries 应被跳过并计入 skippedEntries。
+    const manifest = {
+      version: 1,
+      entries: [
+        { path: 'mobile/www/a.mjs', sha256: sha256('anything'), bytes: 9 },
+        { path: 'mobile/ios/App/App/public/a.mjs', sha256: sha256('anything'), bytes: 9 },
+      ],
+      parity: [{ source: 'web/a.mjs', copy: 'dist/a.mjs' }],
+    };
+    await fs.writeFile(manifestPath, JSON.stringify(manifest), 'utf8');
+    const absent = await source.verify({ root: temporary, manifestPath, includeRepoChecks: false });
+    assert.equal(absent.ok, true);
+    assert.equal(absent.stats.skippedEntries, 2);
+    // 目录存在但文件哈希不符：必须仍然失败（本地漂移检测语义不变）。
+    await fs.mkdir(path.join(temporary, 'mobile/www'), { recursive: true });
+    await fs.writeFile(path.join(temporary, 'mobile/www/a.mjs'), 'export const a=2;\n', 'utf8');
+    const present = await source.verify({ root: temporary, manifestPath, includeRepoChecks: false });
+    assert.equal(present.ok, false);
+    assert.equal(present.stats.skippedEntries, 1);
+    assert.ok(present.failures.some(failure => failure.includes('产物漂移：mobile/www/a.mjs')));
+  } finally {
+    await fs.rm(temporary, { recursive: true, force: true });
+  }
+});
+
 test('P0-2 mobile/build.mjs 不再持有中文文案替换字面量', async () => {
   const text = await fs.readFile(path.join(root, 'mobile/build.mjs'), 'utf8');
   assert.doesNotMatch(text, /[\u4e00-\u9fff]/);

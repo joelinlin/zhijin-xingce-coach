@@ -170,7 +170,7 @@ export async function verify({
   strict = false,
 } = {}) {
   const failures = [];
-  const stats = { entries: 0, parity: 0, demoConstants: 0, distDemoFiles: 0, demoDirs: 0 };
+  const stats = { entries: 0, skippedEntries: 0, parity: 0, demoConstants: 0, distDemoFiles: 0, demoDirs: 0 };
   let manifest = null;
   try {
     manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
@@ -178,9 +178,24 @@ export async function verify({
     failures.push(`清单不可读：${manifestPath}（${error.message}）`);
   }
 
+  // 部署沙箱只上传源码，可能不含被 gitignore 的 mobile/www 与 iOS public 产物目录；
+  // 目录整体缺失时跳过其 entries（计入 skippedEntries），目录存在时逐条照旧校验。
+  const missingManaged = [];
+  for (const managed of MANAGED_OUTPUTS) {
+    try {
+      await fs.access(path.join(root, managed));
+    } catch {
+      missingManaged.push(`${managed}/`);
+    }
+  }
+
   if (manifest) {
     for (const entry of manifest.entries || []) {
       stats.entries += 1;
+      if (missingManaged.some(prefix => entry.path.startsWith(prefix))) {
+        stats.skippedEntries += 1;
+        continue;
+      }
       const filename = path.join(root, entry.path);
       try {
         const actual = await hashFile(filename);
@@ -235,7 +250,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (json) console.log(JSON.stringify(result));
     else {
       for (const failure of result.failures) console.error(`[verify-source] FAIL ${failure}`);
-      console.log(`[verify-source] ${result.ok ? 'PASS' : 'FAIL'} entries=${result.stats.entries} parity=${result.stats.parity} demoDirs=${result.stats.demoDirs} distDemo=${result.stats.distDemoFiles}`);
+      console.log(`[verify-source] ${result.ok ? 'PASS' : 'FAIL'} entries=${result.stats.entries} skipped=${result.stats.skippedEntries} parity=${result.stats.parity} demoDirs=${result.stats.demoDirs} distDemo=${result.stats.distDemoFiles}`);
     }
     if (!result.ok) process.exit(1);
   }
