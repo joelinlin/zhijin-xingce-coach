@@ -19,7 +19,9 @@ export function resolveQuestionContent(raw, question) {
   const materialIds = ownMaterialIds.length ? ownMaterialIds : unique([shared?.imageId, shared?.materialImageId, ...imageValues(shared?.imageIds)]);
   const stemIds = unique([q.stemImageId, ...imageValues(q.stemImageIds), q.imageId]);
   const wholeImageIds = unique([q.questionImageId, q.combinedImageId]);
-  const exists = id => typeof images[id] === 'string' && /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(images[id]);
+  // 图片存在判定：dataURL（未外置）或 img-<hash> 引用（外置后）都算存在；
+  // 引用的 blob 是否可读由渲染层 resolveImageSrc 负责，这里只判引用链完整。
+  const exists = id => { const value = images[id]; return typeof value === 'string' && (/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(value) || /^img-/.test(value)); };
   const safe = q.imageAnswerSafe !== false;
   const wholeConfirmed = q.contentConfirmed === true && q.imageAnswerSafe === true && wholeImageIds.some(exists);
   const coverage = q.wholeCoverage || {};

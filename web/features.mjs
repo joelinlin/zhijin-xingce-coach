@@ -157,7 +157,9 @@ export function createStudyFeatures(ctx){
   }
   window.addEventListener('pagehide',draftBridge.flush);
   modal.addEventListener('close',()=>{draftBridge.flush();ctx.render();});
-  const capture=createQuestionCapture({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,onSaved:capturedQuestion});
+  // 解析 img-<hash> 引用为可显示 dataURL：legacy.images 里 原引用→hash 与 hash→blob读回 两级都在。
+  const resolveImageSrc=id=>{const images=ctx.legacy?.()?.images||{};const value=images[id];if(typeof value!=='string'||!value)return '';if(/^data:image\//i.test(value))return value;const nested=images[value];return typeof nested==='string'&&/^data:image\//i.test(nested)?nested:'';};
+  const capture=createQuestionCapture({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,resolveImageSrc,openModal,notify,onSaved:capturedQuestion});
   const insights=createReviewInsights({getArchive:raw,getState:S,openAction:id=>ctx.openReview(id),imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>openOriginal(ids)});
   const openOriginal=(ids,index=0,kind='original')=>getWorkbench().then(workbench=>workbench.open(ids,index,kind)).catch(error=>notify(error.message));
   const openQuestion=id=>{pendingTrainingCapture=null;capture.open(id);};

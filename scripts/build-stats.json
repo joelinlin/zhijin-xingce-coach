@@ -14,9 +14,9 @@
       "question-capture.6f2563c17208.css",
       "learning-cards.2100a9f63c33.css",
       "theme.f1ea0a671317.css",
-      "app.fdfd3fa00209.js"
+      "app.6aa692e8bc76.js"
     ],
-    "bytes": 257025,
+    "bytes": 258317,
     "under300KB": true,
     "immutableHeader": "public, max-age=31536000, immutable",
     "htmlCacheControl": "no-cache",
@@ -45,14 +45,14 @@
       "/question-capture.6f2563c17208.css",
       "/learning-cards.2100a9f63c33.css",
       "/theme.f1ea0a671317.css",
-      "/app.fdfd3fa00209.js"
+      "/app.6aa692e8bc76.js"
     ],
-    "bytes": 257025,
+    "bytes": 258317,
     "under300KB": true
   },
   "worker": {
     "bytes": 92370,
-    "sha256": "bfa93923f0354d3d79e522402a1715180e14f96298f20247a24c59b2683a6a30",
+    "sha256": "49ff0a450c3dd2ae6dcd405cbe0d754c86ed5def5907c05f13f314d278563b23",
     "assetManifestEntries": 87,
     "embeddedAssets": [
       "/index.html"

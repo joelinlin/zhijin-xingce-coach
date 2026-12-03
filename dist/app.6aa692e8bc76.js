@@ -133,7 +133,13 @@ function openImageDb(){
     if(!globalThis.indexedDB){imageDbPromise=null;reject(Error('当前浏览器不支持图片外置存储'));return;}
     const request=indexedDB.open(IMAGE_DB,1);
     request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(IMAGE_STORE))request.result.createObjectStore(IMAGE_STORE);};
-    request.onsuccess=()=>resolve(request.result);
+    // 连接常驻复用：事务结束不 close，否则下一次事务会抛 "The database connection is closing"。
+    request.onsuccess=()=>{
+      const db=request.result;
+      db.onversionchange=()=>{db.close();imageDbPromise=null;};
+      db.onclose=()=>{imageDbPromise=null;};
+      resolve(db);
+    };
     request.onerror=()=>{imageDbPromise=null;reject(request.error||Error('无法打开图片存储'));};
   });
   return imageDbPromise;
@@ -143,9 +149,11 @@ async function imageTransaction(mode,action){
   return new Promise((resolve,reject)=>{
     let transaction,request;
     try{transaction=db.transaction(IMAGE_STORE,mode);request=action(transaction.objectStore(IMAGE_STORE));}
-    catch(error){db.close();reject(error);return;}
-    transaction.oncomplete=()=>{db.close();resolve(request?.result);};
-    transaction.onabort=transaction.onerror=()=>{db.close();reject(transaction.error||request?.error||Error('图片存储失败'));};
+    catch(error){reject(error);return;}
+    // 事务提交后把 action 的返回值原样交给调用方：写路径不依赖返回值，
+    // 读路径（readImageBlobs）返回 [id, request] 配对数组，不能取 `.result`。
+    transaction.oncomplete=()=>resolve(request);
+    transaction.onabort=transaction.onerror=()=>reject(transaction.error||request?.error||Error('图片存储失败'));
   });
 }
 function dataUrlToBlob(dataUrl){
@@ -188,7 +196,10 @@ async function saveArchiveExternalized(parsed){
   const result=await externalizeArchive(parsed.raw);
   parsed.raw=result.raw;
   await saveLegacy(parsed);
-  parsed.images=await readImageBlobs(Object.values(result.raw._images||{}));
+  // 读回 blob 后并入既有映射：保留 原引用ID→img-hash 与 img-hash→dataURL 两级，
+  // 渲染按原 ID 查两级，导出按 hash 查一级，二者互不覆盖。
+  const blobs=await readImageBlobs(Object.values(result.raw._images||{})).catch(()=>({}));
+  parsed.images={...parsed.images,...blobs};
   parsed.summary.imageCount=Object.keys(result.raw._images||{}).length;
 }
 async function migrateLegacyImages(){
@@ -197,7 +208,8 @@ async function migrateLegacyImages(){
   if(result.count){
     legacy.raw=result.raw;
     try{await saveLegacy(legacy);}catch(error){notify(`旧图片迁移未保存：${error.message}`);}
-    legacy.images=await readImageBlobs(Object.values(result.raw._images||{}));
+    const blobs=await readImageBlobs(Object.values(result.raw._images||{})).catch(()=>({}));
+    legacy.images={...legacy.images,...blobs};
   }
 }
 function showStorageNotice(){const el=$('#storage-notice');el.hidden=!storageError;el.className='notice amber';el.innerHTML=storageError?`${esc(storageError)} ${button('导出原始数据','raw-backup')} ${button('恢复备份','import')}`:'';}
@@ -320,7 +332,17 @@ function renderPlan(){
   <section class="card"><div class="card-header"><h2>保留原有资料</h2></div><div class="card-body"><p>旧复盘 JSON 中的原题、材料图、笔记和复习日志可导入，旧题成绩不会进入新题验收。</p><div class="backup-actions">${button('导入旧复盘 JSON','legacy-import')}${button('查看旧复盘资料','route','data-route="review"')}${button('核对805条历史线索','route','data-route="history"')}${button('设置卷型与涂卡预算','route','data-route="tactics"')}</div></div></section>`;
 }
 const textValue=value=>typeof value==='string'?value:value==null?'':Array.isArray(value)?value.join('\n'):JSON.stringify(value,null,2);
-function imageMarkup(id,label){const uri=legacy?.images[id];return typeof uri==='string'&&/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(uri)?`<figure><img class="question-image" src="${esc(uri)}" alt="${esc(label)}" loading="lazy"><figcaption>${esc(label)}</figcaption></figure>`:id?`<p class="notice amber">${esc(label)}：备份中的图片缺失，原引用已保留。</p>`:'';}
+// 解析图片显示源：state/_images 里可能是 dataURL（旧备份）或 img-<hash> 引用（外置后），
+// 引用需再查一层 blob 读回映射；找不到时不编造内容，由调用方显示"图片缺失"。
+function resolveImageSrc(id){
+  const images=legacy?.images||{};
+  const value=typeof id==='string'?images[id]:undefined;
+  if(typeof value!=='string'||!value)return '';
+  if(/^data:image\//i.test(value))return value;
+  const nested=images[value];
+  return typeof nested==='string'&&/^data:image\//i.test(nested)?nested:'';
+}
+function imageMarkup(id,label){const uri=resolveImageSrc(id);return uri?`<figure><img class="question-image" src="${esc(uri)}" alt="${esc(label)}" loading="lazy"><figcaption>${esc(label)}</figcaption></figure>`:id?`<p class="notice amber">${esc(label)}：备份中的图片缺失，原引用已保留。</p>`:'';}
 function legacyDetail(q){
   if(!q)return empty('选择一道原题','原始笔记、图片和旧题复习日志均保留。');
   const original=legacy.raw.wrongQuestions.find(item=>String(item.id)===String(q.id))||q,content=resolveQuestionContent(legacy.raw,original);
@@ -899,7 +921,7 @@ render();
 fetch('./data/history.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{history=data;if(activeRoute()==='history')render();}).catch(()=>{historyError=true;if(activeRoute()==='history')render();});
 loadLegacy().then(async data=>{
   legacy=data;
-  if(legacy?.images)legacy.images=await readImageBlobs(Object.values(legacy.images)).catch(()=>legacy.images);
+  if(legacy?.images){const blobs=await readImageBlobs(Object.values(legacy.images).filter(value=>typeof value==='string'&&value.startsWith('img-'))).catch(()=>({}));legacy.images={...legacy.images,...blobs};}
   await migrateLegacyImages();
 }).catch(error=>{legacyError=error.message;}).finally(()=>{legacyLoading=false;if(['review','practice','causes','today'].includes(activeRoute()))render();});
 let authBoot={session:null,error:null};

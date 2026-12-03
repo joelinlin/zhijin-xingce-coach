@@ -62,7 +62,14 @@ export function createQuestionCapture(ctx) {
   function show(title, body) { ctx.openModal(title, `<div class="question-capture">${body}</div>`); document.querySelector('#modal')?.addEventListener('close', () => { controller?.abort(); controller = null;crop?.destroy();crop=null; }, { once: true }); }
   function close() { controller?.abort(); controller = null; crop?.destroy();crop=null;document.querySelector('#modal')?.close(); }
   function showError(form, error) { const target = form.querySelector('.form-error') || form.querySelector('[role="alert"]'); if (target) target.textContent = error.message; else ctx.notify(error.message); }
-  function imagesHtml(q, images = archive()._images || {}) { return imageRefs(q).map(id => images[id] ? `<figure class="capture-image"><img src="${esc(images[id])}" alt="题目原图"><figcaption>原图保留，确认材料与题目对应</figcaption></figure>` : `<p class="hint">原图片引用 ${esc(id)} 暂缺；保存时继续保留。</p>`).join(''); }
+  function resolveSrc(id, images) {
+    const value = images?.[id];
+    if (typeof value !== 'string' || !value) return '';
+    if (/^data:image\//i.test(value)) return value;
+    // img-<hash> 引用：交给应用层的 blob 读回映射解析（外置存储）。
+    return ctx.resolveImageSrc?.(value) || '';
+  }
+  function imagesHtml(q, images = archive()._images || {}) { return imageRefs(q).map(id => { const src = resolveSrc(id, images); return src ? `<figure class="capture-image"><img src="${esc(src)}" alt="题目原图"><figcaption>原图保留，确认材料与题目对应</figcaption></figure>` : `<p class="hint">原图片引用 ${esc(id)} 暂缺；保存时继续保留。</p>`; }).join(''); }
   async function open(id = null, {section = 'question', option = null, defaults = {}} = {}) {
     const old = archive().wrongQuestions.find(q => q.id === id);
     if (id && !old) { ctx.notify('未找到这道题'); return; }
@@ -92,7 +99,7 @@ export function createQuestionCapture(ctx) {
     const currentQuestion=()=>({...q,materialImageIds:content.material.imageIds,...pendingRefs});
     function refreshImages(){
       const source=currentQuestion(),map=currentImages();form.querySelector('[data-capture-images]').innerHTML=imagesHtml(source,map);
-      for(let i=0;i<4;i++){const id=source.optionImageIds?.['ABCD'[i]]||source.optionImageIds?.[i];form.querySelector(`[data-option-preview="${i}"]`).innerHTML=id&&map[id]?`<figure class="capture-image"><img src="${esc(map[id])}" alt="选项 ${'ABCD'[i]} 图片预览"><figcaption>${pendingImages[id]?'待保存的':'当前'}选项 ${'ABCD'[i]} 图片</figcaption></figure>`:'<p class="hint">此选项尚无独立图片；可点此选项文字框粘贴截图、上传或从原页裁出。</p>';}
+      for(let i=0;i<4;i++){const id=source.optionImageIds?.['ABCD'[i]]||source.optionImageIds?.[i];const optionSrc=resolveSrc(id,map);form.querySelector(`[data-option-preview="${i}"]`).innerHTML=optionSrc?`<figure class="capture-image"><img src="${esc(optionSrc)}" alt="选项 ${'ABCD'[i]} 图片预览"><figcaption>${pendingImages[id]?'待保存的':'当前'}选项 ${'ABCD'[i]} 图片</figcaption></figure>`:'<p class="hint">此选项尚无独立图片；可点此选项文字框粘贴截图、上传或从原页裁出。</p>';}
     }
     function focusSection(name,letter){const target=form.querySelector(letter?`[data-option-part="${letter}"]`:`[data-capture-section="${name}"]`);if(!target)return;const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start',behavior:'instant'});}
     refreshImages();
