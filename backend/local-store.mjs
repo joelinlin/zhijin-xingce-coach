@@ -32,6 +32,26 @@ export class LocalStore {
     catch (error) { if (error.code === 'ENOENT') throw new HttpError(404, '历史版本已超过保留范围'); throw error; }
   }
 
+  /** 与 CloudStore.deleteHistory 对齐：当前有效版本 409、不存在 404、无效版本 400。 */
+  async deleteHistory(userId, kind, revision) {
+    if (!Number.isSafeInteger(revision) || revision < 1) throw new HttpError(400, '历史版本无效');
+    if (!['state', 'legacy'].includes(kind)) throw new HttpError(404, '历史版本不存在或已超过保留范围');
+    const current = await this.get(userId, kind);
+    if (current.revision === revision) throw new HttpError(409, '当前有效版本不能删除，请先恢复到其他版本');
+    let rows;
+    try { rows = JSON.parse(await fs.readFile(this.filename(userId, `${kind}-history`), 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') throw new HttpError(404, '历史版本不存在或已超过保留范围'); throw error; }
+    if (!rows.some(row => row.revision === revision)) throw new HttpError(404, '历史版本不存在或已超过保留范围');
+    const historyFile = this.filename(userId, `${kind}-history`);
+    const temporary = `${historyFile}.${randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(temporary, JSON.stringify(rows.filter(row => row.revision !== revision)), { mode: 0o600 });
+      await fs.rename(temporary, historyFile);
+    } finally { await fs.rm(temporary, { force: true }); }
+    await fs.rm(this.filename(userId, `${kind}-version-${revision}`), { force: true });
+    return true;
+  }
+
   async put(userId, kind, revision, value) {
     const filename = this.filename(userId, kind);
     const previous = this.pending.get(filename) || Promise.resolve();

@@ -2,6 +2,7 @@ import { TOPIC_CATALOG } from './content-catalog.mjs';
 import { REVIEW_GUIDES } from './review-guides.mjs';
 import { ZL_METHOD_CARDS } from './pedagogy/lib-ziliao.mjs';
 import { normalizePageSize, pageSizeSelect } from './collection-filters.mjs';
+import { indexFor, searchIndex } from './search-index.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label={topic:'知识要点',steps:'题型走查',formula:'公式与速算'};
@@ -35,6 +36,9 @@ export const KNOWLEDGE_ENTRIES=[
   ...ZL_METHOD_CARDS.map(c=>({id:'method-'+c.key,module:'资料分析',title:c.point,section:c.chapter,source:'资料招式卡',kind:'formula',card:c,lines:[]}))
 ].map(entry=>({...entry,family:family(entry),search:plain(entry).toLocaleLowerCase()}));
 
+const knowledgeText=entry=>`${entry.search} ${entry.family}`.toLocaleLowerCase();
+const knowledgeIndex=()=>indexFor(KNOWLEDGE_ENTRIES,knowledgeText,e=>`${e.module} ${e.family}`);
+
 // Rebuild the original outline, including deep descendants; never discard a line.
 export function knowledgeBranches(lines){
   const root=[],stack=[];
@@ -43,7 +47,10 @@ export function knowledgeBranches(lines){
 }
 export function filterKnowledge({module='',kind='',source='',section='',query=''}={}){
   const keys=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  return KNOWLEDGE_ENTRIES.filter(e=>(!module||e.module===module)&&(!kind||e.kind===kind)&&(!source||e.source===source)&&(!section||e.section===section)&&keys.every(k=>(e.search+' '+e.family).includes(k)));
+  // 查询先走倒排索引，只把命中桶的候选交给原有筛选条件，签名与判定语义不变。
+  const found=keys.length?searchIndex(knowledgeIndex(),query):null;
+  const pool=found&&!found.truncated?found.results.sort((a,b)=>a.id-b.id).map(hit=>hit.entry):KNOWLEDGE_ENTRIES;
+  return pool.filter(e=>(!module||e.module===module)&&(!kind||e.kind===kind)&&(!source||e.source===source)&&(!section||e.section===section)&&keys.every(k=>(e.search+' '+e.family).includes(k)));
 }
 export function relatedKnowledge(entry){
   const same=KNOWLEDGE_ENTRIES.filter(e=>e.id!==entry.id&&e.module===entry.module&&e.family===entry.family);

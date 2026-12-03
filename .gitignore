@@ -8,3 +8,8 @@ dist/.openai/
 .cache/
 
 .tmp-*/
+# 演示实现唯一来源为 demo-ui/；生产源码与产物不再保留 demo 副本
+web/demo/
+dist/demo/
+# mobile/www 与 iOS public 的产物本身仍忽略，但可校验清单必须入库
+!scripts/source-manifest.json

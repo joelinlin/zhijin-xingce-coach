@@ -3,7 +3,7 @@ import { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGeneric
 import { capturePdfCompositeImages } from './import-legacy/pdf-images.mjs';
 import { editQuestions } from './repetition.mjs';
 import { recognizeScreenshots } from './ocr.mjs';
-import { ocrLayoutItems, cropQuestionRegions } from './question-layout.mjs';
+import { ocrLayoutItems, layoutRows, cropQuestionRegions } from './question-layout.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 
 const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论'];
@@ -251,14 +251,15 @@ async function readQuestionPdf(file, progress, signal) {
     if(!candidates.length)for(const pageNo of sourcePages)candidates.push(canonical({stem:'',qno:'',sourcePageNumbers:[pageNo],questionImageId:pageIds[pageNo],captureMode:'original',contentConfirmed:false,sourcePageImageIds:[pageIds[pageNo]]},file.name.replace(/\.pdf$/i,'')));
     for(const pageNo of Object.keys(scannedImages).map(Number))if(!pageItems[pageNo].length&&!candidates.some(q=>q.sourcePageNumbers?.includes(pageNo)))candidates.push(canonical({stem:'',options:['','','',''],questionImageId:pageIds[pageNo],captureMode:'original',sourcePageNumbers:[pageNo]},file.name.replace(/\.pdf$/i,'')));
     candidates.forEach(q => {q.sourcePageImageIds=(q.sourcePageNumbers || []).map(n=>pageIds[n]).filter(Boolean);});
-    candidates.forEach(q => { if (q.questionImageId) { q.imageAnswerSafe = false; q.warnings.push(q.captureMode==='original'?'原页待框选：请裁出题面并核对内容。':'已合成整题图：核对材料、四个选项及裁剪边界，确认不含答案后启用。'); } });
+    candidates.forEach(q => { if (q.questionImageId) { q.imageAnswerSafe = false; q.contentConfirmed = false; q.warnings.push(q.captureMode==='original'?'原页待框选：请裁出题面并核对内容。':'已合成整题图：核对材料、四个选项及裁剪边界，确认不含答案后启用。'); } });
     const layoutPages=pageItems.map((items,i)=>({id:pageIds[i],width:widths[i],height:heights[i],graphics:graphics[i],items:items.map(t=>({text:t.str,x0:t.x,y0:t.cy-t.h,x1:t.x+t.w,y1:t.cy}))}));
     if(candidates.some(q=>q.stem))try{await cropQuestionRegions(layoutPages,candidates,images,signal);}catch(error){check(signal);scanWarnings.push(`分区截取未完成：${error.message}，请使用保留的原页修边。`);}
     return { candidates, images, source, warnings: ['PDF文字识别和题图裁剪均需预览确认，未确认的题不会保存。', ...scanWarnings, ...(captureWarning ? [captureWarning] : [])] };
   } finally { signal?.removeEventListener('abort', abort); await Promise.resolve(task.destroy()).catch(() => {}); }
 }
 export async function readQuestionFiles(files, progress = () => {}, signal) {
-  const result = { candidates: [], tables: [], images: {}, source: '', warnings: [] };
+  // N-3 截图侧：把每页 OCR 行坐标回传给上层，供 question-capture.mjs 复用纯函数做整页多题切题。
+  const result = { candidates: [], tables: [], images: {}, source: '', warnings: [], ocrPages: [] };
   for (const file of Array.from(files || [])) {
     check(signal);
     try {
@@ -277,7 +278,7 @@ export async function readQuestionFiles(files, progress = () => {}, signal) {
           const sourceIds = parsed.images.map(image => { const id = `capture-${crypto.randomUUID()}`; result.images[id] = image.dataUrl; return id; });
           if (!questions.length) questions.push(canonical({ stem: '', options: ['', '', '', ''] }, paper));
           questions.forEach(q => { q.questionImageId = sourceIds[0]; q.sourcePageImageIds = sourceIds; q.imageAnswerSafe = false; q.contentConfirmed = false; q.captureMode = 'original'; q.warnings.push('原始截图已保留；核对图形、数字与材料归属，裁切建议可逐项修正。'); });
-          const pages=[];for(let index=0;index<parsed.images.length;index++){const image=new Image();image.src=parsed.images[index].dataUrl;await image.decode();pages.push({id:sourceIds[index],width:image.naturalWidth,height:image.naturalHeight,items:ocrLayoutItems(parsed.images[index].blocks)});}
+          const pages=[];for(let index=0;index<parsed.images.length;index++){const image=new Image();image.src=parsed.images[index].dataUrl;await image.decode();const items=ocrLayoutItems(parsed.images[index].blocks);pages.push({id:sourceIds[index],width:image.naturalWidth,height:image.naturalHeight,items});result.ocrPages.push({id:sourceIds[index],width:image.naturalWidth,height:image.naturalHeight,rows:layoutRows(items)});}
           try{await cropQuestionRegions(pages,questions,result.images,signal);}catch(error){check(signal);result.warnings.push(`分区截取未完成：${error.message}，原图及已识别文字保留。`);}
         }
         result.candidates.push(...questions); result.source += `\n${parsed.text}`; result.warnings.push(...parsed.warnings);

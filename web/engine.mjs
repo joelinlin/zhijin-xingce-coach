@@ -1,4 +1,6 @@
 import { validatePaperModules } from './paper-feedback.mjs';
+import { POINTS_BY_MODULE } from './import-legacy/parsers.mjs';
+import { CAUSES_BY_MODULE } from './pedagogy/causes.mjs';
 export const EXAMS = [
   { id: 'hainan', label: '海南省考', fullScore: 100 },
   { id: 'national', label: '国家公务员考试', fullScore: 100 },
@@ -350,4 +352,103 @@ export function validateBackup(data) {
   }
   if (legacy && !errors.length) errors.push(...validateBackup(migrateState(data)));
   return errors;
+}
+
+/* ---------- P2-4：旧版归集口径移植 + 错因密度驱动配比 ---------- */
+
+/** 旧版 statsEligible：疑似误标未处理的判断推理题不进入统计，防脏标污染基线。 */
+export function statsEligible(question) {
+  return !(question && (question.module === '判断推理' || question.module === '图形推理') && question.suspect === 'pending');
+}
+
+/**
+ * 考点聚合（移植旧版 aggregateByPoint，输出序列逐项一致）。
+ * 仅统计指定模块；考点未命中枚举归「其他」；只输出 count > 0 的项，其他排最后。
+ *
+ * @param {Array} wq 原题数组
+ * @param {string} mod 模块名
+ * @param {{points?: string[], eligible?: Function}} options 可注入枚举与准入判据
+ * @returns {Array<{point: string, count: number}>}
+ */
+export function aggregateByPoint(wq, mod, options = {}) {
+  const points = options.points ?? POINTS_BY_MODULE[mod] ?? [];
+  const eligible = options.eligible ?? statsEligible;
+  const counts = {};
+  (wq || []).forEach(question => {
+    if (!question || (question.module || '') !== mod || !eligible(question)) return;
+    const point = question.point && points.indexOf(question.point) >= 0 ? question.point : '其他';
+    counts[point] = (counts[point] || 0) + 1;
+  });
+  const out = points.filter(point => counts[point]).map(point => ({ point, count: counts[point] }));
+  if (counts['其他']) out.push({ point: '其他', count: counts['其他'] });
+  return out;
+}
+
+/**
+ * 错因聚合（移植旧版 aggregateByCause，输出序列逐项一致）。
+ * 仅统计指定模块；字典内按 CAUSES_BY_MODULE 顺序在前，字典外按数量降序、同数按中文名排序。
+ * 资料分析按 w.cause || '待补填'；其他模块把「计算错 / calcCause」统一归并为「计算错」。
+ *
+ * @param {Array} wq 原题数组
+ * @param {string} mod 模块名
+ * @param {{causes?: {causes: string[]}, eligible?: Function}} options 可注入字典与准入判据
+ * @returns {Array<{cause: string, count: number}>}
+ */
+export function aggregateByCause(wq, mod, options = {}) {
+  const config = options.causes ?? CAUSES_BY_MODULE[mod] ?? { causes: [] };
+  const eligible = options.eligible ?? statsEligible;
+  const counts = {};
+  (wq || []).forEach(question => {
+    if (!question || (question.module || '') !== mod || !eligible(question)) return;
+    const cause = mod === '资料分析' ? (question.cause || '待补填')
+      : ((question.cause || '') === '计算错' || (!question.cause && !!question.calcCause) ? '计算错' : (question.cause || '未填错因'));
+    counts[cause] = (counts[cause] || 0) + 1;
+  });
+  const out = [];
+  config.causes.forEach(cause => {
+    if (counts[cause]) { out.push({ cause, count: counts[cause] }); delete counts[cause]; }
+  });
+  Object.entries(counts)
+    .sort((a, b) => (b[1] - a[1]) || String(a[0]).localeCompare(String(b[0]), 'zh'))
+    .forEach(([cause, count]) => out.push({ cause, count }));
+  return out;
+}
+
+const WEIGHT_SOURCES = Object.freeze(['错因数', '失败次数', '到期动作数']);
+
+/**
+ * 以错因数 / 失败次数 / 到期动作数为权重生成当日配比。
+ * 每项配比都附带 causes / points 的逐项计数，可追溯到具体错因；
+ * 只按当天可用分钟数分配，不自动堆积欠账，时间投入仍由用户确认。
+ *
+ * @param {{questions?: Array, reviewRecords?: Array, dueActions?: Array, module?: string, minutes?: number, now?: string}} input
+ * @returns {Array<{module: string, weightSource: string, weight: number, minutes: number, causeCount: number, failureCount: number, dueActionCount: number, causes: Array, points: Array}>}
+ */
+export function generateDailyAllocation(input = {}) {
+  const { questions = [], reviewRecords = [], dueActions = [], module = '', minutes = 360, now = '' } = input;
+  const budget = positive(minutes) ? minutes : 360;
+  const modules = module ? (MODULES.includes(module) ? [module] : []) : MODULES.filter(item => item !== '整卷模考');
+  const items = [];
+  for (const name of modules) {
+    const causes = aggregateByCause(questions, name);
+    const points = aggregateByPoint(questions, name);
+    const ids = new Set((questions || []).filter(question => question && question.module === name).map(question => question.id));
+    const causeCount = causes.reduce((sum, item) => sum + item.count, 0);
+    const failureCount = (reviewRecords || []).filter(record => record && ids.has(record.wqid) && record.correct === false).length;
+    const dueActionCount = (dueActions || []).filter(action => action && action.module === name
+      && (!now || !action.dueDate || action.dueDate <= now)).length;
+    const weights = WEIGHT_SOURCES.map(source => ({ source, value: source === '错因数' ? causeCount : source === '失败次数' ? failureCount : dueActionCount }));
+    const primary = weights.reduce((best, current) => current.value > best.value ? current : best, weights[0]);
+    if (!primary.value) continue;
+    items.push({ module: name, weightSource: primary.source, weight: primary.value, minutes: 0,
+      causeCount, failureCount, dueActionCount, causes, points, weights });
+  }
+  items.sort((a, b) => b.weight - a.weight || a.module.localeCompare(b.module, 'zh'));
+  const total = items.reduce((sum, item) => sum + item.weight, 0);
+  let allocated = 0;
+  items.forEach((item, index) => {
+    item.minutes = index === items.length - 1 ? budget - allocated : Math.floor(budget * item.weight / total);
+    allocated += item.minutes;
+  });
+  return items;
 }

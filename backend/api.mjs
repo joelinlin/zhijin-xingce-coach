@@ -47,12 +47,20 @@ export function createApiHandler(store, identify, mode = 'cloud', reminders = nu
       const historicalRevision = history?.[2] ? Number(history[2]) : undefined;
       if (historicalRevision !== undefined && !Number.isSafeInteger(historicalRevision)) throw new HttpError(400, '历史版本无效');
       if (request.method === 'GET') return json(history ? await store.history(userId, kind, historicalRevision) : await store.get(userId, kind));
+      if (request.method === 'DELETE' && history && historicalRevision !== undefined) {
+        if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site')
+          throw new HttpError(403, '请从当前应用内删除历史版本');
+        if (typeof store.deleteHistory !== 'function') throw new HttpError(405, '当前存储不支持删除历史版本');
+        const deleted = await store.deleteHistory(userId, kind, historicalRevision);
+        return json({ deleted, revision: historicalRevision });
+      }
       if (history && historicalRevision === undefined) throw new HttpError(405, '请先选择历史版本');
       if (request.method !== 'PUT') throw new HttpError(405, '不支持此请求方式');
       if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site')
         throw new HttpError(403, '请从当前应用内保存数据');
       if (request.headers.has('x-sync-user-id') && request.headers.get('x-sync-user-id') !== userId)
         throw new HttpError(409, '登录身份已变化，请确认当前账号后再同步');
+      // 容量单一口径见 docs/容量对照表.md：state=4MB、legacy=40MB、state 分片 ≤200000 字符。
       const body = await readJson(request, (kind === 'state' ? 4 : 40) * 1024 * 1024);
       if (!body || !Number.isSafeInteger(body.revision) || body.revision < 0)
         throw new HttpError(400, '同步版本无效，请先读取最新数据');

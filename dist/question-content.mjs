@@ -44,7 +44,8 @@ export function resolveQuestionContent(raw, question) {
   const requiredIds = [...materialIds, ...stemIds, ...wholeImageIds, ...options.flatMap(o => o.imageIds)];
   const missingImageIds = unique(requiredIds.filter(id => !exists(id)));
   const usesImages = (!meaningful(materialText) && materialRequired && materialIds.some(exists)) || (!meaningful(q.stem) && stemIds.some(exists)) || options.some(o => !meaningful(o.text) && o.imageIds.some(exists));
-  const requiresConfirmation = usesImages && q.imageAnswerSafe !== true || wholeImageIds.some(exists) && !wholeConfirmed || Boolean(q.contentConfirmed === false);
+  // N-3 降级层：整页兜底样张（regionReviewRequired=true）必须人工确认，与勾选框无关。
+  const requiresConfirmation = usesImages && q.imageAnswerSafe !== true || wholeImageIds.some(exists) && !wholeConfirmed || Boolean(q.contentConfirmed === false) || q.regionReviewRequired === true;
   if (requiresConfirmation) missing.push('请核对题面完整且题图不含答案标记');
   return { material: { text: materialText, imageIds: materialIds, required: materialRequired, missing: materialRequired && !materialAvailable, ref: ref || null },
     stem: { text: plainText(q.stem) || plainText(q.question) || plainText(q.title), imageIds: stemIds }, options, wholeImageIds, missingImageIds,

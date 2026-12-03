@@ -1487,7 +1487,7 @@ function parseGenericStructured(lines, opts) {
     };
     put(optExt.options);
     put(stemExt.options);
-    const options = [];
+    let options = [];
     for (const L of ["A", "B", "C", "D", "E", "F"]) if (optMap[L]) options.push(optMap[L]);
     if (!options.length) options = (optExt.options || []).slice(0, 6);
 
@@ -1534,4 +1534,80 @@ function parseGenericStructured(lines, opts) {
   return out;
 }
 
-export { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGenericStructured, reorderPdfItemsDetailed, detectModuleFromText, detectPointFromText, normalizeModule };
+/* ---------- P1-5：训练报告按「套卷 + 题号」与本地已收录原题自动关联 ----------
+ * 只匹配本机已收录的题目，不抓取粉笔、不反查答案；所有函数均为纯函数。
+ */
+function matchKey(value) {
+  return String(value == null ? '' : value).normalize('NFKC').replace(/\s+/g, '').trim();
+}
+function reportKeyOf(item) {
+  return `${matchKey(item?.paper)}|${matchKey(item?.qno)}`;
+}
+
+/**
+ * 把一份训练报告的题目逐题分类：匹配 / 待确认 / 待补。
+ * 套卷与题号都唯一命中 → 匹配；同键多候选或仅题号命中但套卷不一致 → 待确认；
+ * 没有任何候选 → 待补。三类之和恒等于报告总题数。
+ *
+ * @param {Array} reportQuestions 报告题目，含 paper / qno
+ * @param {Array} originalQuestions 本地已收录原题，含 id / paper / qno
+ * @returns {{matched: Array, pending: Array, missing: Array, summary: Object}}
+ */
+export function matchReportToOriginals(reportQuestions = [], originalQuestions = []) {
+  const report = Array.isArray(reportQuestions) ? reportQuestions : [];
+  const originals = Array.isArray(originalQuestions) ? originalQuestions : [];
+  const exact = new Map(), byQno = new Map();
+  for (const original of originals) {
+    if (!original) continue;
+    const key = reportKeyOf(original), qno = matchKey(original.qno);
+    if (!exact.has(key)) exact.set(key, []);
+    exact.get(key).push(original);
+    if (qno) { if (!byQno.has(qno)) byQno.set(qno, []); byQno.get(qno).push(original); }
+  }
+  const matched = [], pending = [], missing = [];
+  report.forEach((item, index) => {
+    const reportId = item?.id ?? `报告第${index + 1}题`;
+    const key = reportKeyOf(item), candidates = exact.get(key) || [];
+    if (candidates.length === 1) {
+      matched.push({ reportId, report: item, originalId: candidates[0].id, original: candidates[0], status: '匹配', reason: '套卷与题号唯一命中本地原题' });
+      return;
+    }
+    if (candidates.length > 1) {
+      pending.push({ reportId, report: item, candidates: candidates.map(candidate => candidate.id),
+        status: '待确认', reason: '套卷与题号命中多道本地原题，需人工选择' });
+      return;
+    }
+    const loose = byQno.get(matchKey(item?.qno)) || [];
+    if (loose.length) {
+      pending.push({ reportId, report: item, candidates: loose.map(candidate => candidate.id),
+        status: '待确认', reason: '题号一致但套卷不一致，需人工确认' });
+      return;
+    }
+    missing.push({ reportId, report: item, status: '待补', reason: '本地题库没有同套卷同题号的原题' });
+  });
+  const total = report.length;
+  return { matched, pending, missing, summary: { total, matched: matched.length, pending: pending.length,
+    missing: missing.length, matchedRate: total ? matched.length / total : null } };
+}
+
+/**
+ * 对「待确认」列表做一次批量人工确认。无论确认多少题，confirmOperations 最多为 1。
+ * 返回关联记录数 = 自动匹配数 + 人工确认数，不改动原匹配结果。
+ *
+ * @param {Object} result matchReportToOriginals 的结果
+ * @param {Array<string|number>} ids 人工确认的 reportId 列表
+ * @returns {{links: Array, matchedCount: number, manualConfirmedCount: number, totalLinked: number, confirmOperations: number}}
+ */
+export function confirmReportMatches(result, ids = []) {
+  const selected = new Set(Array.isArray(ids) ? ids : []);
+  const confirmed = (result?.pending || []).filter(item => selected.has(item.reportId));
+  const links = [
+    ...(result?.matched || []).map(item => ({ reportId: item.reportId, originalId: item.originalId, status: '匹配', confirmed: true })),
+    ...confirmed.map(item => ({ reportId: item.reportId, originalId: item.candidates[0] ?? null,
+      status: '人工确认', confirmed: true })),
+  ];
+  return { links, matchedCount: (result?.matched || []).length, manualConfirmedCount: confirmed.length,
+    totalLinked: links.length, confirmOperations: confirmed.length ? 1 : 0 };
+}
+
+export { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGenericStructured, reorderPdfItemsDetailed, detectModuleFromText, detectPointFromText, normalizeModule, POINTS_BY_MODULE };

@@ -1,5 +1,6 @@
 import { todayKey } from './engine.mjs';
 import { normalizePageSize, pageSizeSelect } from './collection-filters.mjs';
+import { indexFor, searchIndex } from './search-index.mjs';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const WORD_THEMES=[
@@ -17,9 +18,13 @@ export function wordsFromBank(bank){
  for(const group of bank.topics||[])for(const entry of group.items){const kind=group.part==='成语'?'chengyu':'shici',key=kind+':'+entry.term;let row=map.get(key);if(!row){row={term:entry.term,kind,sources:[],groups:[],notes:[]};map.set(key,row);}row.sources=[...new Set([...row.sources,'花生十三'])];row.groups.push({id:group.id,title:group.category,marker:group.marker,notes:entry.notes||[]});}
  return [...map.values()];
 }
+const wordIndex=items=>indexFor(items,wordText,w=>(w.groups||[]).map(g=>g.title).join(' '));
 export function filterWords(items,{kind='chengyu',query='',theme='',letter='',scope='all',group='',source=''}={},archive={},today=todayKey()){
  const keys=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean),themeRule=WORD_THEMES.find(t=>t[0]===theme)?.[1];
- return items.filter(w=>{const text=wordText(w).toLocaleLowerCase();if(w.kind!==kind||!keys.every(k=>text.includes(k))||(letter&&w.letter!==letter)||(themeRule&&!new RegExp(themeRule).test(text))||(group&&!w.groups?.some(g=>g.id===group))||(source&&!w.sources?.includes(source)))return false;
+ // 先走倒排索引取候选（最多 100 条），再按原有条件逐项核对，签名与结果语义不变。
+ const found=keys.length?searchIndex(wordIndex(items),query):null;
+ const pool=found&&!found.truncated?found.results.sort((a,b)=>a.id-b.id).map(hit=>hit.entry):items;
+ return pool.filter(w=>{const text=wordText(w).toLocaleLowerCase();if(w.kind!==kind||!keys.every(k=>text.includes(k))||(letter&&w.letter!==letter)||(themeRule&&!new RegExp(themeRule).test(text))||(group&&!w.groups?.some(g=>g.id===group))||(source&&!w.sources?.includes(source)))return false;
   if(scope==='starred')return (archive.wordStars||[]).includes(w.term);
   if(scope==='due'){const last=(archive.wordReviews||[]).filter(r=>r.term===w.term).at(-1);return !!last?.nextReview&&last.nextReview<=today;}
   return true;

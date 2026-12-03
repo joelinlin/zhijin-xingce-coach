@@ -1,4 +1,5 @@
 import http from 'node:http';
+import zlib from 'node:zlib';
 import { createReminderService } from './backend/reminders.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,6 +10,15 @@ import { LocalStore } from './backend/local-store.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('./dist/', import.meta.url)));
 export const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.mjs':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8', '.webmanifest':'application/manifest+json', '.svg':'image/svg+xml', '.png':'image/png' };
+const FINGERPRINT = /\.[a-f0-9]{12}\.(js|mjs|css|png|svg|webmanifest|json)$/;
+const COMPRESSIBLE = /\.(html|js|mjs|css|json|webmanifest|svg)$/i;
+
+/** 内容指纹资源 immutable；HTML 与未带指纹的规范文件名保持 no-cache。 */
+export function cacheControlFor(filename) {
+  return FINGERPRINT.test(path.basename(filename))
+    ? 'public, max-age=31536000, immutable'
+    : 'no-cache';
+}
 
 export function createServer({ dataDirectory = process.env.DATA_DIR || fileURLToPath(new URL('./.local-data/', import.meta.url)) } = {}) {
   const store=new LocalStore(dataDirectory),reminders=createReminderService(store,process.env);
@@ -35,8 +45,15 @@ export function createServer({ dataDirectory = process.env.DATA_DIR || fileURLTo
       const filename = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
       if (!filename.startsWith(`${root}${path.sep}`)) { res.writeHead(403); res.end(); return; }
       const body = await fs.readFile(filename);
-      res.writeHead(200, { 'Content-Type':types[path.extname(filename)] || 'application/octet-stream', 'Cache-Control':'no-cache', 'X-Content-Type-Options':'nosniff' });
-      res.end(req.method === 'HEAD' ? undefined : body);
+      const headers = { 'Content-Type':types[path.extname(filename)] || 'application/octet-stream', 'Cache-Control':cacheControlFor(filename), 'X-Content-Type-Options':'nosniff' };
+      let payload = body;
+      if (req.method !== 'HEAD' && COMPRESSIBLE.test(filename) && body.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+        payload = zlib.gzipSync(body);
+        headers['Content-Encoding'] = 'gzip';
+        headers['Vary'] = 'Accept-Encoding';
+      }
+      res.writeHead(200, headers);
+      res.end(req.method === 'HEAD' ? undefined : payload);
     } catch { res.writeHead(404); res.end('Not found'); }
   });
   server.on('close',()=>{if(timer)clearInterval(timer);});return server;

@@ -46,6 +46,14 @@ function loadLibrary(key, url, signal) {
   return abortable(libraries.get(key), signal);
 }
 function sourceText(name, text) { return `【来源：${name}】\n${text.trim()}`; }
+
+/**
+ * P3-4：导入失败信息的唯一格式，保证「字段 / 行号 / 原因」三要素覆盖率 100%。
+ * 文件级错误的“行号”取文件在批次中的序号，页面级错误取页码。
+ */
+export function formatImportError({ field = '文件', line = 1, reason = '' } = {}) {
+  return `行号 ${Number.isInteger(line) && line > 0 ? line : 1} · 字段「${String(field)}」 · 原因：${String(reason)}`;
+}
 export function loadPdfLibrary(signal) {
   if (globalThis.pdfjsLib) return Promise.resolve(globalThis.pdfjsLib);
   if (!pdfLibrary) {
@@ -98,10 +106,10 @@ async function readPdf(file, onProgress, signal, warnings) {
         const content = await abortable(page.getTextContent(), signal);
         const text = pageText(content.items);
         if (text) chunks.push(sourceText(`${file.name} · 第${n}页`, text));
-        else warnings.push(`${file.name} 第${n}页没有可提取文字，请将该页截图后识别；本页未生成题目或成绩`);
+        else warnings.push(formatImportError({ field: '页面文字', line: n, reason: `${file.name} 第${n}页没有可提取文字，请将该页截图后识别；本页未生成题目或成绩` }));
       } catch (error) {
         if (signal?.aborted || error.name === 'AbortError') throw cancelled();
-        warnings.push(`${file.name} 第${n}页读取失败：${error.message}`);
+        warnings.push(formatImportError({ field: 'PDF页', line: n, reason: `${file.name} 第${n}页读取失败：${error.message}` }));
       } finally { page?.cleanup(); }
     }
     return chunks.join('\n\n');
@@ -157,10 +165,10 @@ export async function readStudyFiles(files, onProgress = () => {}, signal) {
         const result = await recognizeScreenshots([file], progress, signal);
         images[images.length-1].blocks=result[0]?.blocks||[];images[images.length-1].confidence=result[0]?.confidence;
         text = result[0]?.text?.trim() || '';
-        if (!text) warnings.push(`${name} 未识别出文字，请重新截取清晰图片或粘贴文字`);
+        if (!text) warnings.push(formatImportError({ field: '截图文字', line: i + 1, reason: `${name} 未识别出文字，请重新截取清晰图片或粘贴文字` }));
         else {
           text = sourceText(name, text);
-          warnings.push(`${name} 的识别文字需核对题号、数字、单位与答案后使用`);
+          warnings.push(formatImportError({ field: '截图文字', line: i + 1, reason: `${name} 的识别文字需核对题号、数字、单位与答案后使用` }));
         }
       } else if (/\.pdf$/i.test(name) || file.type === 'application/pdf') {
         text = await readPdf(file, progress, signal, warnings);
@@ -168,14 +176,14 @@ export async function readStudyFiles(files, onProgress = () => {}, signal) {
         text = await readWorkbook(file, signal);
       } else if (/\.(csv|tsv|txt|md)$/i.test(name) || /^text\//.test(file.type)) {
         text = (await abortable(file.text(), signal)).replace(/^\uFEFF/, '').trim();
-        if (text.includes('\uFFFD')) warnings.push(`${name} 有无法识别的字符，请核对编码，必要时另存为UTF-8再导入`);
-        if (text) text = sourceText(name, text); else warnings.push(`${name} 没有可读取的文字`);
+        if (text.includes('\uFFFD')) warnings.push(formatImportError({ field: '文件编码', line: i + 1, reason: `${name} 有无法识别的字符，请核对编码，必要时另存为UTF-8再导入` }));
+        if (text) text = sourceText(name, text); else warnings.push(formatImportError({ field: '文件内容', line: i + 1, reason: `${name} 没有可读取的文字` }));
       } else throw Error('不支持该格式，请使用PDF、Excel、CSV、TSV、文本或截图');
       if (text) chunks.push(text);
       progress({ phase: '读取完成，等待核对', progress: 1 });
     } catch (error) {
       if (signal?.aborted || error.name === 'AbortError') throw cancelled();
-      warnings.push(`${name}：${error.message}`);
+      warnings.push(formatImportError({ field: '文件', line: i + 1, reason: `${name}：${error.message}` }));
     }
   }
   return { text: chunks.join('\n\n'), images, warnings };

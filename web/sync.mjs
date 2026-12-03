@@ -9,6 +9,134 @@ const useCloud = () => cloudTransport && cloudActive;
 const defaults = () => ({ userId: null, revision: null, dirty: false, archiveUserId: null, archiveRevision: null, archiveDirty: false });
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+// 冲突清单与历史差异共用同一套六类口径；顺序即 UI 展示顺序。
+export const CONFLICT_FIELDS = ['records', 'reviews', 'reviewDrafts', 'wrongQuestions', 'reviewRecords', '_images'];
+export const FIELD_LABELS = {
+  records: '训练记录', reviews: '纠正动作', reviewDrafts: '重做草稿',
+  wrongQuestions: '原题', reviewRecords: '复盘记录', _images: '图片',
+};
+const dataImagePattern = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
+
+/** 判断一个值是否为内嵌 base64 图片。 */
+export function isDataImage(value) { return typeof value === 'string' && dataImagePattern.test(value); }
+
+/**
+ * 内容哈希：优先 Web Crypto SHA-256；无 crypto.subtle 的环境用确定性 FNV-1a，
+ * 保证同一张图片在浏览器与 Node 单测中都得到稳定、可去重的引用 ID。
+ */
+export async function hashDataUrl(dataUrl) {
+  const source = String(dataUrl);
+  if (globalThis.crypto?.subtle?.digest) {
+    const bytes = new TextEncoder().encode(source);
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < source.length; i += 1) {
+    hash ^= source.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `fnv-${hash.toString(16).padStart(8, '0')}`;
+}
+
+/**
+ * 把备份中的 base64 图片抽成引用 ID：state/archive 内只留下 `img-<hash>`，
+ * 相同内容共用一个 ID，从而只写一份 Blob。
+ */
+export async function externalizeImages(archive) {
+  if (!isObject(archive)) return { archive, images: {}, count: 0, deduped: 0 };
+  const source = isObject(archive._images) ? archive._images : {};
+  const images = {};
+  const refs = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (!isDataImage(value)) { refs[key] = value; continue; }
+    const hash = await hashDataUrl(value);
+    const id = `img-${hash.slice(0, 24)}`;
+    images[id] = value;
+    refs[key] = id;
+  }
+  return { archive: { ...archive, _images: refs }, images, count: Object.keys(images).length, deduped: Object.keys(source).length - Object.keys(images).length };
+}
+
+/** 导出备份时把引用 ID 还原成 base64；未找到的引用保留原 ID，不编造图片内容。 */
+export function hydrateImages(archive, images) {
+  if (!isObject(archive) || !isObject(images)) return archive;
+  const refs = isObject(archive._images) ? archive._images : {};
+  return { ...archive, _images: Object.fromEntries(Object.entries(refs).map(([key, id]) => [key, images[id] ?? id])) };
+}
+
+function entriesOf(value) {
+  if (Array.isArray(value)) return value.map((item, index) => [String(item?.id ?? item?.key ?? index), item]);
+  if (isObject(value)) return Object.entries(value).map(([key, item]) => [String(key), item]);
+  return [];
+}
+const fingerprint = value => JSON.stringify(value ?? null);
+
+/** 生成六类字段级差异：新增 / 删除 / 变更计数与逐条键名。 */
+export function fieldDiff(local, remote, fields = CONFLICT_FIELDS) {
+  return fields.map(field => {
+    const left = new Map(entriesOf(isObject(local) ? local[field] : undefined));
+    const right = new Map(entriesOf(isObject(remote) ? remote[field] : undefined));
+    const added = [...right.keys()].filter(key => !left.has(key));
+    const removed = [...left.keys()].filter(key => !right.has(key));
+    const changed = [...left.keys()].filter(key => right.has(key) && fingerprint(left.get(key)) !== fingerprint(right.get(key)));
+    return { field, label: FIELD_LABELS[field] || field, localCount: left.size, remoteCount: right.size, added, removed, changed };
+  });
+}
+
+/**
+ * 逐条合并：choices[field] = local | remote | merge；
+ * itemChoices[`${field}:${id}`] = local | remote 仅作用于 merge 模式下的单条记录。
+ * merge 默认保留本地同 ID 记录，远程新增记录追加进来。
+ */
+export function mergeFieldDiff(local, remote, choices = {}, itemChoices = {}) {
+  const merged = isObject(local) ? { ...local } : {};
+  for (const field of CONFLICT_FIELDS) {
+    const choice = choices[field] || 'merge';
+    const localValue = isObject(local) ? local[field] : undefined;
+    const remoteValue = isObject(remote) ? remote[field] : undefined;
+    if (choice === 'local' || remoteValue === undefined) { merged[field] = localValue; continue; }
+    if (choice === 'remote') { merged[field] = remoteValue; continue; }
+    const left = entriesOf(localValue), right = entriesOf(remoteValue);
+    const isArray = Array.isArray(localValue) || Array.isArray(remoteValue);
+    const result = isArray ? [...(Array.isArray(localValue) ? localValue : left.map(([, value]) => value))]
+      : { ...(isObject(localValue) ? localValue : Object.fromEntries(left)) };
+    const seen = new Map(left);
+    for (const [key, value] of right) {
+      const side = itemChoices[`${field}:${key}`] || 'local';
+      if (!seen.has(key)) {
+        if (isArray) result.push(value); else result[key] = value;
+        seen.set(key, value);
+      } else if (side === 'remote') {
+        if (isArray) {
+          const index = result.findIndex((item, i) => String(item?.id ?? item?.key ?? i) === key);
+          if (index >= 0) result[index] = value; else result.push(value);
+        } else result[key] = value;
+        seen.set(key, value);
+      }
+    }
+    merged[field] = result;
+  }
+  return merged;
+}
+
+/** 250ms 尾沿防抖：20 次连续勾选只触发一次底层写入。 */
+export function createDebouncedSaver({ write, delay = 250 }) {
+  let timer = null;
+  function flush() {
+    if (timer === null) return false;
+    clearTimeout(timer);
+    timer = null;
+    write();
+    return true;
+  }
+  return {
+    save() { if (timer !== null) clearTimeout(timer); timer = setTimeout(flush, delay); return true; },
+    flush,
+    get pending() { return timer !== null; },
+  };
+}
+
 function environment() {
   return { storage: globalThis.localStorage, fetcher: globalThis.fetch.bind(globalThis) };
 }
@@ -189,7 +317,59 @@ export function createSync({ getState, onRemoteState, onStatus = () => {}, onCon
     catch (error) { handleError(error); throw error; }
     finally { inFlight = null; }
   }
-  return { start: () => run(), push, pull: () => run(), useRemote, getStatus, restoreHistory };
+  /** 读取冲突时云端的最新快照，供字段级逐条清单展示。 */
+  async function getConflictDetail() {
+    const account = await session(fetcher);
+    const remote = await remoteValue(fetcher, '/api/state', 'state');
+    return { local: getState(), remote: remote.state, revision: remote.revision, message: status.conflict?.message || '' };
+  }
+
+  /**
+   * 冲突合并写：以云端当前 revision 为基准写入合并后的新快照。
+   * 走正常 PUT 路径，因此旧版本仍进历史窗口，不会额外多留一份快照。
+   */
+  async function resolveConflict(nextState) {
+    if (status.phase !== 'conflict') throw new Error('当前没有待处理的同步冲突');
+    if (!isObject(nextState)) throw new TypeError('合并后的学习数据格式无效');
+    const account = await session(fetcher);
+    const remote = await remoteValue(fetcher, '/api/state', 'state');
+    const expected = status.conflict?.remoteRevision;
+    if (expected != null && remote.revision !== expected) throw new Error('云端版本已变化，请重新查看差异后合并');
+    const sentChanges = changes;
+    const response = checkRevision(await request(fetcher, '/api/state', { revision: remote.revision, state: nextState }, account.userId));
+    const dirty = changes !== sentChanges;
+    remember(storage, { userId: account.userId, revision: response.revision, dirty });
+    report(dirty ? 'pending' : 'synced', dirty ? '合并已上传，本机还有新改动等待同步' : '冲突已合并并同步', null);
+    return getStatus();
+  }
+
+  /** 删除历史版本：云端走 cloudTransport.delete，本地/Worker 走同源 DELETE。 */
+  async function deleteRevision(kind, revision) {
+    if (!['state', 'legacy'].includes(kind)) throw new Error('请选择学习记录或原题资料');
+    if (!Number.isSafeInteger(revision) || revision < 1) throw new Error('历史版本无效');
+    const path = `/api/history/${kind}/${revision}`;
+    if (useCloud()) {
+      const result = await cloudTransport.delete(path);
+      return { deleted: true, revision, ...(isObject(result) ? result : {}) };
+    }
+    const account = await session(fetcher);
+    checkIdentity(metadata(storage).userId, account.userId);
+    let response;
+    try { response = await fetcher(path, { method: 'DELETE', credentials: 'same-origin' }); }
+    catch { throw Object.assign(new Error('网络暂不可用，本机数据已保留，联网后可重试'), { code: 'offline' }); }
+    if (response.ok) return { deleted: true, revision };
+    let data = {};
+    try { data = await response.json(); } catch {}
+    const messages = {
+      409: '当前有效版本不可删除，请先恢复到其他版本',
+      404: '该版本已清理或超过保留范围',
+      403: '请从当前应用内删除历史版本',
+      405: '当前本机模式不支持删除历史版本',
+    };
+    throw Object.assign(new Error(messages[response.status] || data.error || `删除失败（${response.status}）`), { code: 'http', status: response.status });
+  }
+
+  return { start: () => run(), push, pull: () => run(), useRemote, getStatus, restoreHistory, getConflictDetail, resolveConflict, deleteRevision };
 }
 
 const archiveQueues = new WeakMap();

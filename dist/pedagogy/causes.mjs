@@ -43,4 +43,79 @@ function yyCausesForPoint(pt) {
   return YY_CAUSES["主旨概括"]; /* 中心理解-主旨 兜底 */
 }
 
+/* ---------- P1-3：错因辅助判读（Top-N 建议 + 一致率基线） ---------- */
+
+const text = value => typeof value === 'string' ? value.trim() : '';
+const MIN_TOP_N = 3;
+const isEligible = question => !(question && (question.module === '判断推理' || question.module === '图形推理') && question.suspect === 'pending');
+
+/**
+ * 同一考点（可为空表示同模块）历史错因分布 → Top-N 候选错因建议。
+ * 建议只作为提示，needsConfirmation 恒为 true，调用方必须人工确认，不自动写死。
+ * 候选不足 N 时用模块错因字典补足（计数为 0），保证 N ≥ 3 的可建议项。
+ */
+export function suggestCauses({ questions = [], reviews = [], module = '', point = '', topN = MIN_TOP_N } = {}) {
+  const size = Math.max(MIN_TOP_N, Number.isInteger(topN) ? topN : MIN_TOP_N);
+  const eligible = (questions || []).filter(question => question && isEligible(question)
+    && (!module || (question.module || '') === module) && (!point || (question.point || '') === point));
+  const counts = new Map();
+  for (const question of eligible) {
+    const cause = text(question.cause) || text(question.calcCause) || '待补填';
+    counts.set(cause, (counts.get(cause) || 0) + 1);
+  }
+  const candidates = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'))
+    .map(([cause, count]) => ({ cause, count, source: '历史分布' }));
+  const dictionary = CAUSES_BY_MODULE[module]?.causes ?? [];
+  for (const cause of dictionary) {
+    if (candidates.length >= size) break;
+    if (!counts.has(cause)) candidates.push({ cause, count: 0, source: '模块字典' });
+  }
+  return { module, point, topN: size, sampleCount: eligible.length, reviewCount: (reviews || []).length,
+    candidates: candidates.slice(0, size), needsConfirmation: true, confirmed: false };
+}
+
+/** 按“每个考点的错因数 / 题目数”给出优先处理顺序，密度高的排前面。 */
+export function rankPointsByCauseDensity({ questions = [], module = '' } = {}) {
+  const groups = new Map();
+  for (const question of questions || []) {
+    if (!question || !isEligible(question) || (module && (question.module || '') !== module)) continue;
+    const point = text(question.point) || '待核对';
+    const group = groups.get(point) ?? { module: question.module || module, point, questionCount: 0, causeCount: 0, causes: new Map() };
+    group.questionCount += 1;
+    const cause = text(question.cause) || text(question.calcCause) || '待补填';
+    group.causes.set(cause, (group.causes.get(cause) || 0) + 1);
+    group.causeCount += 1;
+    groups.set(point, group);
+  }
+  return [...groups.values()].map(group => {
+    const causes = [...group.causes.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'))
+      .map(([cause, count]) => ({ cause, count }));
+    return { module: group.module, point: group.point, questionCount: group.questionCount,
+      causeCount: group.causeCount, density: group.questionCount ? group.causeCount / group.questionCount : 0, causes };
+  }).sort((a, b) => b.density - a.density || b.causeCount - a.causeCount || a.point.localeCompare(b.point, 'zh'));
+}
+
+/**
+ * 记录一次抽查结果：建议命中人工选项记为 hit，否则记为 miss；未确认仍留在待核对。
+ */
+export function recordConsistencySample(suggestion, humanCause, { sampleId = '', limit = 20 } = {}) {
+  const candidates = (suggestion?.candidates || []).map(item => item.cause);
+  const answer = text(humanCause);
+  const hit = Boolean(answer) && candidates.includes(answer);
+  return { sampleId: text(sampleId), module: suggestion?.module || '', point: suggestion?.point || '',
+    suggested: candidates, humanCause: answer, hit, confirmed: Boolean(answer), limit };
+}
+
+/** 20 道已归因题的一致率基线；超出 limit 只取前 limit 条，避免样本口径漂移。 */
+export function consistencyBaseline(samples = [], { limit = 20 } = {}) {
+  const used = (samples || []).slice(0, limit).map(sample => ({
+    sampleId: text(sample?.sampleId), hit: sample?.hit === true, confirmed: sample?.confirmed === true,
+  }));
+  const hitCount = used.filter(sample => sample.hit).length;
+  return { sampleCount: used.length, hitCount, missCount: used.length - hitCount,
+    rate: used.length ? hitCount / used.length : null, samples: used,
+    pending: '连续使用 2 周后「归类待核对」下降绝对值属时间依赖指标，本轮无法闭环，列为遗留项。' };
+}
+
 export { CAUSES_BY_MODULE, YY_CAUSES, yyCausesForPoint };

@@ -6,7 +6,7 @@ import { getReviewQueue, isRescreenEligible, addQuestions, mergeArchives } from 
 import { readStudyFiles } from './import-files.mjs';
 import { calculationItem, calculationChoiceItem, CALCULATION_TYPES, CALCULATION_STRATEGIES, prepareFindingItem, gradeDrillItem, summarizeDrill, importedCalculationItems, sampleDrillItems } from './drills.mjs';
 import { createInkCanvas } from './ink-canvas.mjs';
-import { createRedoWorkbench } from './redo-workbench.mjs';
+import { capabilityMatrix, detectMode } from './capability-config.mjs';
 import { createQuestionCapture } from './question-capture.mjs';
 import { createReviewInsights, reviewInsights } from './review-insights.mjs';
 import { linkReviewAction } from './coaching-link.mjs';
@@ -96,14 +96,21 @@ export function createStudyFeatures(ctx){
     catch(error){notify(`题目已保存，训练关联待补：${error.message}`);}
   }
   function priorityPanel(){const tasks=priorities();return `<section class="card"><div class="card-header"><h2>下一步，针对具体问题</h2>${mark('进入练习室','practice','','ghost small')}</div><div class="card-body">${tasks.length?tasks.map(t=>`<article class="review-card"><span class="pill ${t.evidenceLevel==='diagnose'?'amber':'blue'}">${t.evidenceLevel==='diagnose'?'先诊断':'有训练证据'}</span><h3>${esc(t.module)} · ${esc(t.topic||'原题复习')}</h3><p>${esc(t.why)}</p><p><strong>现在做：</strong>${esc(t.nextAction)}</p><div class="backup-actions">${t.legacyIds?.length?mark(`复习相关原题（${t.legacyIds.length}题）`,'priority-review',`data-ids="${esc(t.legacyIds.join(','))}"`):mark('记录同类新题验证','priority-record',`data-module="${esc(t.module)}" data-topic="${esc(t.topic)}" data-action-id="${esc(t.actionIds?.[0]||'')}"`)}</div></article>`).join(''):empty('先取得具体训练证据','记录一组新题的考点与结果，或导入旧复盘资料，才能提出具体任务。')}</div></section>`;}
-  function libraryToolbar(){return taskPanel()+`<div class="backup-actions">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('批量添加题目','question-batch')}${mark('诊断线索','diagnostics')}${mark('错因与复习统计','causes')}${mark('成语与实词','words')}${mark('方法库与提示卡','methods')}${mark('统计／导出','insights')}${button('学习提醒','reminder-settings')}</div>`;}
+  // 单行只保留 5 个入口；其余能力收进二级菜单，避免与筛选条/侧栏重复暴露。
+  function libraryToolbar(){return taskPanel()+`<div class="backup-actions" role="group" aria-label="学习工具">${mark('继续原题复习','practice','','primary')}${mark('新增题目／截图','add-question')}${mark('方法库与词库','library-menu')}${mark('统计与导出','insights')}${mark('更多工具','tools-menu')}</div>`;}
+  function openLibraryMenu(){
+    openModal('方法库与词库',`<div class="backup-actions" role="group" aria-label="方法库与词库入口">${mark('方法库与提示卡','methods','','primary')}${mark('成语与实词','words')}${mark('我的积累卡','personal-words')}${mark('知识问答卡','knowledge-cards')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}</div>`,button('关闭','close'));
+  }
+  function openToolsMenu(){
+    openModal('更多学习工具',`<div class="backup-actions" role="group" aria-label="更多学习工具">${mark('批量添加题目','question-batch','','primary')}${mark('诊断线索','diagnostics')}${mark('错因与复习统计','causes')}${mark('复盘草稿','drafts')}${mark('训练错题回流','training-inbox')}${button('学习提醒','reminder-settings')}</div>`,button('关闭','close'));
+  }
   const queueFilters=()=>({status:mode,...(module==='all'?{}:{module}),...(point?{point}:{}),...(cause?{cause}:{}),...(detail?{detail}:{})});
   function renderPractice(){
     const all=getReviewQueue(raw(),todayKey(),{status:'all',...(module==='all'?{}:{module})});
     const queue=getReviewQueue(raw(),todayKey(),queueFilters()),pages=Math.max(1,Math.ceil(queue.length/queuePageSize));queuePageSize=normalizePageSize(queuePageSize);queuePage=Math.min(queuePage,pages);const related=all.filter(x=>mode!=='rescreen'||isRescreenEligible(x.question)).map(x=>x.tags),causeRelated=related.filter(t=>!point||t.point===point),detailRelated=causeRelated.filter(t=>!cause||t.cause===cause);
     return header('PRACTICE ROOM / 把旧积累接着用','今天，该把哪些题练稳。','复盘、关卡复习、找数与词语练习在同一处；每次记录继续保留。',mark('新增题目','add-question','','primary'))+taskPanel()+`
     <div class="metric-grid"><div class="metric"><span>待复盘</span><strong class="metric-value">${all.filter(x=>x.question.status==='待复盘').length}</strong><span>先复原过程，确认具体问题</span></div><div class="metric"><span>到期原题</span><strong class="metric-value">${all.filter(x=>x.isDue).length}</strong><span>按原进度继续，不要求一次清空</span></div><div class="metric"><span>原题关卡已过</span><strong class="metric-value">${all.filter(x=>x.question.stage>=5||x.question.status==='已掌握').length}</strong><span>仍需未见题和整卷验证</span></div></div>
-    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(causeRelated.map(q=>q.cause).filter(Boolean))],cause)}${select('具体错因','queue-detail',[['','全部二级错因'],...new Set(detailRelated.map(q=>q.detail).filter(Boolean))],detail)}${mark(mode==='rescreen'?'重刷本组5题':'开始本组5题','queue-start','','primary')}${mark('成语与实词','words')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}${mark('训练与错因统计','causes')}${mark('方法库','methods')}${mark('批量收题','question-batch')}${mark('统计／导出','insights')}</div>
+    <div class="filters">${select('复习范围','queue-mode',[['due','到期复习'],['pending','待复盘'],['stubborn','反复出错'],['rescreen','错题重刷'],['all','全部题目']],mode)}${select('模块','queue-module',[['all','全部模块'],...new Set([...MODULES.filter(x=>x!=='整卷模考'),...raw().wrongQuestions.map(x=>x.module)])],module)}${select('考点','queue-point',[['','全部考点'],...new Set(related.map(q=>q.point).filter(Boolean))],point)}${select('错因','queue-cause',[['','全部错因'],...new Set(causeRelated.map(q=>q.cause).filter(Boolean))],cause)}${select('具体错因','queue-detail',[['','全部二级错因'],...new Set(detailRelated.map(q=>q.detail).filter(Boolean))],detail)}${mark(mode==='rescreen'?'重刷本组5题':'开始本组5题','queue-start','','primary')}${mark('找数基本功','find')}${mark('计算基本功','calculate')}</div>
     ${mode==='rescreen'?'<p class="notice">错题重刷仅包含已进入闭环的原题。独立答对且能复述过程计为重刷通过，不推进三关、不延后原到期日；题面完整且答案已核实的错答（含猜错、记忆错误）保存后打回待复盘。猜对或记忆命中不算独立通过；未作答、题面或答案待核对只留记录。</p>':''}<div class="review-list queue-list">${queue.length?queue.slice((queuePage-1)*queuePageSize,queuePage*queuePageSize).map(({question:q,isDue,isStubborn,latestReview})=>`<article class="review-card"><div class="split"><span class="pill ${isStubborn?'amber':'muted'}">${q.stage>=5?'原题关卡通过':q.status==='待复盘'?'待复盘':`第${q.stage}关${isDue?' · 到期':''}`}</span><span class="hint">${esc(q.nextReview||'复盘后安排')}</span></div><h3>${esc(q.module)} · ${esc(q.point||'考点待确认')}</h3><p>${esc(q.paper)} · 第${esc(q.qno||'—')}题</p><p>${esc(String(q.stem||'图片题').slice(0,90))}</p><div class="backup-actions">${mark(mode==='rescreen'?'独立重刷':'独立复习',mode==='rescreen'?'rescreen':'original',`data-id="${esc(q.id)}"`,'primary small')}${mark('编辑复盘','edit-question',`data-id="${esc(q.id)}"`,'secondary small')}${mark('选项图片补录','repair-options',`data-id="${esc(q.id)}"`,'ghost small')}${mark('PDF裁切修正','repair-crop',`data-id="${esc(q.id)}"`,'ghost small')}${mode!=='rescreen'&&isRescreenEligible(q)?mark('重刷此题','rescreen',`data-id="${esc(q.id)}"`,'ghost small'):''}</div></article>`).join(''):empty('当前范围没有待处理题目','可以切换范围，或从旧备份批量导入已有题目。')}</div><div class="pagination">${mark('上一页','queue-page',`data-page="${queuePage-1}" ${queuePage===1?'disabled':''}`)}<span>${queuePage} / ${pages} · ${queue.length}题</span>${mark('下一页','queue-page',`data-page="${queuePage+1}" ${queuePage===pages?'disabled':''}`)}${pageSizeSelect('data-page-size="queue"',queuePageSize)}</div>`;
   }
   function renderCauses(){
@@ -138,14 +145,21 @@ export function createStudyFeatures(ctx){
   const draftBridge=createReviewDraftBridge({getState:S,saveState:ctx.saveState,notify});
   const learningCards=createLearningCards({getArchive:raw,saveArchive:persistArchive,openModal,notify,onSaved:()=>ctx.render(),resumeQuestion:id=>openOriginal([id])});
   const wordLibrary=createWordLibrary({getArchive:raw,saveArchive:persistArchive,openModal,notify,openPersonal:()=>learningCards.open('words')});
-  const workbench=createRedoWorkbench({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,
-    openQuestion:(id,options)=>capture.open(id,options),captureLearning:q=>learningCards.capture(q),loadDraft:draftBridge.load,onDraftChanged:draftBridge.changed,
-    onSaved:saveReviewAction,openTransfer:async payload=>{const action=await saveReviewAction(payload);if(action)ctx.openReview(action.id);else notify('先留下具体改进动作，再确定同类新题的验证条件。');}});
+  // 重做工作台会间接引用 525KB 的 reference-content.mjs；只有真正打开方法库/原题重做时才加载。
+  let workbenchPromise=null;
+  function getWorkbench(){
+    if(!workbenchPromise)workbenchPromise=import('./redo-workbench.mjs').then(({createRedoWorkbench})=>createRedoWorkbench({
+      getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,
+      openQuestion:(id,options)=>capture.open(id,options),captureLearning:q=>learningCards.capture(q),loadDraft:draftBridge.load,onDraftChanged:draftBridge.changed,
+      onSaved:saveReviewAction,openTransfer:async payload=>{const action=await saveReviewAction(payload);if(action)ctx.openReview(action.id);else notify('先留下具体改进动作，再确定同类新题的验证条件。');},
+    })).catch(error=>{workbenchPromise=null;throw error;});
+    return workbenchPromise;
+  }
   window.addEventListener('pagehide',draftBridge.flush);
   modal.addEventListener('close',()=>{draftBridge.flush();ctx.render();});
   const capture=createQuestionCapture({getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,onSaved:capturedQuestion});
-  const insights=createReviewInsights({getArchive:raw,getState:S,openAction:id=>ctx.openReview(id),imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>workbench.open(ids)});
-  const openOriginal=(ids,index=0,kind='original')=>workbench.open(ids,index,kind);
+  const insights=createReviewInsights({getArchive:raw,getState:S,openAction:id=>ctx.openReview(id),imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>openOriginal(ids)});
+  const openOriginal=(ids,index=0,kind='original')=>getWorkbench().then(workbench=>workbench.open(ids,index,kind)).catch(error=>notify(error.message));
   const openQuestion=id=>{pendingTrainingCapture=null;capture.open(id);};
   function openBatch(kind='reports'){
     batch={kind,candidates:[],images:[],sourceText:''};
@@ -240,14 +254,16 @@ export function createStudyFeatures(ctx){
     if(name==='edit-question')openQuestion(id);
     if(name==='repair-options'||name==='repair-crop'){pendingTrainingCapture=null;capture.open(id,{section:name==='repair-options'?'options':'crop'});}
     if(name==='drafts')openDrafts();
-    if(name==='resume-draft'){const entry=draftEntries().find(x=>x.question.id===id);if(entry)workbench.resumeDraft(entry.payload);else notify('这份草稿已完成或暂未同步到本机。');}
+    if(name==='resume-draft'){const entry=draftEntries().find(x=>x.question.id===id);if(entry)(await getWorkbench()).resumeDraft(entry.payload);else notify('这份草稿已完成或暂未同步到本机。');}
     if(name==='training-inbox')openTrainingInbox();
     if(name==='training-question')openTrainingReturn(b.dataset.record,b.dataset.question);
     if(name==='training-capture'){const record=known().find(r=>r.id===b.dataset.record),number=Number($('#training-return-number').value);if(!record||!Number.isInteger(number)||number<1||number>record.total)throw Error('请输入本组范围内的原题号');pendingTrainingCapture={recordId:record.id,question:number};capture.open(null,{defaults:{paper:record.source,qno:String(number),module:record.module==='整卷模考'?'':record.module,sourceTrainingId:record.id,sourceTrainingQuestion:number}});}
     if(name==='training-link'){const recordId=b.dataset.record,number=Number($('#training-return-number').value),record=known().find(r=>r.id===recordId),qid=$('#training-return-existing').value;if(!record||!Number.isInteger(number)||number<1||number>record.total)throw Error('请输入本组范围内的原题号');await persistArchive(linkTrainingQuestion(raw(),qid,recordId,number));openOriginal([qid]);}
     if(name==='batch')openBatch();
     if(name==='question-batch')capture.openImport();
-    if(name==='methods')workbench.openMethods();
+    if(name==='methods')(await getWorkbench()).openMethods();
+    if(name==='library-menu')openLibraryMenu();
+    if(name==='tools-menu')openToolsMenu();
     if(name==='insights')insights.open();
     if(name==='original')openOriginal([id]);
     if(name==='rescreen')openOriginal([id],0,'rescreen');
@@ -296,5 +312,15 @@ export function createStudyFeatures(ctx){
     }catch(error){const box=form.querySelector('.form-error');if(box)box.textContent=error.message;else notify(error.message);}
     finally{delete form.dataset.saving;if(submit?.isConnected)submit.disabled=false;}
   });
-  return {refreshDraftList:()=>{if(modal.open&&modal.querySelector('[data-draft-list]'))openDrafts();},renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords:()=>wordLibrary.open(),weekPanel:insights.weekPanel};
+  return {refreshDraftList:()=>{if(modal.open&&modal.querySelector('[data-draft-list]'))openDrafts();},renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives,openQuestion,openOriginal,openWords:()=>wordLibrary.open(),openMethods:()=>getWorkbench().then(workbench=>workbench.openMethods()).catch(error=>notify(error.message)),openInsights:()=>insights.open(),weekPanel:insights.weekPanel};
+}
+
+/** 显式模式标识 + 推送/同步/登录/导出四类能力矩阵，单一来源为 capability-config.mjs。 */
+export function capabilityMatrixPanel(){
+  const detected=detectMode(),mode=typeof detected==='string'?detected:(detected?.mode||'offline');
+  const capabilities=capabilityMatrix(mode)?.capabilities||{push:false,sync:false,login:false,export:true};
+  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const labels={push:'后台推送',sync:'云端同步',login:'账号登录',export:'备份导出'};
+  const modeLabel=mode==='cloud'?'云端版':'离线版';
+  return `<section class="card capability-matrix" role="region" aria-label="当前版本能力矩阵"><div class="card-header"><h2>当前版本能力</h2><span class="pill ${mode==='cloud'?'green':'blue'}">${modeLabel}</span></div><div class="card-body"><p class="hint">当前为${esc(modeLabel)}。以下四项与本机可用能力一一对应。</p><ul role="list">${Object.entries(labels).map(([key,label])=>`<li><span>${label}</span><strong>${capabilities[key]?'可用':'当前版本不提供'}</strong></li>`).join('')}</ul></div></section>`;
 }

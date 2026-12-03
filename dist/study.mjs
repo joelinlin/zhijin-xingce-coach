@@ -1,4 +1,4 @@
-import { EXAMS, MODULES, todayKey } from './engine.mjs';
+import { EXAMS, MODULES, todayKey, generateDailyAllocation } from './engine.mjs';
 
 const text = value => typeof value === 'string' ? value.trim() : '';
 const number = value => typeof value === 'number' && Number.isFinite(value);
@@ -285,6 +285,29 @@ export function evidenceTasks(records, reviews, legacy, profile, exam, now = new
         : '隐藏答案独立重做，说明关键依据；若问题复发，补充改进动作。原题通过不等于新题掌握。', evidenceLevel: 'diagnose' });
   }
   return tasks.sort((a, b) => a.priority - b.priority).slice(0, 3);
+}
+
+/**
+ * P2-4：当日配比的入口。到期动作默认取 evidenceTasks 的结果；
+ * 传入 dueActions 时直接按给定的动作计数，便于纯函数单测。
+ * 只新增逻辑，不改动既有 evidenceTasks / aggregateCauses 的调用方与返回值。
+ */
+export function dailyStudyAllocation({
+  archive = null, records = [], reviews = [], legacy = null, profile = {}, exam = '', now = new Date(),
+  module = '', minutes = 0, dueActions = null,
+} = {}) {
+  const moment = typeof now === 'string' ? new Date(`${now}T04:00:00Z`) : now;
+  const today = todayKey(moment);
+  const actions = dueActions === null ? evidenceTasks(records, reviews, legacy, profile, exam, moment) : dueActions;
+  const questions = Array.isArray(archive) ? archive : (archive?.wrongQuestions ?? []);
+  return generateDailyAllocation({
+    questions,
+    reviewRecords: reviews,
+    dueActions: actions,
+    module,
+    minutes: minutes || profile.dailyMinutes || 360,
+    now: today,
+  });
 }
 
 // Hints only: imported labels and repeated failures never certify a cause.

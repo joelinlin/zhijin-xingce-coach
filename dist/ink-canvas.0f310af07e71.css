@@ -1,0 +1,21 @@
+.ink-workspace { border: 1px solid var(--line, #dce5e7); border-radius: 15px; background: #fff; overflow: hidden; margin: 16px 0; }
+.ink-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: #edf5f2; }
+.ink-heading strong { font-size: .94rem; color: #215b4f; }
+.ink-status { flex: 1; color: #63756e; font-size: .75rem; }
+.ink-status.ink-save-error { color: #a14f17; }
+.ink-workspace button { border: 1px solid transparent; background: transparent; border-radius: 9px; color: #334a43; min-width: 44px; min-height: 44px; padding: 6px 10px; line-height: 1.25; font-size: .82rem; touch-action: manipulation; }
+.ink-workspace button:hover:not(:disabled) { background: #e8efec; }
+.ink-workspace button[aria-pressed="true"] { background: #dceee5; border-color: #93beac; color: #145e46; box-shadow: inset 0 0 0 1px #93beac; }
+.ink-workspace button:disabled { opacity: .35; }
+.ink-workspace button:focus-visible { outline: 3px solid #65a58d; outline-offset: -2px; }
+.ink-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 8px; border-bottom: 1px solid #e5ece8; }
+.ink-tool-group { display: flex; gap: 2px; padding-right: 6px; border-right: 1px solid #e3ebe6; }
+.ink-tool-group:last-child { border-right: 0; }
+.ink-color { display: grid; place-items: center; }
+.ink-color span { display: block; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px #bac5c0; }
+.ink-sheet { position: relative; width: 100%; aspect-ratio: 10 / 7; background-color: #fffefa; background-image: linear-gradient(#c4d3c329 1px, transparent 1px), linear-gradient(90deg, #c4d3c329 1px, transparent 1px); background-size: 24px 24px; }
+.ink-sheet canvas { display: block; position: absolute; width: 100%; height: 100%; inset: 0; touch-action: pan-y pinch-zoom; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ink-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.ink-has-background { background: #fff; }
+.ink-help { color: #6b7a73; font-size: .75rem; line-height: 1.6; margin: 0; padding: 8px 12px; border-top: 1px solid #e5ece8; }
+@media (max-width: 600px) { .ink-toolbar { gap: 4px; padding: 6px; } .ink-tool-group { padding-right: 3px; } .ink-heading { padding: 8px 10px; } .ink-status { order: 3; flex-basis: 100%; } .ink-heading button { margin-left: auto; } .ink-workspace button { padding: 6px 8px; } }

@@ -1,0 +1,87 @@
+{
+  "version": "4.9.4",
+  "firstScreen": {
+    "definition": "index.html + 入口 js/css + 必要 manifest/icon（未计 gzip，线上响应头实测属遗留）",
+    "files": [
+      "index.html",
+      "icon.ac202ebed106.svg",
+      "apple-touch-icon.dcac3838da2a.png",
+      "manifest.65d1a474b250.webmanifest",
+      "styles.766d39c56dd7.css",
+      "redo-workbench.cb33c24e3ad5.css",
+      "ink-canvas.0f310af07e71.css",
+      "question-ink.d74f91e662c1.css",
+      "question-capture.6f2563c17208.css",
+      "learning-cards.2100a9f63c33.css",
+      "theme.f1ea0a671317.css",
+      "app.fdfd3fa00209.js"
+    ],
+    "bytes": 257025,
+    "under300KB": true,
+    "immutableHeader": "public, max-age=31536000, immutable",
+    "htmlCacheControl": "no-cache",
+    "largeFiles": {
+      "cloud-bundle.js": {
+        "hashed": "cloud-bundle.a8d19eb0bf93.js",
+        "bytes": 268819
+      },
+      "reference-content.mjs": {
+        "hashed": "reference-content.7e3eac8e82a5.mjs",
+        "bytes": 537701
+      }
+    },
+    "staticLargeFileRefs": 0
+  },
+  "shell": {
+    "assets": [
+      "/index.html",
+      "/icon.ac202ebed106.svg",
+      "/apple-touch-icon.dcac3838da2a.png",
+      "/manifest.65d1a474b250.webmanifest",
+      "/styles.766d39c56dd7.css",
+      "/redo-workbench.cb33c24e3ad5.css",
+      "/ink-canvas.0f310af07e71.css",
+      "/question-ink.d74f91e662c1.css",
+      "/question-capture.6f2563c17208.css",
+      "/learning-cards.2100a9f63c33.css",
+      "/theme.f1ea0a671317.css",
+      "/app.fdfd3fa00209.js"
+    ],
+    "bytes": 257025,
+    "under300KB": true
+  },
+  "worker": {
+    "bytes": 92370,
+    "sha256": "bfa93923f0354d3d79e522402a1715180e14f96298f20247a24c59b2683a6a30",
+    "assetManifestEntries": 87,
+    "embeddedAssets": [
+      "/index.html"
+    ],
+    "base64ResourceCount": 1,
+    "staticBaseRequired": true
+  },
+  "guards": {
+    "demoConstants": 0,
+    "distDemoFiles": 0,
+    "demoDirs": 1,
+    "verifySource": {
+      "entries": 139,
+      "parity": 71,
+      "demoConstants": 0,
+      "distDemoFiles": 0,
+      "demoDirs": 1
+    }
+  },
+  "demoMerge": {
+    "source": "demo-ui",
+    "files": {
+      "app.js": "9269ce027bbd426c98849ecb6b606774daff279b8991387bbd4bfb8f17276637",
+      "data.js": "978485745a32b724915fd5cabeec16fa5252c83ed4771076d409a791cf8aa8dc",
+      "favicon.svg": "1149b85bf5fd81036c787c065c90baee37b662f70c1df206c4feab90a5275942",
+      "index.html": "6bab86c281fc1091a32ef3f6f366be7df60380327f8246f7522218c08a0be65b",
+      "styles.css": "bd6397f6bdaaa34163c5d20dc3285e41078c680f1a3c35f3140818a78cdc4edc"
+    },
+    "uniqueHashPerFile": 1,
+    "distinctFileHashes": 5
+  }
+}

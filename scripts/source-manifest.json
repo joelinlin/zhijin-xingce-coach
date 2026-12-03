@@ -1,0 +1,987 @@
+{
+  "version": 1,
+  "policy": "entries = generated copies; parity = web/dist byte equality",
+  "entries": [
+    {
+      "path": "mobile/ios/App/App/public/app.js",
+      "sha256": "7a1d9f675746c400f97fccdf1463f912b0b0097854279d8a3f700df1288a1558",
+      "bytes": 119932
+    },
+    {
+      "path": "mobile/ios/App/App/public/apple-touch-icon.png",
+      "sha256": "dcac3838da2a2c46284efdc88122e38326de2eb4d4079e3c8e36c96f59ad1a48",
+      "bytes": 2286
+    },
+    {
+      "path": "mobile/ios/App/App/public/coaching-link.mjs",
+      "sha256": "813dca788a83344c5ab8af448c5d43fe19b2ad36badc08e868b360fea21ad0f4",
+      "bytes": 1908
+    },
+    {
+      "path": "mobile/ios/App/App/public/collection-filters.mjs",
+      "sha256": "62ae307d4b6f728dcab5dab020ec116148d76442e99fc9d3957d8a58f644cd48",
+      "bytes": 3158
+    },
+    {
+      "path": "mobile/ios/App/App/public/content-catalog.mjs",
+      "sha256": "c50698734bf4b70b40fa3dc67a84506f2712fed70ef7e5d4731cd4ff2dec4622",
+      "bytes": 2045
+    },
+    {
+      "path": "mobile/ios/App/App/public/data/find-bank.json",
+      "sha256": "048e8fd64790a3bfdefaddc377e3e91199d5c72bb90ec0d4cf477112c23d166a",
+      "bytes": 7913
+    },
+    {
+      "path": "mobile/ios/App/App/public/data/history.json",
+      "sha256": "15e4521ee02775e20d9354507d9340a9cbacf85fa03f01244553da6cbf08860a",
+      "bytes": 683550
+    },
+    {
+      "path": "mobile/ios/App/App/public/data/word-bank.json",
+      "sha256": "810ea1dd03c634d4cc71b49ca7064fb2ebb3b19e03c04fb34667b26e5d7b5277",
+      "bytes": 600797
+    },
+    {
+      "path": "mobile/ios/App/App/public/drills.mjs",
+      "sha256": "0479149efbbb0a12de95d8b656d569765cf41a3fd2a9e736ac53b7b10d532248",
+      "bytes": 9592
+    },
+    {
+      "path": "mobile/ios/App/App/public/engine.mjs",
+      "sha256": "5a621bf4d0674d3ab61c14b7d05d29a2f7f44c4cf4f1ff6e17dc09474ff0607c",
+      "bytes": 27301
+    },
+    {
+      "path": "mobile/ios/App/App/public/features.mjs",
+      "sha256": "98a6b0820010f84788c3313657da1e861756209d13d426e98143d61cd89d655d",
+      "bytes": 60842
+    },
+    {
+      "path": "mobile/ios/App/App/public/icon-192.png",
+      "sha256": "038b7c0efe5d22b2293286a66e88ee5fd2dd01398371315b91b2a2bcff9a5aaa",
+      "bytes": 1787
+    },
+    {
+      "path": "mobile/ios/App/App/public/icon-512.png",
+      "sha256": "129063e0edf00d1e107f2e5b8cf02f093b77067f4cb3e8aa3c3036a8c7da4c6a",
+      "bytes": 6143
+    },
+    {
+      "path": "mobile/ios/App/App/public/icon.svg",
+      "sha256": "ac202ebed106fa9eadf20366d86896c27a386385c9563652b2ac5745e13d8331",
+      "bytes": 358
+    },
+    {
+      "path": "mobile/ios/App/App/public/image-crop.mjs",
+      "sha256": "5858234d4babcade8a2f9a6df596c05c76d7a9332f79be264dd322a068faa8c4",
+      "bytes": 7116
+    },
+    {
+      "path": "mobile/ios/App/App/public/import-files.mjs",
+      "sha256": "3a5a3b97ed74e3aa88402758e2de47b54cc882c26d00bb3a22a79eda8be8dd9e",
+      "bytes": 8710
+    },
+    {
+      "path": "mobile/ios/App/App/public/import-legacy/capture.mjs",
+      "sha256": "ae295c758fe7d574b48e011245fa6788a4c412af4309fefad622cdc5f12fd6ce",
+      "bytes": 64496
+    },
+    {
+      "path": "mobile/ios/App/App/public/import-legacy/parsers.mjs",
+      "sha256": "325e56928686196bee3beb0b47637d449aafc60604ddd5937c16b57ce8e669a9",
+      "bytes": 132013
+    },
+    {
+      "path": "mobile/ios/App/App/public/import-legacy/pdf-images.mjs",
+      "sha256": "628cc36ee0e0daa11cde9bcd3bb7c0e7c00d89308596d8689eb6439c8d68251b",
+      "bytes": 15254
+    },
+    {
+      "path": "mobile/ios/App/App/public/import-staging.mjs",
+      "sha256": "ebab132fc5d02a7d76b4f10e1298fa10343416f1914f0f51f4a936b27748a00c",
+      "bytes": 2267
+    },
+    {
+      "path": "mobile/ios/App/App/public/ink-canvas.css",
+      "sha256": "0f310af07e71b404fe003339d629e6eb55fcef64fbeff120554ac784b71a0f30",
+      "bytes": 2510
+    },
+    {
+      "path": "mobile/ios/App/App/public/ink-canvas.mjs",
+      "sha256": "8b5a21bdf371dd1d03efdb04ff188212215020ef042d069c8816a143b37308cf",
+      "bytes": 14195
+    },
+    {
+      "path": "mobile/ios/App/App/public/learning-cards.css",
+      "sha256": "2100a9f63c331d6108b968898f11d2feced338b4febb72f22ce2367ccb6066cd",
+      "bytes": 1248
+    },
+    {
+      "path": "mobile/ios/App/App/public/learning-cards.mjs",
+      "sha256": "96dfaaeb6a5a911a093b661eb639c6a6a9605055a80276abbe8c65c99f25ebde",
+      "bytes": 18728
+    },
+    {
+      "path": "mobile/ios/App/App/public/legacy-adapter.mjs",
+      "sha256": "d75accd9d55560dfe92356f2e967830e34d9d422ec9506920af5de25b36db6bc",
+      "bytes": 13406
+    },
+    {
+      "path": "mobile/ios/App/App/public/legacy.mjs",
+      "sha256": "9a4139e7e51db0afa4d352ca0cb9bec76e8ca5bc2a009c340a035251f694725b",
+      "bytes": 7787
+    },
+    {
+      "path": "mobile/ios/App/App/public/manifest.webmanifest",
+      "sha256": "65d1a474b250d122799cab01e301ac658fc12b13ba0f8543ab79c4fac1689659",
+      "bytes": 387
+    },
+    {
+      "path": "mobile/ios/App/App/public/method-comparison.mjs",
+      "sha256": "2b544b21bd2bba48c3d067d1e71a60b7993caf405e3b7079745433426d4cce97",
+      "bytes": 1788
+    },
+    {
+      "path": "mobile/ios/App/App/public/method-knowledge.mjs",
+      "sha256": "885ca8b6e92163a99648c08141cea044b58af524544cad68a8d57a3c53b9e99c",
+      "bytes": 22694
+    },
+    {
+      "path": "mobile/ios/App/App/public/module-insights.mjs",
+      "sha256": "9a005b04102e36d027b50a67b18076f18da7727ad1b1806879b9eb71b2f8c3b1",
+      "bytes": 15170
+    },
+    {
+      "path": "mobile/ios/App/App/public/module-topics.mjs",
+      "sha256": "29fef993a2125eb191372d3f663ef212c4630e35c571927e042e18424ed1a8e9",
+      "bytes": 5651
+    },
+    {
+      "path": "mobile/ios/App/App/public/ocr.mjs",
+      "sha256": "bab1f118d1395f2344c90448744d76cec205cbcbacfc6b713dc33ab31f3bce98",
+      "bytes": 2241
+    },
+    {
+      "path": "mobile/ios/App/App/public/paper-feedback.mjs",
+      "sha256": "259eef4334b417aac7acf1762fc4ddf17a0bbbc56f37578fd3c6885946111970",
+      "bytes": 8789
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/causes.mjs",
+      "sha256": "6157921ca95686b65b3ca26bef9c677cac4c3f64a45089ba724dbf80f0027243",
+      "bytes": 4242
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-chengyu.mjs",
+      "sha256": "70fe99476e793fc3ac9b6d236e969a393755a767da66f6b125e5c1cc995c67ca",
+      "bytes": 99348
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-fufan.mjs",
+      "sha256": "9581890387b1f0e47c81ecce676edbc6a088d98686479b8580f81b63e3849be4",
+      "bytes": 8021
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-leibie.mjs",
+      "sha256": "2a0ccbd1cd87eaa2f2d67b2eeb51e92594bc77e4c858dff1a956bbd73434105f",
+      "bytes": 26020
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-panduan.mjs",
+      "sha256": "fcb0dddba1e980fda97e5d6d1d469b4d7a1eeb84547c0bda50e90deed763f3f0",
+      "bytes": 27583
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-prompts.mjs",
+      "sha256": "b4af7bd78406795cd17a063682ce40195b822231e3347a9317ae6a8da54fabb4",
+      "bytes": 42369
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-shibi.mjs",
+      "sha256": "9042959f9182ef3b2174695031bb471b31fc8bc6486ed77ed4b804049dab578d",
+      "bytes": 345850
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-trap-preset.mjs",
+      "sha256": "acec6627693b43f8573a8f354a641bb6dcdcb9a4781e2dc2ad573c00cb3a4def",
+      "bytes": 66356
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-tuitli.mjs",
+      "sha256": "bc67a97f60f440d6d84376f5095bc5691f197f99833f6d9085bf26d2c4bd7816",
+      "bytes": 16657
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-yanyu.mjs",
+      "sha256": "659c25030455d168a54c38eb38765636a733055e403df15dab8b14ac74602f5b",
+      "bytes": 37749
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-yicuo.mjs",
+      "sha256": "2d0296c07d884dfee2e02ec56d6f4dcf6cdd47ce755cc7b1c4f362561dddf873",
+      "bytes": 33259
+    },
+    {
+      "path": "mobile/ios/App/App/public/pedagogy/lib-ziliao.mjs",
+      "sha256": "3057872077e9b26dd22003bf49240ebed44700e245164b930c7e29261564db0c",
+      "bytes": 39644
+    },
+    {
+      "path": "mobile/ios/App/App/public/question-capture.css",
+      "sha256": "6f2563c172082c90e34c94e2c4e8038c34d8ce591e418a9a82746dd95214878c",
+      "bytes": 9307
+    },
+    {
+      "path": "mobile/ios/App/App/public/question-capture.mjs",
+      "sha256": "653c476030f5e676dde9faddc3ead6032f0ba09ed046e4cae2f9fbdc2d147aca",
+      "bytes": 56789
+    },
+    {
+      "path": "mobile/ios/App/App/public/question-content.mjs",
+      "sha256": "b2ed82ea3418fd9556ccacc0b7e5770b02dd661de6b45fc1977b2149e913d2a5",
+      "bytes": 5031
+    },
+    {
+      "path": "mobile/ios/App/App/public/question-files.mjs",
+      "sha256": "18c9d3c9f7156508b177be9f7d85b89e135f2e736e33e1b46e3864561c7670d2",
+      "bytes": 24844
+    },
+    {
+      "path": "mobile/ios/App/App/public/question-ink.css",
+      "sha256": "d74f91e662c116d5d0f55f36541c48d681335260adf290f1a72ea4cad90efd6e",
+      "bytes": 2803
+    },
+    {
+      "path": "mobile/ios/App/App/public/question-ink.mjs",
+      "sha256": "8df0798dfddba3da24d9ea149569489f3bc7a607653bfd9bb61c6a1e373f9605",
+      "bytes": 14656
+    },
+    {
+      "path": "mobile/ios/App/App/public/question-layout.mjs",
+      "sha256": "ddf088ac6fbf92239d74602e968a50a6b8190d3cca75132e017678d049897b5b",
+      "bytes": 10849
+    },
+    {
+      "path": "mobile/ios/App/App/public/redo-workbench.css",
+      "sha256": "cb33c24e3ad52b631f8466180d245ec13b2d82013db5d59aa039d7b7ba1a1282",
+      "bytes": 17797
+    },
+    {
+      "path": "mobile/ios/App/App/public/redo-workbench.mjs",
+      "sha256": "b30769f46cf3915eb510d47f42dcefdf708bcea24ef962e95bcc9e938d4d1e16",
+      "bytes": 65043
+    },
+    {
+      "path": "mobile/ios/App/App/public/reference-content.mjs",
+      "sha256": "7e3eac8e82a5d46e56f71c7dd26af0218f979d62f6107c4cbbf382b412cbfc60",
+      "bytes": 537701
+    },
+    {
+      "path": "mobile/ios/App/App/public/reminders.mjs",
+      "sha256": "c90918d446ae91f96b43598c76fe935a3329b14d9cbdf79affcca288cd56715a",
+      "bytes": 4608
+    },
+    {
+      "path": "mobile/ios/App/App/public/repetition.mjs",
+      "sha256": "020e4021568d9405e4427d661463e33377526a44e08eac94d6d88f952518c01c",
+      "bytes": 20668
+    },
+    {
+      "path": "mobile/ios/App/App/public/review-drafts.mjs",
+      "sha256": "52fe5bc27f5c2fb36f8d83addcb267bd5562990920b5301a0c7ee2156a3d6abc",
+      "bytes": 1613
+    },
+    {
+      "path": "mobile/ios/App/App/public/review-guides.mjs",
+      "sha256": "7b62c6e5934df5e5aaaa692c70903f1d5ded17c47050c96440788927c63d9cbc",
+      "bytes": 22086
+    },
+    {
+      "path": "mobile/ios/App/App/public/review-insights.mjs",
+      "sha256": "af53e93e9f7dbecfd83aca3493ca21a144c9571e3270ec669a7403615ebf8509",
+      "bytes": 30219
+    },
+    {
+      "path": "mobile/ios/App/App/public/study.mjs",
+      "sha256": "1b7bcdf7541f0474660e333313d7fd91fba2463e9ad64d7d68cd35349e7c7284",
+      "bytes": 22946
+    },
+    {
+      "path": "mobile/ios/App/App/public/styles.css",
+      "sha256": "1002bf57cb8c028ab720edc0f8b8322fa31bfa445c8dc36d45c6f97ab4765e55",
+      "bytes": 50843
+    },
+    {
+      "path": "mobile/ios/App/App/public/sync.mjs",
+      "sha256": "1becf9323eabcab8013a0dc4b25fb5dcaf1345be73a3a5a02ccd20d46e1fb862",
+      "bytes": 14183
+    },
+    {
+      "path": "mobile/ios/App/App/public/teaching-notes.mjs",
+      "sha256": "f6cca8b341b319b4ae43bc11f3175bc986a0e5364764efd5f7631a60759a151b",
+      "bytes": 48059
+    },
+    {
+      "path": "mobile/ios/App/App/public/theme.css",
+      "sha256": "f1ea0a6713172d59884fa1e44a5a9e66e0f993782d836b7c08dae5f76b4cfcff",
+      "bytes": 28515
+    },
+    {
+      "path": "mobile/ios/App/App/public/topic-review-steps.mjs",
+      "sha256": "9ce051340c442af7815b9f7edf48912e85f545c105309bbb8b8cba2aeb6e2621",
+      "bytes": 31911
+    },
+    {
+      "path": "mobile/ios/App/App/public/training-return.mjs",
+      "sha256": "ca444399acecac42c8299dce6d8f47d7e35ee95c5d5d04751767440580400239",
+      "bytes": 3793
+    },
+    {
+      "path": "mobile/ios/App/App/public/word-library.mjs",
+      "sha256": "19675f2be31cbadcd9a896d10282de316a2ceb63c9e119b14e92743f2a20fa8c",
+      "bytes": 15134
+    },
+    {
+      "path": "mobile/www/app.js",
+      "sha256": "69ddb1c8fa3ee8410c1ecbabd2220ac82bccd608002d82e7ce666023302defdf",
+      "bytes": 136718
+    },
+    {
+      "path": "mobile/www/apple-touch-icon.png",
+      "sha256": "dcac3838da2a2c46284efdc88122e38326de2eb4d4079e3c8e36c96f59ad1a48",
+      "bytes": 2286
+    },
+    {
+      "path": "mobile/www/capability-config.mjs",
+      "sha256": "c5185748039a0927b1439c81f0f8f19ea113783f6d255a0de86653f41867169b",
+      "bytes": 8049
+    },
+    {
+      "path": "mobile/www/coaching-link.mjs",
+      "sha256": "813dca788a83344c5ab8af448c5d43fe19b2ad36badc08e868b360fea21ad0f4",
+      "bytes": 1908
+    },
+    {
+      "path": "mobile/www/collection-filters.mjs",
+      "sha256": "0f8aaccba54779a7b1a77e8a8bfc360f137243b1dd9566348ac188b0c4b73a8e",
+      "bytes": 5143
+    },
+    {
+      "path": "mobile/www/content-catalog.mjs",
+      "sha256": "c50698734bf4b70b40fa3dc67a84506f2712fed70ef7e5d4731cd4ff2dec4622",
+      "bytes": 2045
+    },
+    {
+      "path": "mobile/www/data/find-bank.json",
+      "sha256": "048e8fd64790a3bfdefaddc377e3e91199d5c72bb90ec0d4cf477112c23d166a",
+      "bytes": 7913
+    },
+    {
+      "path": "mobile/www/data/history.json",
+      "sha256": "15e4521ee02775e20d9354507d9340a9cbacf85fa03f01244553da6cbf08860a",
+      "bytes": 683550
+    },
+    {
+      "path": "mobile/www/data/word-bank.json",
+      "sha256": "810ea1dd03c634d4cc71b49ca7064fb2ebb3b19e03c04fb34667b26e5d7b5277",
+      "bytes": 600797
+    },
+    {
+      "path": "mobile/www/drills.mjs",
+      "sha256": "0479149efbbb0a12de95d8b656d569765cf41a3fd2a9e736ac53b7b10d532248",
+      "bytes": 9592
+    },
+    {
+      "path": "mobile/www/engine.mjs",
+      "sha256": "8374e5c61d4646acacfc857e526b1f6a246b44a00f6990d9f576eb00e8d8baba",
+      "bytes": 33733
+    },
+    {
+      "path": "mobile/www/features.mjs",
+      "sha256": "9022894249cf4ffdb0b6c743868d41955d6ee04a007bc76e23c7b6f98beced06",
+      "bytes": 68225
+    },
+    {
+      "path": "mobile/www/icon-192.png",
+      "sha256": "038b7c0efe5d22b2293286a66e88ee5fd2dd01398371315b91b2a2bcff9a5aaa",
+      "bytes": 1787
+    },
+    {
+      "path": "mobile/www/icon-512.png",
+      "sha256": "129063e0edf00d1e107f2e5b8cf02f093b77067f4cb3e8aa3c3036a8c7da4c6a",
+      "bytes": 6143
+    },
+    {
+      "path": "mobile/www/icon.svg",
+      "sha256": "ac202ebed106fa9eadf20366d86896c27a386385c9563652b2ac5745e13d8331",
+      "bytes": 358
+    },
+    {
+      "path": "mobile/www/image-crop.mjs",
+      "sha256": "5858234d4babcade8a2f9a6df596c05c76d7a9332f79be264dd322a068faa8c4",
+      "bytes": 7116
+    },
+    {
+      "path": "mobile/www/import-files.mjs",
+      "sha256": "0de75e123bdfb102c692861a69bb3fb366a821e8308deaa866c7bd04a08ba097",
+      "bytes": 9589
+    },
+    {
+      "path": "mobile/www/import-legacy/capture.mjs",
+      "sha256": "ae295c758fe7d574b48e011245fa6788a4c412af4309fefad622cdc5f12fd6ce",
+      "bytes": 64496
+    },
+    {
+      "path": "mobile/www/import-legacy/parsers.mjs",
+      "sha256": "f94f9385ceec2241d47a3538d548b43d10f4c814558b0576b5978cf78c455c53",
+      "bytes": 136065
+    },
+    {
+      "path": "mobile/www/import-legacy/pdf-images.mjs",
+      "sha256": "628cc36ee0e0daa11cde9bcd3bb7c0e7c00d89308596d8689eb6439c8d68251b",
+      "bytes": 15254
+    },
+    {
+      "path": "mobile/www/import-staging.mjs",
+      "sha256": "ebab132fc5d02a7d76b4f10e1298fa10343416f1914f0f51f4a936b27748a00c",
+      "bytes": 2267
+    },
+    {
+      "path": "mobile/www/ink-canvas.css",
+      "sha256": "0f310af07e71b404fe003339d629e6eb55fcef64fbeff120554ac784b71a0f30",
+      "bytes": 2510
+    },
+    {
+      "path": "mobile/www/ink-canvas.mjs",
+      "sha256": "8b5a21bdf371dd1d03efdb04ff188212215020ef042d069c8816a143b37308cf",
+      "bytes": 14195
+    },
+    {
+      "path": "mobile/www/learning-cards.css",
+      "sha256": "2100a9f63c331d6108b968898f11d2feced338b4febb72f22ce2367ccb6066cd",
+      "bytes": 1248
+    },
+    {
+      "path": "mobile/www/learning-cards.mjs",
+      "sha256": "d2a9771a2e0da3ea4364aa3d4fe9b912ac4e37192dd02b409e351906ada4dd4a",
+      "bytes": 18973
+    },
+    {
+      "path": "mobile/www/legacy-adapter.mjs",
+      "sha256": "d75accd9d55560dfe92356f2e967830e34d9d422ec9506920af5de25b36db6bc",
+      "bytes": 13406
+    },
+    {
+      "path": "mobile/www/legacy.mjs",
+      "sha256": "0ec6577221aee2384c37943d813fe3bc0688fdff9b35f4ca8f74287e2256ed8f",
+      "bytes": 8036
+    },
+    {
+      "path": "mobile/www/manifest.webmanifest",
+      "sha256": "65d1a474b250d122799cab01e301ac658fc12b13ba0f8543ab79c4fac1689659",
+      "bytes": 387
+    },
+    {
+      "path": "mobile/www/mastery.mjs",
+      "sha256": "726c86b6528f6f6f0bfd7c63bc6e6f5b02017e7613b17976e6614e925af1d72e",
+      "bytes": 2582
+    },
+    {
+      "path": "mobile/www/method-comparison.mjs",
+      "sha256": "2b544b21bd2bba48c3d067d1e71a60b7993caf405e3b7079745433426d4cce97",
+      "bytes": 1788
+    },
+    {
+      "path": "mobile/www/method-knowledge.mjs",
+      "sha256": "69e84e7c478482a7454dc2e2106a7b839273f7b5f8356ede9dfffa19c7566e58",
+      "bytes": 23542
+    },
+    {
+      "path": "mobile/www/module-insights.mjs",
+      "sha256": "9a005b04102e36d027b50a67b18076f18da7727ad1b1806879b9eb71b2f8c3b1",
+      "bytes": 15170
+    },
+    {
+      "path": "mobile/www/module-topics.mjs",
+      "sha256": "29fef993a2125eb191372d3f663ef212c4630e35c571927e042e18424ed1a8e9",
+      "bytes": 5651
+    },
+    {
+      "path": "mobile/www/ocr.mjs",
+      "sha256": "b807afbca6e40c0e04100c5d76dc75fa4bb096c203bdcd9645d0ac9af603d5ac",
+      "bytes": 3278
+    },
+    {
+      "path": "mobile/www/paper-feedback.mjs",
+      "sha256": "259eef4334b417aac7acf1762fc4ddf17a0bbbc56f37578fd3c6885946111970",
+      "bytes": 8789
+    },
+    {
+      "path": "mobile/www/pedagogy/causes.mjs",
+      "sha256": "8361fc97c210e0e9c0deb2e28bd29f65cc670bd63ec2c45130b193e89698f6d4",
+      "bytes": 8736
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-chengyu.mjs",
+      "sha256": "70fe99476e793fc3ac9b6d236e969a393755a767da66f6b125e5c1cc995c67ca",
+      "bytes": 99348
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-fufan.mjs",
+      "sha256": "9581890387b1f0e47c81ecce676edbc6a088d98686479b8580f81b63e3849be4",
+      "bytes": 8021
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-leibie.mjs",
+      "sha256": "2a0ccbd1cd87eaa2f2d67b2eeb51e92594bc77e4c858dff1a956bbd73434105f",
+      "bytes": 26020
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-panduan.mjs",
+      "sha256": "fcb0dddba1e980fda97e5d6d1d469b4d7a1eeb84547c0bda50e90deed763f3f0",
+      "bytes": 27583
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-prompts.mjs",
+      "sha256": "b4af7bd78406795cd17a063682ce40195b822231e3347a9317ae6a8da54fabb4",
+      "bytes": 42369
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-shibi.mjs",
+      "sha256": "9042959f9182ef3b2174695031bb471b31fc8bc6486ed77ed4b804049dab578d",
+      "bytes": 345850
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-trap-preset.mjs",
+      "sha256": "acec6627693b43f8573a8f354a641bb6dcdcb9a4781e2dc2ad573c00cb3a4def",
+      "bytes": 66356
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-tuitli.mjs",
+      "sha256": "bc67a97f60f440d6d84376f5095bc5691f197f99833f6d9085bf26d2c4bd7816",
+      "bytes": 16657
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-yanyu.mjs",
+      "sha256": "659c25030455d168a54c38eb38765636a733055e403df15dab8b14ac74602f5b",
+      "bytes": 37749
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-yicuo.mjs",
+      "sha256": "2d0296c07d884dfee2e02ec56d6f4dcf6cdd47ce755cc7b1c4f362561dddf873",
+      "bytes": 33259
+    },
+    {
+      "path": "mobile/www/pedagogy/lib-ziliao.mjs",
+      "sha256": "3057872077e9b26dd22003bf49240ebed44700e245164b930c7e29261564db0c",
+      "bytes": 39644
+    },
+    {
+      "path": "mobile/www/question-capture.css",
+      "sha256": "6f2563c172082c90e34c94e2c4e8038c34d8ce591e418a9a82746dd95214878c",
+      "bytes": 9307
+    },
+    {
+      "path": "mobile/www/question-capture.mjs",
+      "sha256": "6a52e11cc066b819e478618b8113fd6f7db41eab6b5cb16bae1a7b3fdb79af38",
+      "bytes": 66876
+    },
+    {
+      "path": "mobile/www/question-content.mjs",
+      "sha256": "38af8d54cb4293a157c11245a84da3b4608b81a369f07b49993bd1a969c72d9e",
+      "bytes": 5179
+    },
+    {
+      "path": "mobile/www/question-files.mjs",
+      "sha256": "0b034fd117189ee1713b1c7b3731a32312cab5c1eb0d399c1d3bcd6392b3efb0",
+      "bytes": 25379
+    },
+    {
+      "path": "mobile/www/question-ink.css",
+      "sha256": "d74f91e662c116d5d0f55f36541c48d681335260adf290f1a72ea4cad90efd6e",
+      "bytes": 2803
+    },
+    {
+      "path": "mobile/www/question-ink.mjs",
+      "sha256": "8df0798dfddba3da24d9ea149569489f3bc7a607653bfd9bb61c6a1e373f9605",
+      "bytes": 14656
+    },
+    {
+      "path": "mobile/www/question-layout.mjs",
+      "sha256": "5763842b7cd2ed0719162f3bf9bfcbf151aea0f9fccfcc0e3d9cefdcff46964c",
+      "bytes": 19003
+    },
+    {
+      "path": "mobile/www/redo-workbench.css",
+      "sha256": "cb33c24e3ad52b631f8466180d245ec13b2d82013db5d59aa039d7b7ba1a1282",
+      "bytes": 17797
+    },
+    {
+      "path": "mobile/www/redo-workbench.mjs",
+      "sha256": "b30769f46cf3915eb510d47f42dcefdf708bcea24ef962e95bcc9e938d4d1e16",
+      "bytes": 65043
+    },
+    {
+      "path": "mobile/www/reference-content.mjs",
+      "sha256": "7e3eac8e82a5d46e56f71c7dd26af0218f979d62f6107c4cbbf382b412cbfc60",
+      "bytes": 537701
+    },
+    {
+      "path": "mobile/www/reminders.mjs",
+      "sha256": "c90918d446ae91f96b43598c76fe935a3329b14d9cbdf79affcca288cd56715a",
+      "bytes": 4608
+    },
+    {
+      "path": "mobile/www/repetition.mjs",
+      "sha256": "98e37a8a957cc8f89ea14e430c13833237c57bd257b9f0cd53a52f7e2f82384d",
+      "bytes": 29347
+    },
+    {
+      "path": "mobile/www/review-drafts.mjs",
+      "sha256": "52fe5bc27f5c2fb36f8d83addcb267bd5562990920b5301a0c7ee2156a3d6abc",
+      "bytes": 1613
+    },
+    {
+      "path": "mobile/www/review-guides.mjs",
+      "sha256": "7b62c6e5934df5e5aaaa692c70903f1d5ded17c47050c96440788927c63d9cbc",
+      "bytes": 22086
+    },
+    {
+      "path": "mobile/www/review-insights.mjs",
+      "sha256": "ba55c7ca797e0518ad0eefda13099b1b5e07167af47a615dc165b340fe7db795",
+      "bytes": 30997
+    },
+    {
+      "path": "mobile/www/search-index.mjs",
+      "sha256": "14c847c1fbc60276bd568ce41a41bfdd79bd003060fbf2cf1acfe5785e2d77a7",
+      "bytes": 8926
+    },
+    {
+      "path": "mobile/www/study.mjs",
+      "sha256": "9cead413f1f2abd2b6f31018b67a84f42089588f202ba16832312d02e17a2741",
+      "bytes": 23952
+    },
+    {
+      "path": "mobile/www/styles.css",
+      "sha256": "766d39c56dd782c651b3ca83532f706ed4cc0b9d0063de92681427755aa1716b",
+      "bytes": 51113
+    },
+    {
+      "path": "mobile/www/sync.mjs",
+      "sha256": "824f5b28ece12f979d5d629405b23d75bde23f4215846b5371b1d9a221225c21",
+      "bytes": 23237
+    },
+    {
+      "path": "mobile/www/teaching-notes.mjs",
+      "sha256": "f6cca8b341b319b4ae43bc11f3175bc986a0e5364764efd5f7631a60759a151b",
+      "bytes": 48059
+    },
+    {
+      "path": "mobile/www/theme.css",
+      "sha256": "f1ea0a6713172d59884fa1e44a5a9e66e0f993782d836b7c08dae5f76b4cfcff",
+      "bytes": 28515
+    },
+    {
+      "path": "mobile/www/topic-review-steps.mjs",
+      "sha256": "9ce051340c442af7815b9f7edf48912e85f545c105309bbb8b8cba2aeb6e2621",
+      "bytes": 31911
+    },
+    {
+      "path": "mobile/www/training-return.mjs",
+      "sha256": "36db090071285bc0e1c98636d9cff1cd589a0eb4bd0352afe3f2f79013a0ecc4",
+      "bytes": 6056
+    },
+    {
+      "path": "mobile/www/word-library.mjs",
+      "sha256": "f617f6631122757e239b3762650ab49d6715fd4df3621788035205c267045ec2",
+      "bytes": 15745
+    }
+  ],
+  "parity": [
+    {
+      "source": "web/app.js",
+      "copy": "dist/app.js"
+    },
+    {
+      "source": "web/apple-touch-icon.png",
+      "copy": "dist/apple-touch-icon.png"
+    },
+    {
+      "source": "web/capability-config.mjs",
+      "copy": "dist/capability-config.mjs"
+    },
+    {
+      "source": "web/coaching-link.mjs",
+      "copy": "dist/coaching-link.mjs"
+    },
+    {
+      "source": "web/collection-filters.mjs",
+      "copy": "dist/collection-filters.mjs"
+    },
+    {
+      "source": "web/content-catalog.mjs",
+      "copy": "dist/content-catalog.mjs"
+    },
+    {
+      "source": "web/data/find-bank.json",
+      "copy": "dist/data/find-bank.json"
+    },
+    {
+      "source": "web/data/history.json",
+      "copy": "dist/data/history.json"
+    },
+    {
+      "source": "web/data/word-bank.json",
+      "copy": "dist/data/word-bank.json"
+    },
+    {
+      "source": "web/drills.mjs",
+      "copy": "dist/drills.mjs"
+    },
+    {
+      "source": "web/engine.mjs",
+      "copy": "dist/engine.mjs"
+    },
+    {
+      "source": "web/features.mjs",
+      "copy": "dist/features.mjs"
+    },
+    {
+      "source": "web/icon-192.png",
+      "copy": "dist/icon-192.png"
+    },
+    {
+      "source": "web/icon-512.png",
+      "copy": "dist/icon-512.png"
+    },
+    {
+      "source": "web/icon.svg",
+      "copy": "dist/icon.svg"
+    },
+    {
+      "source": "web/image-crop.mjs",
+      "copy": "dist/image-crop.mjs"
+    },
+    {
+      "source": "web/import-files.mjs",
+      "copy": "dist/import-files.mjs"
+    },
+    {
+      "source": "web/import-legacy/capture.mjs",
+      "copy": "dist/import-legacy/capture.mjs"
+    },
+    {
+      "source": "web/import-legacy/parsers.mjs",
+      "copy": "dist/import-legacy/parsers.mjs"
+    },
+    {
+      "source": "web/import-legacy/pdf-images.mjs",
+      "copy": "dist/import-legacy/pdf-images.mjs"
+    },
+    {
+      "source": "web/import-staging.mjs",
+      "copy": "dist/import-staging.mjs"
+    },
+    {
+      "source": "web/ink-canvas.css",
+      "copy": "dist/ink-canvas.css"
+    },
+    {
+      "source": "web/ink-canvas.mjs",
+      "copy": "dist/ink-canvas.mjs"
+    },
+    {
+      "source": "web/learning-cards.css",
+      "copy": "dist/learning-cards.css"
+    },
+    {
+      "source": "web/learning-cards.mjs",
+      "copy": "dist/learning-cards.mjs"
+    },
+    {
+      "source": "web/legacy-adapter.mjs",
+      "copy": "dist/legacy-adapter.mjs"
+    },
+    {
+      "source": "web/legacy.mjs",
+      "copy": "dist/legacy.mjs"
+    },
+    {
+      "source": "web/manifest.webmanifest",
+      "copy": "dist/manifest.webmanifest"
+    },
+    {
+      "source": "web/mastery.mjs",
+      "copy": "dist/mastery.mjs"
+    },
+    {
+      "source": "web/method-comparison.mjs",
+      "copy": "dist/method-comparison.mjs"
+    },
+    {
+      "source": "web/method-knowledge.mjs",
+      "copy": "dist/method-knowledge.mjs"
+    },
+    {
+      "source": "web/module-insights.mjs",
+      "copy": "dist/module-insights.mjs"
+    },
+    {
+      "source": "web/module-topics.mjs",
+      "copy": "dist/module-topics.mjs"
+    },
+    {
+      "source": "web/ocr.mjs",
+      "copy": "dist/ocr.mjs"
+    },
+    {
+      "source": "web/paper-feedback.mjs",
+      "copy": "dist/paper-feedback.mjs"
+    },
+    {
+      "source": "web/pedagogy/causes.mjs",
+      "copy": "dist/pedagogy/causes.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-chengyu.mjs",
+      "copy": "dist/pedagogy/lib-chengyu.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-fufan.mjs",
+      "copy": "dist/pedagogy/lib-fufan.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-leibie.mjs",
+      "copy": "dist/pedagogy/lib-leibie.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-panduan.mjs",
+      "copy": "dist/pedagogy/lib-panduan.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-prompts.mjs",
+      "copy": "dist/pedagogy/lib-prompts.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-shibi.mjs",
+      "copy": "dist/pedagogy/lib-shibi.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-trap-preset.mjs",
+      "copy": "dist/pedagogy/lib-trap-preset.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-tuitli.mjs",
+      "copy": "dist/pedagogy/lib-tuitli.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-yanyu.mjs",
+      "copy": "dist/pedagogy/lib-yanyu.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-yicuo.mjs",
+      "copy": "dist/pedagogy/lib-yicuo.mjs"
+    },
+    {
+      "source": "web/pedagogy/lib-ziliao.mjs",
+      "copy": "dist/pedagogy/lib-ziliao.mjs"
+    },
+    {
+      "source": "web/question-capture.css",
+      "copy": "dist/question-capture.css"
+    },
+    {
+      "source": "web/question-capture.mjs",
+      "copy": "dist/question-capture.mjs"
+    },
+    {
+      "source": "web/question-content.mjs",
+      "copy": "dist/question-content.mjs"
+    },
+    {
+      "source": "web/question-files.mjs",
+      "copy": "dist/question-files.mjs"
+    },
+    {
+      "source": "web/question-ink.css",
+      "copy": "dist/question-ink.css"
+    },
+    {
+      "source": "web/question-ink.mjs",
+      "copy": "dist/question-ink.mjs"
+    },
+    {
+      "source": "web/question-layout.mjs",
+      "copy": "dist/question-layout.mjs"
+    },
+    {
+      "source": "web/redo-workbench.css",
+      "copy": "dist/redo-workbench.css"
+    },
+    {
+      "source": "web/redo-workbench.mjs",
+      "copy": "dist/redo-workbench.mjs"
+    },
+    {
+      "source": "web/reference-content.mjs",
+      "copy": "dist/reference-content.mjs"
+    },
+    {
+      "source": "web/reminders.mjs",
+      "copy": "dist/reminders.mjs"
+    },
+    {
+      "source": "web/repetition.mjs",
+      "copy": "dist/repetition.mjs"
+    },
+    {
+      "source": "web/review-drafts.mjs",
+      "copy": "dist/review-drafts.mjs"
+    },
+    {
+      "source": "web/review-guides.mjs",
+      "copy": "dist/review-guides.mjs"
+    },
+    {
+      "source": "web/review-insights.mjs",
+      "copy": "dist/review-insights.mjs"
+    },
+    {
+      "source": "web/search-index.mjs",
+      "copy": "dist/search-index.mjs"
+    },
+    {
+      "source": "web/study.mjs",
+      "copy": "dist/study.mjs"
+    },
+    {
+      "source": "web/styles.css",
+      "copy": "dist/styles.css"
+    },
+    {
+      "source": "web/sync.mjs",
+      "copy": "dist/sync.mjs"
+    },
+    {
+      "source": "web/teaching-notes.mjs",
+      "copy": "dist/teaching-notes.mjs"
+    },
+    {
+      "source": "web/theme.css",
+      "copy": "dist/theme.css"
+    },
+    {
+      "source": "web/topic-review-steps.mjs",
+      "copy": "dist/topic-review-steps.mjs"
+    },
+    {
+      "source": "web/training-return.mjs",
+      "copy": "dist/training-return.mjs"
+    },
+    {
+      "source": "web/word-library.mjs",
+      "copy": "dist/word-library.mjs"
+    }
+  ]
+}

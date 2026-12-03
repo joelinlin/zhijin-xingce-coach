@@ -7,9 +7,10 @@ export const cloud = createWorkBuddyCloud({
   publishableKey: publicConfig.publishableKey,
 });
 
-const SNAPSHOT_TABLE = 'study_snapshots';
-const HISTORY_TABLE = 'study_history';
-const HISTORY_LIMIT = 20;
+// 表名与历史窗口是云端数据路径的唯一事实源；后端快照 GC 复用这些常量，避免两处口径漂移。
+export const SNAPSHOT_TABLE = 'study_snapshots';
+export const HISTORY_TABLE = 'study_history';
+export const HISTORY_LIMIT = 20;
 const fieldOf = kind => (kind === 'state' ? 'state' : 'archive');
 const asMessage = error => (error && typeof error.message === 'string' ? error.message : '云服务暂不可用，请稍后重试');
 
@@ -197,6 +198,23 @@ async function readHistory(kind, revision) {
   return { revision: data.revision, [fieldOf(kind)]: value };
 }
 
+async function deleteHistory(kind, revision) {
+  if (!sessionCache) throw noSession();
+  if (!['state', 'legacy'].includes(kind)) throw new Error('请选择学习记录或原题资料');
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error('历史版本无效');
+  const { data: head, error: headError } = await cloud.database.from(SNAPSHOT_TABLE)
+    .select('revision').eq('kind', kind).maybeSingle();
+  if (headError) throw dbError(headError);
+  if (head?.revision === revision)
+    throw Object.assign(new Error('当前有效版本不可删除，请先恢复到其他版本'), {
+      code: 'conflict', conflict: { kind: 'current', message: '当前有效版本不可删除，请先恢复到其他版本', remoteRevision: revision },
+    });
+  const { error } = await cloud.database.from(HISTORY_TABLE)
+    .delete().eq('kind', kind).eq('revision', revision);
+  if (error) throw dbError(error);
+  return { deleted: true, revision };
+}
+
 export const cloudTransport = {
   async session() {
     if (!sessionCache) {
@@ -213,6 +231,11 @@ export const cloudTransport = {
     const match = path.match(/^\/api\/history\/(state|legacy)(?:\/([1-9]\d*))?$/);
     if (!match) throw new Error('云端同步路径不存在');
     return match[2] ? readHistory(match[1], Number(match[2])) : listHistory(match[1]);
+  },
+  async delete(path) {
+    const match = path.match(/^\/api\/history\/(state|legacy)\/([1-9]\d*)$/);
+    if (!match) throw new Error('云端同步路径不存在');
+    return deleteHistory(match[1], Number(match[2]));
   },
   async put(path, payload) {
     if (path === '/api/state') return writeSnapshot('state', payload.revision, payload.state);

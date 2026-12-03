@@ -15,6 +15,13 @@
       "when": 1795923103879,
       "tag": "0001_mature_darkhawk",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795923103900,
+      "tag": "0002_study_tables",
+      "breakpoints": true
     }
   ]
 }

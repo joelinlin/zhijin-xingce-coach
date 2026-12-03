@@ -1,4 +1,102 @@
 import { resolveQuestionContent } from './question-content.mjs';
+import { MASTERY, MASTERY_LEVELS, masteryLevelOf } from './mastery.mjs';
+
+export { MASTERY, MASTERY_LEVELS, masteryLevelOf };
+
+/**
+ * 间隔复习档位（P1-4）。默认表与迭代文档一致：1 / 3 / 7 / 15 / 30 天。
+ * 默认阶梯仍为 compatible，保持既有 status / stage 数据与用例不变；
+ * 需要完整 5 档递进时通过 configureRepetition({ ladder: 'five-tier' }) 开启。
+ */
+export const DEFAULT_REPETITION_INTERVALS = Object.freeze([1, 3, 7, 15, 30]);
+export const REPETITION_LADDERS = Object.freeze(['compatible', 'five-tier']);
+export const SHRINK_DAYS = 3;
+
+let repetitionSettings = {
+  intervals: [...DEFAULT_REPETITION_INTERVALS],
+  ladder: REPETITION_LADDERS[0],
+  shrinkDays: SHRINK_DAYS,
+};
+
+/** 返回当前档位配置的副本，调用方修改不会影响运行时设置。 */
+export function repetitionConfig() {
+  return { intervals: [...repetitionSettings.intervals], ladder: repetitionSettings.ladder, shrinkDays: repetitionSettings.shrinkDays };
+}
+
+/**
+ * 档位配置入口。传入的参数必须是 5 个递增正整数，阶梯只能是 two 值枚举。
+ * 不传参数时只返回当前配置，不产生副作用。
+ */
+export function configureRepetition(options = {}) {
+  if (!isObject(options)) throw new TypeError('复习档位配置必须是对象');
+  const intervals = options.intervals === undefined ? repetitionSettings.intervals : options.intervals;
+  const ladder = options.ladder === undefined ? repetitionSettings.ladder : options.ladder;
+  if (!Array.isArray(intervals) || intervals.length !== DEFAULT_REPETITION_INTERVALS.length
+    || intervals.some(days => !Number.isInteger(days) || days <= 0)
+    || intervals.some((days, index) => index > 0 && days <= intervals[index - 1]))
+    throw new TypeError('复习档位必须是 5 个递增的正整数天数');
+  if (!REPETITION_LADDERS.includes(ladder)) throw new TypeError('复习阶梯只能是 compatible 或 five-tier');
+  repetitionSettings = { intervals: [...intervals], ladder, shrinkDays: SHRINK_DAYS };
+  return repetitionConfig();
+}
+
+/** 恢复文档默认档位与兼容阶梯。 */
+export function resetRepetition() {
+  repetitionSettings = { intervals: [...DEFAULT_REPETITION_INTERVALS], ladder: REPETITION_LADDERS[0], shrinkDays: SHRINK_DAYS };
+  return repetitionConfig();
+}
+
+/** 取第 order 档天数（order 从 1 开始），越界返回 null。 */
+export function intervalAt(order, config = repetitionConfig()) {
+  const index = Number(order) - 1;
+  return Number.isInteger(index) && index >= 0 && index < config.intervals.length ? config.intervals[index] : null;
+}
+
+/**
+ * 五档递进的纯函数：返回一次“通过且到期”的复习后关卡安排。
+ * compatible 阶梯沿用既有 3/7 两档映射；five-tier 阶梯依次使用 1/3/7/15/30 天，
+ * 第 5 次通过后进入已掌握，并保留 30 天维护日期（不是重新学习）。
+ */
+export function planIntervalAdvance(question, date, config = repetitionConfig()) {
+  if (!isObject(question) || !validDate(date)) return null;
+  // 五档阶梯中 stage=1 已是第一档在读关卡；兼容阶梯仍把 stage=1 视为首关。
+  const firstGate = config.ladder === 'five-tier'
+    ? question.status === '待复盘' || question.stage === 0
+    : question.status === '待复盘' || question.stage === 0 || question.stage === 1;
+  if (config.ladder === 'compatible') {
+    if (firstGate) return { status: '复习中', stage: 2, nextReview: plusDays(date, intervalAt(2, config)) };
+    if (question.stage === 2) return { status: '复习中', stage: 3, nextReview: plusDays(date, intervalAt(3, config)) };
+    if (question.stage === 3) return { status: '已掌握', stage: 5, nextReview: null };
+    return null;
+  }
+  if (firstGate) return { status: '复习中', stage: 1, nextReview: plusDays(date, intervalAt(1, config)) };
+  const targetStage = Number(question.stage) + 1;
+  if (!Number.isInteger(targetStage) || targetStage < 2 || targetStage > 5) return null;
+  return {
+    status: targetStage === 5 ? '已掌握' : '复习中',
+    stage: targetStage,
+    nextReview: plusDays(date, intervalAt(targetStage, config)),
+  };
+}
+
+/**
+ * 答错后的回退纯函数：关2（stage=2）缩回 3 天，其余关卡打回待复盘 stage=0。
+ */
+export function planFailureShrink(question, date, config = repetitionConfig()) {
+  if (!isObject(question)) return null;
+  const stage = Number.isFinite(question.stage) ? question.stage : 0;
+  const firstGate = question.status === '待复盘' || stage === 0 || stage === 1;
+  if (!firstGate && stage === 2) {
+    return {
+      status: '复习中', stage: 2, nextReview: plusDays(date, config.shrinkDays),
+      note: `【${date} 关2重做做错】间隔缩回${config.shrinkDays}天，重做原题`,
+    };
+  }
+  return {
+    status: '待复盘', stage: 0, nextReview: null,
+    note: `【${date} 关${stage}重做做错】打回待复盘重新走闭环`,
+  };
+}
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
@@ -22,7 +120,7 @@ function questionById(archive, id) {
   if (!found) throw new Error('没有找到这道原题');
   return found;
 }
-function plusDays(date, days) {
+export function plusDays(date, days) {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
@@ -42,7 +140,7 @@ function mergeQuestionImages(raw, images) {
 }
 
 export function isRescreenEligible(question) {
-  return question.status === '复习中' && [2,3].includes(question.stage) || question.status === '已掌握' && question.stage === 5;
+  return question.status === '复习中' && [2,3,4].includes(question.stage) || question.status === '已掌握' && question.stage === 5;
 }
 export function reviewQueueTags(question) {
   const fields=question.workbenchReview?.fields||{};
@@ -232,7 +330,8 @@ function validateAttempt(raw, id, attempt, records) {
   if (attempt.explanation !== undefined && typeof attempt.explanation !== 'string') throw new TypeError('关键依据必须是文本');
   for (const field of ['cause', 'calcCause'])
     if (attempt[field] !== undefined && typeof attempt[field] !== 'string') throw new TypeError('错因必须是文本');
-  if (![0, 1, 2, 3, 5].includes(original.stage)) throw new Error('原关卡无法识别，请先核对，未改动原记录');
+  // stage 4 仅出现在五档递进阶梯中，兼容既有档位的同时允许其继续作答。
+  if (![0, 1, 2, 3, 4, 5].includes(original.stage)) throw new Error('原关卡无法识别，请先核对，未改动原记录');
   return false;
 }
 
@@ -269,19 +368,21 @@ export function recordOriginalReview(archive, id, attempt) {
   const intervalReady = firstGate || validDate(question.nextReview) && attempt.date >= question.nextReview;
   const { previousCause, previousCalcCause } = applyReviewCause(question, attempt, contentComplete);
   question.lastReviewAt = attempt.date;
-  // V4.1.3：首关通过后3天，二关通过后7天；二关错留关，三关错回待复盘。
+  // P1-4：档位从配置读取；默认表 {1,3,7,15,30}，兼容阶梯保持既有 3/7 映射。
+  // 未到期（intervalReady=false）时不会进入升关分支，正确重做只记录练习。
+  const settings = repetitionConfig();
   if (passed && intervalReady) {
-    if (firstGate) { question.status = '复习中'; question.stage = 2; question.nextReview = plusDays(attempt.date, 3); }
-    else if (question.stage === 2) { question.stage = 3; question.nextReview = plusDays(attempt.date, 7); }
-    else if (question.stage === 3) { question.status = '已掌握'; question.stage = 5; question.nextReview = null; }
+    const plan = planIntervalAdvance(question, attempt.date, settings);
+    if (plan) { question.status = plan.status; question.stage = plan.stage; question.nextReview = plan.nextReview; }
   } else if (passed && !validDate(question.nextReview) && question.status === '复习中') {
     // 老数据缺少间隔日期时，先以本次练习建立下一次日期，不直接判掌握。
-    question.nextReview = plusDays(attempt.date, question.stage === 2 ? 3 : 7);
+    question.nextReview = plusDays(attempt.date, intervalAt(question.stage === 2 ? 2 : 3, settings));
   } else if (contentComplete && !attempt.correct && independentEvidence(attempt) && !answerNeedsReview) {
-    const note = stage === 2 ? `【${attempt.date} 关2重做做错】间隔缩回3天，重做原题` : `【${attempt.date} 关${stage}重做做错】打回待复盘重新走闭环`;
-    question.notes = [...(question.notes ?? []), note];
-    if (!firstGate && question.stage === 2) question.nextReview = plusDays(attempt.date, 3);
-    else { question.status = '待复盘'; question.stage = 0; question.nextReview = null; }
+    const plan = planFailureShrink({ ...question, stage }, attempt.date, settings);
+    question.notes = [...(question.notes ?? []), plan.note];
+    question.status = plan.status;
+    question.stage = plan.stage;
+    question.nextReview = plan.nextReview;
   }
   result.reviewRecords ??= [];
   result.reviewRecords.push({
