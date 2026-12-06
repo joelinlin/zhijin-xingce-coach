@@ -1,5 +1,5 @@
 {
-  "version": "4.9.5",
+  "version": "4.9.6",
   "firstScreen": {
     "definition": "index.html + 入口 js/css + 必要 manifest/icon（未计 gzip，线上响应头实测属遗留）",
     "files": [
@@ -52,7 +52,7 @@
   },
   "worker": {
     "bytes": 92850,
-    "sha256": "408e46fdcb2b22c04cb3f48efa24cfb90a16c8553e022f6a0688ca4acee74128",
+    "sha256": "5b5a58ba2551313db9732730cabd33595146a959af0fd9974ebf331d535b5f63",
     "assetManifestEntries": 94,
     "embeddedAssets": [
       "/index.html"

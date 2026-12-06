@@ -474,7 +474,7 @@ test('重刷用最新复盘分类并联动一级二级错因，答对保留排�
 test('同轮编号不可跨重刷和三关重复记账；非独立命中不通过，明确错答仍打回',()=>{
  const raw=backup({wrongQuestions:[question({stage:2,status:'复习中',nextReview:'2026-12-01'})]});const screened=recordRescreenReview(raw,'q1',attempt());assert.throws(()=>recordOriginalReview(screened,'q1',attempt()),/另一种复习流程/);
  const reviewed=recordOriginalReview(raw,'q1',attempt());assert.throws(()=>recordRescreenReview(reviewed,'q1',attempt()),/另一种复习流程/);
- for(const recallMode of ['remembered','guess','hinted','assisted','unfinished'])for(const correct of [true,false]){const result=recordRescreenReview(raw,'q1',attempt({recallMode,correct}));assert.equal(result.rescreenRecords[0].passed,false);assert.equal(result.rescreenRecords[0].result,!correct&&recallMode!=='unfinished'?'reset':'unverified');assert.equal(q(result).stage,!correct&&recallMode!=='unfinished'?0:2);}
+ for(const recallMode of ['remembered','guess','hinted','assisted','unfinished'])for(const correct of [true,false]){const result=recordRescreenReview(raw,'q1',attempt({recallMode,correct}));assert.equal(result.rescreenRecords[0].passed,false);assert.equal(result.rescreenRecords[0].result,recallMode!=='unfinished'&&(!correct||['guess','remembered'].includes(recallMode))?'reset':'unverified');assert.equal(q(result).stage,recallMode!=='unfinished'&&(!correct||['guess','remembered'].includes(recallMode))?0:2);}
 });
 
 test('重刷未作答与题面答案待核对不判错不打回，猜错或记忆错误只打回一次',()=>{
@@ -482,4 +482,31 @@ test('重刷未作答与题面答案待核对不判错不打回，猜错或记�
  for(const fields of [{answered:false},{recallMode:'unfinished'},{contentComplete:false}]){const next=recordRescreenReview(raw,'q1',attempt({correct:false,...fields}));assert.equal(q(next).stage,3);assert.equal(next.rescreenRecords[0].correct,null);assert.equal(next.rescreenRecords[0].passed,false);}
  const unknown=recordRescreenReview(backup({wrongQuestions:[question({stage:3,status:'复习中',correctAnswer:''})]}),'q1',attempt({correct:false}));assert.equal(unknown.rescreenRecords[0].correct,null);assert.equal(q(unknown).stage,3);
  for(const recallMode of ['guess','remembered','assisted']){const next=recordRescreenReview(raw,'q1',attempt({correct:false,independent:false,recallMode}));assert.equal(q(next).stage,0);assert.equal(next.rescreenRecords[0].independent,false);assert.equal(next.rescreenRecords[0].passed,false);assert.deepEqual(recordRescreenReview(next,'q1',attempt({correct:false,independent:false,recallMode})),next);}
+});
+
+ test('猜对与记忆答对打回待复盘，保留答对事实、历史三关和笔记，重复提交幂等',()=>{
+ const raw=backup({wrongQuestions:[question({stage:3,status:'复习中',nextReview:'2026-12-20',notes:['原笔记']})],reviewRecords:[{wqid:'q1',stage:3,date:'2026-11-20'}]});
+ for(const recallMode of ['guess','remembered']) {
+  const evidence=attempt({correct:true,independent:false,recallMode});
+  const next=recordRescreenReview(raw,'q1',evidence),log=next.rescreenRecords[0];
+  assert.equal(q(next).stage,0);assert.equal(q(next).status,'待复盘');assert.equal(q(next).nextReview,null);
+  assert.equal(log.correct,true);assert.equal(log.passed,false);assert.equal(log.result,'reset');assert.equal(log.resetReason,recallMode);
+  assert.equal(log.beforeStage,3);assert.deepEqual(next.reviewRecords,raw.reviewRecords);assert.equal(q(next).notes[0],'原笔记');
+  assert.doesNotMatch(q(next).notes.at(-1),/答错/);assert.deepEqual(recordRescreenReview(JSON.parse(JSON.stringify(next)),'q1',evidence),next);
+ }
+});
+
+test('批量合并返回真实题目ID，新题、同ID与不同ID来源关联均可接回复盘',()=>{
+ const base=backup({wrongQuestions:[question({id:'local',sourceQuestionKey:'hash:1'})]});
+ const source=backup({wrongQuestions:[question({id:'remote',sourceQuestionKey:'hash:1'}),question({id:'new',sourceQuestionKey:'hash:2',qno:2})]});source.kind='zhijin-evidence-import';
+ const merged=mergeArchives(base,source);assert.deepEqual(merged.summary.questionIds,['local','new']);
+ const again=mergeArchives(merged.archive,source);assert.deepEqual(again.summary.questionIds,['local','new']);assert.equal(again.summary.addedQuestions,0);
+});
+
+test('同图外置引用与原图数据比较不产生假冲突，不同图片仍保留冲突',()=>{
+ const original=question({questionImageId:'picture'}),local=backup({wrongQuestions:[original],_images:{picture:'img-saved'}}),incoming=backup({wrongQuestions:[original],_images:{picture:'data:image/png;base64,original'}});
+ const same=mergeArchives(local,incoming,{resolveImage:id=>id==='picture'?'data:image/png;base64,original':''});
+ assert.equal(same.summary.conflicts.length,0);assert.equal(same.archive._images.picture,'img-saved');
+ const changed=mergeArchives(local,incoming,{resolveImage:()=> 'data:image/png;base64,different'});assert.equal(changed.summary.conflicts[0].type,'image');
+ const missing=mergeArchives(local,incoming,{resolveImage:()=>''});assert.equal(missing.summary.conflicts[0].type,'image');
 });

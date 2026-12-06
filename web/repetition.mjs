@@ -411,13 +411,14 @@ export function recordRescreenReview(archive, id, attempt) {
   const judged=answered&&contentComplete&&!answerNeedsReview;
   const stage = question.stage, beforeStatus=question.status, beforeNextReview=question.nextReview;
   const { previousCause, previousCalcCause } = applyReviewCause(question, attempt, contentComplete);
-  if (judged && !attempt.correct) {
+  const resetReason=judged?(!attempt.correct?'wrong':['guess','remembered'].includes(attempt.recallMode)?attempt.recallMode:null):null;
+  if (resetReason) {
     question.status = '待复盘'; question.stage = 0; question.nextReview = null;
-    question.notes=[...(question.notes||[]),`【${attempt.date} 重刷答错】从第${stage}关打回待复盘，重新走闭环。`];
+    question.notes=[...(question.notes||[]),`【${attempt.date} ${resetReason==='wrong'?'重刷答错':resetReason==='guess'?'重刷猜对':'重刷记忆答对'}】从第${stage}关打回待复盘，重新走闭环。`];
   }
   result.rescreenRecords ??= [];
   result.rescreenRecords.push({
-    result:judged&&passed?'passed':question.status==='待复盘'?'reset':'unverified',beforeStatus,beforeStage:stage,beforeNextReview,afterStatus:question.status,afterStage:question.stage,afterNextReview:question.nextReview,
+    result:resetReason?'reset':judged&&passed?'passed':'unverified',resetReason,beforeStatus,beforeStage:stage,beforeNextReview,afterStatus:question.status,afterStage:question.stage,afterNextReview:question.nextReview,
     wqid: id, date: attempt.date, correct: judged?attempt.correct:null, answered, stage, qtype: '原题',
     attemptId: attempt.attemptId, seconds: attempt.seconds, independent: attempt.independent,
     explained: attempt.explained, explanation, passed:judged&&passed, answerNeedsReview, contentComplete, missingContent,
@@ -449,16 +450,16 @@ function mergeLogs(existing, incoming) {
   return result;
 }
 
-export function mergeArchives(existingArchive, incomingArchive) {
+export function mergeArchives(existingArchive, incomingArchive, { resolveImage } = {}) {
   const existing = rawArchive(existingArchive);
   const incoming = rawArchive(incomingArchive);
   const archive = structuredClone(existing);
-  const summary = { addedQuestions: 0, retainedQuestions: 0, addedReviews: 0, addedLogs: {}, addedImages: 0, skippedQuestions: 0, conflicts: [] };
+  const summary = { addedQuestions: 0, retainedQuestions: 0, addedReviews: 0, addedLogs: {}, addedImages: 0, skippedQuestions: 0, conflicts: [], questionIds: [] };
   const imageConflicts = new Set();
   archive._images ??= {};
   for (const [id, image] of Object.entries(incoming._images ?? {})) {
     if (!Object.hasOwn(archive._images, id)) { archive._images[id] = image; summary.addedImages += 1; }
-    else if (archive._images[id] !== image) { imageConflicts.add(id); summary.conflicts.push({ type: 'image', id, message: '同名图片内容不同，保留本机图片' }); }
+    else if (archive._images[id] !== image && resolveImage?.(id) !== image) { imageConflicts.add(id); summary.conflicts.push({ type: 'image', id, message: '同名图片内容不同，保留本机图片' }); }
   }
   const ids = new Set(archive.wrongQuestions.map(question => question.id));
   const skipped = new Set();
@@ -471,12 +472,12 @@ export function mergeArchives(existingArchive, incomingArchive) {
       if (matched.question) {
         const merged = appendEvidence(matched.question, question);
         archive.wrongQuestions[archive.wrongQuestions.indexOf(matched.question)] = merged.question;
-        summary.retainedQuestions++; summary.addedSourceAttempts += merged.added;
+        summary.retainedQuestions++; summary.questionIds.push(matched.question.id); summary.addedSourceAttempts += merged.added;
         for (const id of merged.conflicts) summary.conflicts.push({type:'attempt',id,message:'同一历史作答编号内容冲突，保留本机原值'});
         continue;
       }
     }
-    if (ids.has(question.id)) { summary.retainedQuestions += 1; continue; }
+    if (ids.has(question.id)) { summary.retainedQuestions += 1; summary.questionIds.push(question.id); continue; }
     const images = questionImageIds(question).filter(id => imageConflicts.has(id));
     if (images.length) {
       skipped.add(question.id); summary.skippedQuestions += 1;
@@ -488,7 +489,7 @@ export function mergeArchives(existingArchive, incomingArchive) {
       summary.addedSourceAttempts += checked.added;
       if (!question.classificationConfirmed) summary.pendingClassification++;
     }
-    archive.wrongQuestions.push(structuredClone(question)); ids.add(question.id); summary.addedQuestions += 1;
+    archive.wrongQuestions.push(structuredClone(question)); ids.add(question.id); summary.addedQuestions += 1; summary.questionIds.push(question.id);
   }
   for (const key of ['reviewRecords', 'rescreenRecords', 'findRecords', 'trainRecords', 'wordReviews', 'wordNoteReviews', 'knowledgeCardReviews']) {
     if (existing[key] === undefined && incoming[key] === undefined) continue;
