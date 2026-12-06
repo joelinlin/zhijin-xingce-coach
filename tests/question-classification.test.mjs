@@ -91,3 +91,15 @@ test('短设问的句末冒号不是类比证据，二期平均数保留量率�
  assert.equal(classifyQuestion({stem:'少年：青年：老年'}).point,'类比推理');
  assert.equal(classifyQuestion({originalModule:'资料分析',stem:'平均每家企业的销售额比上年增加多少万元？'}).point,'两期平均数');
 });
+
+test('比上年同期约的占比所求为两期变化，不能误标基期比重',()=>{
+ assert.equal(classifyQuestion({originalModule:'资料分析',stem:'民营企业出口量占同期全市总量比上年同期约：',options:['提升5个百分点','下降5个百分点','提升8个百分点','下降8个百分点']}).point,'两期比重');
+ assert.equal(classifyQuestion({originalModule:'资料分析',stem:'上年同期民营企业出口量占全市总量的比重约为：'}).point,'基期比重');
+ assert.equal(classifyQuestion({originalModule:'资料分析',stem:'甲比重比同年乙高多少个百分点？'}).point,'比重差');
+});
+test('明确全会与三视图线索可定位，普通日期和空间词仍不乱猜',()=>{
+ assert.equal(classifyQuestion({stem:'党的二十届三中全会指出，以下不属于相关举措的是？'}).point,'党的二十大与重要全会精神');
+ assert.equal(classifyQuestion({stem:'已知组合体主视图和左视图，下列哪项可能为其俯视图？'}).point,'空间重构（六面体/四面体/三视图）');
+ assert.equal(classifyQuestion({stem:'某会议在周三举行。'}).module,'');
+ const geometry=classifyQuestion({originalModule:'数量关系',stem:'某梯形区域的俯视图如下，已知总面积120亩，问阴影区域面积为多少亩？'});assert.equal(geometry.module,'数量关系');assert.match(geometry.point,/几何/);
+});

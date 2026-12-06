@@ -60,7 +60,7 @@ try{
 
   await redo('pause').first().click();await action('training-inbox').click();await action('training-question').filter({hasText:'补录其他题号'}).click();
   await page.locator('#training-return-number').fill('3');await action('training-capture').click();await page.locator('[data-capture="cancel"]').click();
-  await action('question-batch').click();await page.locator('#capture-import-source [name="text"]').fill('1. 与刚取消的训练无关的构造题？\nA. 甲\nB. 乙\nC. 丙\nD. 丁');
+  await action('tools-menu').click();await action('question-batch').click();await page.locator('#capture-import-source [name="text"]').fill('1. 与刚取消的训练无关的构造题？\nA. 甲\nB. 乙\nC. 丙\nD. 丁');
   await page.locator('#capture-import-source [type="submit"]').click();await page.locator('#capture-import-preview [name="confirmed"]').check();await page.locator('#capture-import-preview [type="submit"]').click();
   await until(async()=>(await archive()).wrongQuestions.length===3);
   const unrelated=(await archive()).wrongQuestions.find(q=>q.stem.includes('与刚取消'));assert.ok(unrelated);assert.ok(!unrelated.trainingLinks?.length);assert.ok(!unrelated.sourceTrainingId);

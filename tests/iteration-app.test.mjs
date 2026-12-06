@@ -64,10 +64,10 @@ test('T11/P0-3: identical base64 images collapse to one content-hash reference',
   assert.equal(hydrated._images.b, image);
 });
 
-test('T11: the export keeps image references and the persisted state has no base64 payload', () => {
+test('T11: portable exports hydrate images while persisted state keeps references', () => {
   assert.match(appSource, /delete snapshot\._images/);
   assert.match(appSource, /localStorage\.setItem\(`\$\{KEY\}\.\$\{shard\}`/);
-  assert.match(appSource, /legacyArchive:legacy\?\.raw\|\|null/);
+  assert.match(appSource, /legacyArchive:await portableArchive\(\)/);
 });
 
 test('T05/P0-4: 20 rapid saves result in exactly one underlying write', async () => {
@@ -189,7 +189,7 @@ test('T06 UI: recovery keeps backup/confirm/dirty guards and adds timeline, fiel
   assert.match(appSource, /data-recovery-delete=/);
   assert.match(appSource, /confirm-revision-delete/);
   assert.match(appSource, /fieldDiff\(current\|\|\{\},next\|\|\{\}\)/);
-  assert.match(appSource, /download\(\{kind:'zhijin-complete',version:1,state,legacyArchive:legacy\?\.raw\|\|null\},`知进恢复前完整副本_/);
+  assert.match(appSource, /download\(\{kind:'zhijin-complete',version:1,state,legacyArchive:await portableArchive\(\)\},`知进恢复前完整副本_/);
   assert.match(appSource, /if\(historyStatus\(\)\.dirty\|\|historyStatus\(\)\.archiveDirty\)throw Error/);
   assert.match(appSource, /restore\.disabled=!\(backedUp&&confirm\.checked\)/);
 });

@@ -6,6 +6,32 @@ import { HttpError } from './api.mjs';
 export class LocalStore {
   constructor(directory) { this.directory = directory; this.pending = new Map(); }
 
+  async getImages(ids) {
+    const images={};
+    for(const id of ids){
+      if(!/^img-[a-f0-9]{24}$/.test(id))throw new HttpError(400,'图片编号无效');
+      try{images[id]=await fs.readFile(path.join(this.directory,'images',id),'utf8');}
+      catch(error){if(error.code!=='ENOENT')throw error;}
+    }
+    return images;
+  }
+
+  async putImages(images) {
+    const entries=Object.entries(images);
+    // 整批先验证，再写入不可变的内容哈希文件；不覆盖已有原图。
+    for(const [id,data] of entries){
+      if(typeof data!=='string'||!/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(data)||id!=='img-'+createHash('sha256').update(data).digest('hex').slice(0,24))throw new HttpError(400,'图片内容与编号不一致');
+    }
+    await fs.mkdir(path.join(this.directory,'images'),{recursive:true,mode:0o700});
+    for(const [id,data] of entries){
+      const filename=path.join(this.directory,'images',id);
+      try{const existing=await fs.readFile(filename,'utf8');if(existing!==data)throw new HttpError(409,'图片编号冲突，原图已保留');continue;}catch(error){if(error.code!=='ENOENT')throw error;}
+      const temporary=filename+'.'+randomUUID()+'.tmp';
+      try{await fs.writeFile(temporary,data,{mode:0o600});await fs.rename(temporary,filename);}finally{await fs.rm(temporary,{force:true});}
+    }
+    return entries.length;
+  }
+
   async reminderOwners(){return ['local-user'];}
 
   filename(userId, kind) {

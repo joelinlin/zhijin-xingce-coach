@@ -65,7 +65,7 @@ try {
   await page.locator('#batch').click();await page.locator('[name="files"]').setInputFiles({name:'资料分析跨页测试.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf)});
   await page.locator('#capture-import-source [type="submit"]').click();await page.locator('#capture-import-preview').waitFor({timeout:30000});
   assert.equal(await page.locator('.capture-candidate').count(),2);
-  assert.equal(await page.locator('.capture-candidate img').count(),12);
+  assert.equal(await page.locator('.capture-candidate:not([hidden]) img').count(),6); // 当前候选懒加载，不预渲染隐藏题图
   assert.equal(await page.locator('.capture-candidate:not([hidden])').count(),1);
   assert.equal(await page.locator('[name="0:option2"]').inputValue(),'Gamma');
   assert.equal(await page.locator('[name="0:option3"]').inputValue(),'Delta');

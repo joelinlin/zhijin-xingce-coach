@@ -111,7 +111,7 @@ try {
     const saved = await archive();
     assert.equal(digest(saved.wrongQuestions), digest(fixture.wrongQuestions));
     assert.equal(digest(saved.reviewRecords), digest(matchedOriginalLogs));
-    assert.equal(digest(saved._images), digest(original._images));
+    const images=await store.getImages([...new Set(Object.values(saved._images))]);assert.equal(digest(Object.fromEntries(Object.entries(saved._images).map(([key,id])=>[key,images[id]||id]))),digest(original._images));
     if (hasReal) { assert.equal(original.wrongQuestions.length, 70); assert.equal(original.reviewRecords.length, 69); assert.equal(Object.keys(original._images).length, 30);assert.equal(matchedOriginalLogs.length,68); }
   });
   await navigatePractice();
@@ -236,6 +236,7 @@ try {
     await causeAndAction(); await saveAndWait(ids[2], 1);
     const saved = await archive(), q = saved.wrongQuestions.find(q => q.id === ids[2]), log = saved.reviewRecords.find(r => r.wqid === ids[2]);
     assert.equal(q.stage, 2); assert.equal(q.nextReview, '2026-12-01'); assert.equal(log.passed, false);
+    await until(async () => (await state()).reviews.some(r => r.legacyId === ids[2]), 'Linked improvement action was not persisted');
     const actions = (await state()).reviews.filter(r => r.legacyId === ids[2]);
     assert.equal(actions.length, 1); assert.match(actions[0].action, /先核对时间和主体/);
     assert.equal(actions[0].sourceAttemptId, log.attemptId);
@@ -269,7 +270,7 @@ try {
     const saved = await archive(), originalIds = new Set(original.wrongQuestions.map(q => q.id));
     assert.equal(digest(saved.wrongQuestions.filter(q => originalIds.has(q.id))), digest(original.wrongQuestions));
     assert.equal(digest(saved.reviewRecords.slice(0, matchedOriginalLogs.length)), digest(matchedOriginalLogs));
-    assert.equal(digest(saved._images), digest(original._images));
+    const images=await store.getImages([...new Set(Object.values(saved._images))]);assert.equal(digest(Object.fromEntries(Object.entries(saved._images).map(([key,id])=>[key,images[id]||id]))),digest(original._images));
     assert.deepEqual(errors, []);if(hasReal)assert.deepEqual(await readFile(backupPath),sourceBytes);
   });
   console.log(`PASS workbench browser checks; artifacts: ${outputDirectory}`);

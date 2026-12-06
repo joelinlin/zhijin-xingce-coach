@@ -2,7 +2,7 @@ import { CAPTURE_SCALE, CAPTURE_INK_RATIO, CAPTURE_INK_MIN, captureSegmentPage, 
 async function renderPdfPageToCanvas(pdf, pageNo, scale) {
  const page=await pdf.getPage(pageNo); const vp=page.getViewport({scale}); const canvas=document.createElement("canvas"); canvas.width=vp.width; canvas.height=vp.height; await page.render({canvasContext:canvas.getContext("2d"), viewport:vp}).promise; return canvas;
 }
-async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPageH, prefix, perPageW, saveImg) {
+async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPageH, prefix, perPageW, saveImg, { onPageRendered } = {}) {
   const segs = perPageItems.map((items, p) =>
     captureSegmentPage(captureRowsFromItems(items), perPageH[p], CAPTURE_SCALE, (perPageW || [])[p]));
   /* V4.1.0：题号 → 页码改用「引擎口径 + 多页支持」的索引 + 顺序分配器。
@@ -17,6 +17,7 @@ async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPage
       const canvas=await renderPdfPageToCanvas(pdf, p + 1, CAPTURE_SCALE);
       if(cache.size>=3){const first=cache.keys().next().value;const old=cache.get(first);old.width=old.height=1;cache.delete(first);}
       cache.set(p,canvas);
+      await onPageRendered?.(p,canvas);
     }
     const canvas=cache.get(p);cache.delete(p);cache.set(p,canvas);return canvas;
   };

@@ -243,17 +243,22 @@ async function readQuestionPdf(file, progress, signal) {
     }
     const source = allLines.join('\n'), candidates = parseQuestionSource(source, file.name.replace(/\.pdf$/i, ''), { fromPdf: true, segs: allSegments });
     if (!candidates.length) scanWarnings.push('未定位到可靠题号，按原页保留待框选，未虚构题目。');
-    const images = {};
+    const images = {}, renderedSources = {};
     progress({ phase: '正在截取题图与跨页合成，请稍候', progress: 0 });
     let captureWarning = '';
-    try { await capturePdfCompositeImages(pdf, candidates, {}, pageItems, heights, `pdf-${crypto.randomUUID()}-`, widths, async (id, blob) => { check(signal); images[id] = await readBlob(blob); }); }
+    try { await capturePdfCompositeImages(pdf, candidates, {}, pageItems, heights, `pdf-${crypto.randomUUID()}-`, widths, async (id, blob) => { check(signal); images[id] = await readBlob(blob); }, {onPageRendered:(pageNo,canvas)=>{
+      // 裁题已经渲染过的页直接缩放留原页，避免再执行一次PDF绘制；不保留额外大画布。
+      if(scannedImages[pageNo]||renderedSources[pageNo])return;
+      const source=document.createElement('canvas');source.width=Math.ceil(widths[pageNo]*1.5);source.height=Math.ceil(heights[pageNo]*1.5);
+      source.getContext('2d').drawImage(canvas,0,0,source.width,source.height);renderedSources[pageNo]=source.toDataURL('image/jpeg',.9);source.width=source.height=1;
+    }}); }
     catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; captureWarning = `部分题图截取未完成：${error.message}。文字题保留预览，缺图题请补图后再重做。`; }
     const sourcePages = Array.from({length:pdf.numPages},(_,i)=>i), pageIds = {};
     for (const pageNo of sourcePages) {
       check(signal); progress({ phase: `保留第 ${pageNo+1} 页供手动修边`, progress:0 });
       let page,canvas;
       try {
-        page=await pdf.getPage(pageNo+1);const id=`source-page-${crypto.randomUUID()}`;images[id]=scannedImages[pageNo]||await renderPage(page);pageIds[pageNo]=id;
+        page=await pdf.getPage(pageNo+1);const id=`source-page-${crypto.randomUUID()}`;images[id]=scannedImages[pageNo]||renderedSources[pageNo]||await renderPage(page);pageIds[pageNo]=id;
       } catch(error) {if(signal?.aborted||error.name==='AbortError')throw error;captureWarning+=` 第${pageNo+1}页原图保存失败，请用截图补充。`;}
       finally {if(canvas){canvas.width=1;canvas.height=1;}page?.cleanup();}
     }

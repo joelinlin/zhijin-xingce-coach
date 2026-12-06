@@ -177,7 +177,7 @@ test('HTTP local server ignores spoofed identity headers and serves Apple resour
   t.after(() => new Promise(resolve => server.close(resolve)));
   const localOrigin = `http://127.0.0.1:${server.address().port}`;
   const session = await fetch(localOrigin + '/api/session', { headers: { 'oai-authenticated-user-id': 'spoofed' } });
-  assert.deepEqual(await session.json(), { authenticated: true, mode: 'local', userId: 'local-user' });
+  assert.deepEqual(await session.json(), { authenticated: true, mode: 'local', userId: 'local-user', images: true });
   const saved = await fetch(localOrigin + '/api/state', {
     method: 'PUT', headers: { origin: localOrigin, 'content-type': 'application/json' },
     body: JSON.stringify({ revision: 0, state: state() }),

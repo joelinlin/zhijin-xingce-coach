@@ -39,7 +39,19 @@ export function createApiHandler(store, identify, mode = 'cloud', reminders = nu
       if (url.pathname === '/api/reminders' && reminders) return reminders.handle(request,userId);
       if (url.pathname === '/api/session') {
         if (request.method !== 'GET') throw new HttpError(405, '不支持此请求方式');
-        return json({ authenticated: true, mode, userId });
+        return json({ authenticated: true, mode, userId, ...(mode==='local'?{images:true}: {}) });
+      }
+      if(url.pathname==='/api/images'&&mode==='local'){
+        if(request.method==='GET'){
+          const ids=(url.searchParams.get('ids')||'').split(',').filter(Boolean);
+          if(ids.length>100)throw new HttpError(400,'请分批读取图片');
+          return json({images:await store.getImages(ids)});
+        }
+        if(request.method!=='PUT')throw new HttpError(405,'不支持此请求方式');
+        if(request.headers.get('origin')!==url.origin||request.headers.get('sec-fetch-site')==='cross-site')throw new HttpError(403,'请从当前应用内保存图片');
+        const body=await readJson(request,16*1024*1024);
+        if(!body?.images||typeof body.images!=='object'||Array.isArray(body.images)||Object.keys(body.images).length>100)throw new HttpError(400,'图片批次无效');
+        return json({saved:await store.putImages(body.images)});
       }
       const history = url.pathname.match(/^\/api\/history\/(state|legacy)(?:\/([1-9]\d*))?$/);
       const kind = history?.[1] || (url.pathname === '/api/state' ? 'state' : url.pathname === '/api/legacy' ? 'legacy' : null);

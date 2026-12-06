@@ -18,7 +18,7 @@ async function navigate(p,route){await p.goto(`${baseURL}/#${route}`,{waitUntil:
 async function fill(p,form,values){for(const [name,value]of Object.entries(values)){const el=p.locator(`#${form} [name="${name}"]`);const type=await el.evaluate(e=>e.type);if(type==='checkbox')await el.setChecked(value);else if(await el.evaluate(e=>e.tagName)==='SELECT')await el.selectOption(String(value));else await el.fill(String(value));}}
 async function record(p,values){await p.locator('[data-action="record"]').first().click();await fill(p,'record-form',values);await p.locator('#record-form button[type="submit"]').click();await p.locator('#modal').waitFor({state:'hidden'});}
 async function noOverflow(p,label){const d=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(d.scroll<=d.width+1,`${label}: ${JSON.stringify(d)}`);}
-const saved=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('zhijin.study.v1')));
+const saved=async p=>{await p.waitForTimeout(350);return p.evaluate(()=>JSON.parse(localStorage.getItem('zhijin.study.v1')));};
 let page;
 try{
   page=await openDevice(1194,834);

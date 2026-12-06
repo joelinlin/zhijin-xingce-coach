@@ -9,7 +9,7 @@ const server = createServer({ dataDirectory });
 let browser, context, page;
 const errors = [];
 async function step(name, action) { await action(); console.log(`PASS ${name}`); }
-const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('zhijin.study.v1')));
+const saved = async () => {await page.waitForTimeout(350);return page.evaluate(() => JSON.parse(localStorage.getItem('zhijin.study.v1')));};
 const actionCard = id => page.locator('#content article.review-card').filter({ has: page.locator(`[data-action="edit-review"][data-id="${id}"]`) });
 async function navigate(route) {
   await page.goto(`http://127.0.0.1:${server.address().port}/#${route}`, { waitUntil: 'networkidle' });

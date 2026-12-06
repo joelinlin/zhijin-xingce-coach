@@ -428,7 +428,9 @@ button.review-card { text-align: left; width: 100%; }
   .nav-badge { display: none; }
   .main { margin-left: 0; padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) calc(105px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
   .topbar { height: 72px; margin-bottom: 25px; gap: 12px; }
-  .top-actions { gap: 8px; margin-left: auto; max-width: 100%; }
+  .top-actions { gap: 8px; margin-left: auto; max-width: 100%; flex-shrink: 0; }
+  .topbar .breadcrumb { min-width: 0; }
+  .topbar .breadcrumb strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar:has(#active-timer:not([hidden])) .breadcrumb { display: none; }
   .top-actions select { max-width: 170px; min-height: 44px; font-size: 1rem; }
   .top-actions .btn { min-height: 44px; padding: 8px 10px; }

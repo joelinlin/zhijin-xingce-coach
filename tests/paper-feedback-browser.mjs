@@ -9,14 +9,14 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({headless:true,executablePath:browserExecutable()});
 const page=await browser.newPage({viewport:{width:834,height:1112},hasTouch:true}),baseURL=`http://127.0.0.1:${server.address().port}`,errors=[];
 page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
-const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('zhijin.study.v1')));
+const saved=async()=>{await page.waitForTimeout(350);return page.evaluate(()=>JSON.parse(localStorage.getItem('zhijin.study.v1')));};
 async function navigate(route){await page.goto(`${baseURL}/#${route}`,{waitUntil:'networkidle'});await page.locator('#content h1').waitFor();}
 async function fill(form,values){for(const [name,value]of Object.entries(values)){const el=page.locator(`#${form} [name="${name}"]`),type=await el.evaluate(e=>e.type);if(type==='checkbox')await el.setChecked(value);else if(await el.evaluate(e=>e.tagName)==='SELECT')await el.selectOption(String(value));else await el.fill(String(value));}}
 async function openPaper(source,extras={}){await page.locator('[data-action="record"]').first().click();await fill('record-form',{module:'整卷模考',source,total:130,correct:90,unanswered:0,guesses:0,minutes:110,familiarity:'unseen',complete:true,ruleConfirmed:true,paperScore:70,scoreSource:'测试完整报告',template:'海南省考·120分钟卷',cardMinutes:10,cardCompleted:true,...extras});const summary=page.locator('#record-form summary').filter({hasText:'同场模块结果与用时（选填）'});if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();}
 async function submit(){await page.locator('#record-form button[type="submit"]').click();}
 async function noOverflow(label){const dimensions=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(dimensions.scroll<=dimensions.width+1,`${label}: ${JSON.stringify(dimensions)}`);}
 try{
-  await page.goto(baseURL,{waitUntil:'networkidle'});await page.locator('#sync-indicator').waitFor();await navigate('tactics');await fill('exam-form',{template:'海南省考·120分钟卷',source:'测试完整报告'});await page.locator('#exam-form [type="submit"]').click();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('zhijin.study.v1')).profile.examSettings.hainan.template==='海南省考·120分钟卷');await navigate('records');
+  await page.goto(baseURL,{waitUntil:'networkidle'});await page.locator('#sync-indicator').waitFor();await navigate('tactics');await fill('exam-form',{template:'海南省考·120分钟卷',source:'测试完整报告'});await page.locator('#exam-form [type="submit"]').click();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('zhijin.study.v1'))?.profile.examSettings.hainan.template==='海南省考·120分钟卷');await navigate('records');
   await openPaper('同模板前次整卷');
   for(const module of ['政治理论','常识判断','言语理解','数量关系','判断推理','资料分析','综合分析'])assert.equal(await page.locator(`#record-form [name="paper:${module}:total"]`).count(),1);
   await fill('record-form',{'paper:资料分析:total':20,'paper:资料分析:correct':14,'paper:资料分析:minutes':35,'paper:判断推理:total':35});await submit();await page.locator('#modal').waitFor({state:'hidden'});
