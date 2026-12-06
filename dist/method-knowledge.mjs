@@ -1,3 +1,4 @@
+import { EVIDENCE_LEARNING } from './evidence-learning.mjs';
 import { TOPIC_CATALOG } from './content-catalog.mjs';
 import { REVIEW_GUIDES } from './review-guides.mjs';
 import { ZL_METHOD_CARDS } from './pedagogy/lib-ziliao.mjs';
@@ -31,6 +32,7 @@ function family(entry){
   return entry.module==='通用复盘'?'复盘与考试习惯':entry.module==='申论延伸'?'延伸阅读':'概念与易混边界';
 }
 export const KNOWLEDGE_ENTRIES=[
+  ...EVIDENCE_LEARNING,
   ...TOPIC_CATALOG.map(c=>({...c,kind:'topic'})),
   ...REVIEW_GUIDES.map(g=>({id:'guide-'+g.id,module:g.module,title:g.title,section:'题型走查',source:'题型走查',kind:'steps',guide:g,lines:g.steps.map(s=>({title:s.title+'：'+s.ask,depth:0}))})),
   ...ZL_METHOD_CARDS.map(c=>({id:'method-'+c.key,module:'资料分析',title:c.point,section:c.chapter,source:'资料招式卡',kind:'formula',card:c,lines:[]}))

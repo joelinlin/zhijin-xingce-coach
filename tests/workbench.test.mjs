@@ -44,7 +44,8 @@ test('module remains unknown until user confirms it; language aliases normalize'
 });
 test('preserves complete cards and two-level causes, with memory diagnosis available',()=>{
   assert.equal(ZL_METHOD_CARDS.length,41);assert.equal(new Set(ZL_METHOD_CARDS.map(c=>c.key)).size,41);
-  assert.equal(Object.values(ZL_POINTS).flat().length,59);
+  assert.equal(Object.entries(ZL_POINTS).filter(([group])=>group!=="公式主类（细分待核）").flatMap(([,points])=>points).length,59);
+  assert.deepEqual(ZL_POINTS["公式主类（细分待核）"],["基期量计算","增长量计算","增长率计算","增长贡献率与拉动"]);
   assert.equal(Object.keys(ZL_TRAPS).length,4);
   assert.ok(reviewCauseOptions('资料分析','基期比重','计算关').second.includes('减法：退位 / 符号错误'));
   assert.ok(reviewCauseOptions('判断推理','类比推理','过程未复现').second.includes('记住选项但未完整重做'));

@@ -1,3 +1,4 @@
+import { classifyQuestion } from './question-classification.mjs';
 import { loadPdfLibrary, readStudyFiles, STUDY_FILE_DEPENDENCIES } from './import-files.mjs';
 import { extractOptionsFromText, detectFenbiFormat, parseFenbiText, parseGenericStructured, reorderPdfItemsDetailed, detectModuleFromText, detectPointFromText } from './import-legacy/parsers.mjs';
 import { capturePdfCompositeImages } from './import-legacy/pdf-images.mjs';
@@ -37,7 +38,7 @@ export function reviewFilterDecision(q) {
   if (!correct) return 'keep';
   return (Number(q.seconds) || 0) >= REVIEW_SLOW_SECONDS ? 'keep' : 'filter';
 }
-function canonical(q, paper = '') {
+function canonical(q, paper = '', provided = false) {
   const split = splitQuestionText(q.stem || '');
   const options = ['', '', '', ''];
   (q.options || []).forEach((value, index) => {
@@ -45,10 +46,11 @@ function canonical(q, paper = '') {
     const pos = match ? 'ABCD'.indexOf(match[1]) : index;
     if (pos < 4) options[pos] = match ? String(value).replace(/^[A-DＡ-Ｄ]\s*[．.、：:]\s*/, '') : String(value);
   });
-  return { ...q, stem: split.stem, paper: q.paper || paper, module: q.module || '', point: q.point || '', options: options.some(Boolean) ? options : split.options,
+  const classified = classifyQuestion({...q,stem:split.stem,paper:q.paper||paper,options:options.some(Boolean)?options:split.options},{provided});
+  return { ...q, ...classified, stem: split.stem, paper: q.paper || paper, options: options.some(Boolean) ? options : split.options,
     correctAnswer: answer(q.correctAnswer || split.correctAnswer), myAnswer: answer(q.myAnswer || split.myAnswer), sourceExplanation: q.sourceExplanation || split.sourceExplanation,
     seconds: Number(q.seconds) || 0,
-    material: q.material || '', qno: String(q.qno || ''), warnings: ['自动识别的模块、考点、题号与材料归属，请对照原题核对。', ...(q.optMissing ? [`文本层缺少选项 ${q.optMissing}，请核对原图。`] : [])] };
+    material: q.material || '', qno: String(q.qno || ''), warnings: [...classified.warnings, ...classified.classification.evidence, '自动识别的模块、考点、题号与材料归属，请对照原题核对。', ...(q.optMissing ? [`文本层缺少选项 ${q.optMissing}，请核对原图。`] : [])] };
 }
 export const questionColumnFields = {stem:'题干',material:'材料',optionA:'选项 A',optionB:'选项 B',optionC:'选项 C',optionD:'选项 D',correctAnswer:'正确答案',myAnswer:'原作答',module:'模块',point:'考点',paper:'来源／套卷',qno:'题号',cause:'错因',trap:'坑点',notes:'笔记',sourceUrl:'题源链接',seconds:'用时(秒)'};
 const columnAliases = {题干:'stem',题目:'stem',题目内容:'stem',材料:'material',共享材料:'material',模块:'module',考点:'point',来源:'paper',套卷:'paper',试卷:'paper',题号:'qno',正确答案:'correctAnswer',参考答案:'correctAnswer',答案:'correctAnswer',我的答案:'myAnswer',你的答案:'myAnswer',原作答:'myAnswer',错因:'cause',坑点:'trap',笔记:'notes',备注:'notes',题源链接:'sourceUrl',用时:'seconds',耗时:'seconds',做题用时:'seconds','用时(秒)':'seconds','耗时(秒)':'seconds','用时（秒）':'seconds','耗时（秒）':'seconds'};
@@ -81,7 +83,7 @@ export function mapQuestionTable(table, mapping, paper = '') {
   if(new Set(fields).size!==fields.length)throw Error('同一目标字段只能对应一列，请核对列映射');
   if(fields.some(field=>!Object.hasOwn(questionColumnFields,field)))throw Error('未知的映射字段');
   const results=[];
-  for(const cells of table.rows){const q={options:['','','','']};mapping.forEach((field,i)=>{const value=cells[i]||'';if(!field)return;if(/^option[A-D]$/.test(field))q.options['ABCD'.indexOf(field.at(-1))]=value;else q[field]=field==='notes'?[value]:value;});if(q.stem?.trim())results.push(canonical(q,paper||table.source));}
+  for(const cells of table.rows){const q={options:['','','','']};mapping.forEach((field,i)=>{const value=cells[i]||'';if(!field)return;if(/^option[A-D]$/.test(field))q.options['ABCD'.indexOf(field.at(-1))]=value;else q[field]=field==='notes'?[value]:value;});if(q.stem?.trim())results.push(canonical(q,paper||table.source,true));}
   return results;
 }
 export function parseQuestionTable(text, paper = '') {
@@ -92,7 +94,7 @@ export function parseQuestionTable(text, paper = '') {
     if (!headers) continue;
     const q = { options: ['', '', '', ''] };
     headers.forEach((header, i) => { const value = cells[i] || '',field=columnField(header); if(/^option[A-D]$/.test(field))q.options['ABCD'.indexOf(field.at(-1))]=value;else if(field)q[field]=field==='notes'?[value]:value; });
-    if (q.stem?.trim()) results.push(canonical(q, paper));
+    if (q.stem?.trim()) results.push(canonical(q, paper, true));
   }
   return results;
 }
@@ -101,12 +103,19 @@ export function parseQuestionSource(text, paper = '', options = {}) {
   const lines = String(text || '').replace(/^【来源：[^\n]*】\s*$/gm, '').split(/\r?\n/);
   const defaultModule = MODULES.find(x => paper.includes(x)) || '';
   const parsed = detectFenbiFormat(lines) ? parseFenbiText(lines, { defaultModule, ...options }) : parseGenericStructured(lines, { defaultModule, ...options });
-  if (parsed?.length) return parsed.map(q => canonical(q, paper));
+  const originalModules = new Map(); let chapter = defaultModule;
+  for (const line of lines) {
+    const heading = line.normalize('NFKC').trim().match(/^(?:第[一二三四五六七八九十\d]+部分|[一二三四五六七八九十]+[.、．])\s*(政治理论|常识判断|言语理解与表达|言语理解|判断推理|资料分析|数量关系)/);
+    if (heading) chapter = heading[1];
+    const number = line.normalize('NFKC').match(/^\s*(\d+)[.、．]/);
+    if (number && chapter) originalModules.set(number[1], chapter);
+  }
+  if (parsed?.length) return parsed.map(q => canonical({...q,originalModule:originalModules.get(String(q.qno))||q.originalModule||defaultModule}, paper));
   if (options.fromPdf) return [];
   const single = splitQuestionText(lines.join('\n'));
   if (!single.stem) return [];
   const module = defaultModule || detectModuleFromText(single.stem);
-  return [canonical({ ...single, module, point: detectPointFromText(single.stem, module) }, paper)];
+  return [canonical({ ...single, originalModule:defaultModule, module, point: detectPointFromText(single.stem, module) }, paper)];
 }
 export function questionFingerprint(q) {
   return JSON.stringify([q.paper || '', String(q.qno || ''), (q.stem || '').replace(/\s+/g, ''), q.options || [], (q.material || '').replace(/\s+/g, '')]);

@@ -51,9 +51,9 @@
     "under300KB": true
   },
   "worker": {
-    "bytes": 92370,
-    "sha256": "49ff0a450c3dd2ae6dcd405cbe0d754c86ed5def5907c05f13f314d278563b23",
-    "assetManifestEntries": 87,
+    "bytes": 92514,
+    "sha256": "a7297f269a005370dfc1b7a3a8552fe2d891704bca341622b59c5319ef1576b2",
+    "assetManifestEntries": 89,
     "embeddedAssets": [
       "/index.html"
     ],
@@ -66,7 +66,7 @@
     "demoDirs": 1,
     "verifySource": {
       "entries": 139,
-      "skippedEntries": 0,
+      "skippedEntries": 139,
       "parity": 71,
       "demoConstants": 0,
       "distDemoFiles": 0,
