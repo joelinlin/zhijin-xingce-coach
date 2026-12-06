@@ -23,8 +23,11 @@ export function appendEvidence(existing, incoming) {
   for(const row of incoming.sourceAttempts||[]) {
     if(!row || typeof row.id!=='string' || !row.id || !['错误','未作答','正确'].includes(row.result) || !/^[A-D]$/.test(row.standardAnswer||'')) throw new TypeError('历史作答缺少稳定编号、结果或可靠答案');
     if(!['', 'A','B','C','D'].includes(row.answer??'') || (row.result==='未作答' ? !!row.answer : !row.answer || (row.answer===row.standardAnswer)!==(row.result==='正确')))throw new TypeError('历史结果与答案记录不一致');
-    if(known.has(row.id)) {if(JSON.stringify(known.get(row.id))!==JSON.stringify(row))conflicts.push(row.id);continue;}
     if(row.seconds!=null || row.independent!=null)throw new TypeError('PDF历史作答不能附带未经确认的用时或独立性');
+    if(known.has(row.id)) {if(JSON.stringify(known.get(row.id))!==JSON.stringify(row))conflicts.push(row.id);continue;}
+    // 同一原PDF同一题可能从日常解析或旧导入包进入，编号不同也不能重复记账。
+    const sameSource=row.sourceHash&&row.questionNumber!=null?[...known.values()].find(a=>a.sourceHash===row.sourceHash&&String(a.questionNumber)===String(row.questionNumber)):null;
+    if(sameSource){if(sameSource.answer!==row.answer||sameSource.standardAnswer!==row.standardAnswer||sameSource.result!==row.result)conflicts.push(row.id);continue;}
     const copy=structuredClone(row);known.set(row.id,copy);added++;
   }
   result.sourceAttempts=[...known.values()];

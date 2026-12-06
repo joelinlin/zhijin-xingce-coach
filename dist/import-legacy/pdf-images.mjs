@@ -11,10 +11,14 @@ async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPage
      外部传入的 qnoPage（行级口径）只作最后兜底。 */
   const qnoIndex = buildQnoPageIndexFromSegs(segs);
   const pageOf = alignQnoPagesByStem(qs, segs, assignQnoPages(qs, qnoIndex));
-  const cache = {};
+  const cache = new Map();
   const getCanvas = async (p) => {
-    if (!cache[p]) cache[p] = await renderPdfPageToCanvas(pdf, p + 1, CAPTURE_SCALE);
-    return cache[p];
+    if (!cache.has(p)) {
+      const canvas=await renderPdfPageToCanvas(pdf, p + 1, CAPTURE_SCALE);
+      if(cache.size>=3){const first=cache.keys().next().value;const old=cache.get(first);old.width=old.height=1;cache.delete(first);}
+      cache.set(p,canvas);
+    }
+    const canvas=cache.get(p);cache.delete(p);cache.set(p,canvas);return canvas;
   };
   let n = 0, skip = 0;
   /* V4.0.9：页顶横幅底部缓存（每页算一次）。
@@ -155,6 +159,7 @@ async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPage
     const canvas = await captureCompose(plan, getCanvas);
     if (!canvas) { skip++; continue; }
     const blob = await captureToBlob(canvas, kind);
+    canvas.width=canvas.height=1;
     if (!blob) { skip++; continue; }
     const id = prefix + "c" + q.qno + "p" + p + (plan.mode === "continuous" ? "c" : "s");
     await saveImg(id, blob);
@@ -162,6 +167,7 @@ async function capturePdfCompositeImages(pdf, qs, qnoPage, perPageItems, perPage
     q.captureMode = plan.mode;
     n++;
   }
+  for(const canvas of cache.values())canvas.width=canvas.height=1;
   return { n: n, skip: skip };
 }
 function captureNeedsImage(q) {

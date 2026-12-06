@@ -161,3 +161,9 @@ test('materialLikely 程序预判是否需要补充材料',()=>{
   assert.equal(materialLikely('言语理解','评价工作时，要以事实为依据。'),false);
   assert.equal(materialLikely('','根据上述图表，增长最快的是'),true);
 });
+
+test('同页材料起点越过上一题正确答案，不将答案拼入下一题材料',()=>{
+ const item=(str,cy)=>({str,cy,y:-cy,x:30,w:160,h:12});
+ const pages=[captureSegmentPage(captureRowsFromItems([item('95. 上一道题',100),item('A.甲 B.乙 C.丙 D.丁',135),item('正确答案：B 你的答案：C',165),item('以下材料说明2020年各行业情况',220),item('总收入120亿元，同比增长20%',250),item('96. 根据材料计算比重',340),item('A.甲 B.乙 C.丙 D.丁',380),item('正确答案：A',420)]),500,2,500)];
+ const plan=capturePlanQuestion(pages,0,'96',{withMaterial:true});const material=plan.blocks.filter(b=>b.role==='material'||b.role==='full');assert.ok(material.length);assert.ok(material.every(b=>b.y0>342));assert.ok(material.some(b=>b.y0<428),'保留真实材料首行');
+});

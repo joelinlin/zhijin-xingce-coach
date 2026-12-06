@@ -10,8 +10,8 @@ const server=createServer({dataDirectory:dir});await new Promise(r=>server.liste
 const step=async(name,fn)=>{await fn();console.log('PASS '+name);};
 try{
  await page.goto(url+'/#practice',{waitUntil:'networkidle'});await page.locator('[data-action="study:methods"]').click();
- await step('知识全貌代替卡片墙，400条内容保留且无学习写入',async()=>{
-  assert.match(await page.locator('[data-rw-search-status]').innerText(),/400 条内容/);assert.equal(await page.locator('.rw-guide-card').count(),0);assert.equal(await page.locator('[data-method-use]').count(),0);
+ await step('知识全貌代替卡片墙，409条内容保留且无学习写入',async()=>{
+  assert.match(await page.locator('[data-rw-search-status]').innerText(),/409 条内容/);assert.equal(await page.locator('.rw-guide-card').count(),0);assert.equal(await page.locator('[data-method-use]').count(),0);
   await page.locator('[data-kb-path="判断推理"]').click();assert.equal(await page.locator('[data-method-module="判断推理"]').getAttribute('aria-pressed'),'true');await page.locator('[data-kb-path="图形推理 · 3+3"]').click();assert.match(await page.locator('[data-kb-branch-content]').innerText(),/有一样的图案/);await page.screenshot({path:out+'ipad-graph-map.png'});
   const raw=(await store.get('local-user','legacy')).archive;assert.equal(raw.reviewRecords.length,0);assert.equal(raw.wrongQuestions[0].stage,1);
  });
@@ -23,7 +23,7 @@ try{
  await step('来源、章节、关键词组合搜索保留路径；搜索分页与空结果',async()=>{
   await page.locator('[data-method-reset]').click();await page.locator('[data-rw-method-search]').fill('复盘');assert.equal(await page.locator('.kb-search-results>div').count(),10);await page.locator('[data-kb-page="1"]').click();assert.match(await page.locator('.word-pagination').innerText(),/第 2/);
   await page.locator('[data-method-module="资料分析"]').click();await page.locator('[data-kb-kind]').selectOption('formula');await page.locator('[data-rw-method-search]').fill('基期 平均数');assert.ok(await page.locator('.kb-search-results [data-kb-entry="method-pjs_jiqi"]').count());await page.locator('.kb-search-results [data-kb-entry="method-pjs_jiqi"]').click();assert.match(await page.locator('.kb-content').innerText(),/识别信号/);assert.ok(await page.locator('[data-method-question="linked"]').count());
-  await page.locator('[data-rw-method-search]').fill('无匹配xyz');assert.equal(await page.locator('[data-method-entry]').count(),0);assert.ok(await page.locator('[data-method-empty]').isVisible());await page.locator('[data-method-reset]').click();assert.match(await page.locator('[data-rw-search-status]').innerText(),/400 条内容/);
+  await page.locator('[data-rw-method-search]').fill('无匹配xyz');assert.equal(await page.locator('[data-method-entry]').count(),0);assert.ok(await page.locator('[data-method-empty]').isVisible());await page.locator('[data-method-reset]').click();assert.match(await page.locator('[data-rw-search-status]').innerText(),/409 条内容/);
  });
  await step('手机和iPad竖屏保留可用目录，搜索考点后阅读无横向溢出',async()=>{
   for(const width of [768,390]){await page.setViewportSize({width,height:844});await page.locator('[data-rw-method-search]').fill('基期平均数');await page.locator('.kb-search-results [data-kb-entry="method-pjs_jiqi"]').click();assert.match(await page.locator('.kb-reader-heading h3').innerText(),/基期平均数/);assert.equal(await page.locator('#modal .modal-body').evaluate(e=>e.scrollWidth>e.clientWidth+1),false);await page.screenshot({path:out+`reading-${width}.png`});await page.locator('[data-kb-overview]').click();}

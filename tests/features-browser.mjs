@@ -119,7 +119,9 @@ try {
     await until(async () => (await archive())?.wrongQuestions?.length === original.wrongQuestions.length, 'Imported archive did not reach isolated API');
     const saved = await archive();
     assert.equal(digest(saved.wrongQuestions), digest(original.wrongQuestions), 'Import changed original question fields or stages');
-    assert.equal(digest(saved.reviewRecords), digest(original.reviewRecords), 'Import changed old review logs');
+    const ids=new Set(original.wrongQuestions.map(q=>q.id)),validLogs=original.reviewRecords.filter(r=>ids.has(r.wqid));
+    assert.equal(digest(saved.reviewRecords), digest(validLogs), 'Import changed valid old review logs');
+    if(realBackup)assert.equal(original.reviewRecords.length-validLogs.length,1,'Only the known orphan log is excluded');
     assert.deepEqual(Object.keys(saved._images), Object.keys(original._images), 'Import changed image reference keys');
     for (const [key, value] of Object.entries(saved._images)) assert.match(value, /^img-/, `Image ${key} was not externalized to a content-hash reference`);
     await navigate('practice');

@@ -30,12 +30,12 @@ try {
  await step('首次离线PDF失败后，重载仍保留原文件字节并可下载',async()=>{
   await page.setViewportSize({width:1194,height:834});await page.goto(url+'/#review');
   await page.evaluate(async()=>{window.captureModule=await import('/question-capture.mjs');});
-  await page.locator('[data-action="study:question-batch"]').click();
+  await page.locator('[data-action="study:tools-menu"]').click();await page.locator('[data-action="study:question-batch"]').click();
   const bytes=Buffer.from('%PDF-1.4\nISOLATED OFFLINE TEST ORIGINAL\n%%EOF');
   await page.locator('#capture-import-source [name=files]').setInputFiles({name:'待导入测试.pdf',mimeType:'application/pdf',buffer:bytes});
   await context.setOffline(true);await page.locator('#capture-import-source [type=submit]').click();await page.locator('#capture-import-source .form-error').filter({hasText:'离线'}).waitFor();
   const staged=await page.evaluate(async()=>{const s=await import('/import-staging.mjs');const b=await s.pendingImport();return {name:b.files[0].name,text:await b.files[0].text()};});assert.equal(staged.text,bytes.toString());
-  await page.screenshot({path:out+'offline-original-retained.png'});await context.setOffline(false);await page.reload();await page.locator('[data-action="study:question-batch"]').click();await page.locator('[data-resume-import]').click();await page.getByText('待导入测试.pdf',{exact:false}).first().waitFor();
+  await page.screenshot({path:out+'offline-original-retained.png'});await context.setOffline(false);await page.reload();await page.locator('[data-action="study:tools-menu"]').click();await page.locator('[data-action="study:question-batch"]').click();await page.locator('[data-resume-import]').click();await page.getByText('待导入测试.pdf',{exact:false}).first().waitFor();
   const downloaded=page.waitForEvent('download');await page.locator('[data-file-download="0"]').click();assert.deepEqual(await readFile(await (await downloaded).path()),bytes);
  });
  await step('联网重试入口、粘贴补题和暂存账户隔离',async()=>{
@@ -43,7 +43,7 @@ try {
   await page.evaluate(()=>{globalThis.pdfjsLib={GlobalWorkerOptions:{},getDocument(){throw Error('验收模拟：已进入PDF解析');}};});
   await page.locator('#capture-import-source [type=submit]').click();await page.locator('.form-error').filter({hasText:'已进入PDF解析'}).waitFor();
   await page.locator('[data-file-remove="0"]').click();await page.locator('#capture-import-source [name=text]').fill('1. 医生：听诊器\nA. 木匠：锯子\nB. 医院：医生\nC. 教师：学校\nD. 水果：苹果\n正确答案：A');
-  await page.locator('#capture-import-source [type=submit]').click();await page.getByText('逐题核对',{exact:false}).first().waitFor();
+  await page.locator('#capture-import-source [type=submit]').click();await page.locator('#capture-import-preview').waitFor();
   const isolation=await page.evaluate(async()=>{const m=await import('/import-staging.mjs'),key='zhijin.sync.v1',old=localStorage.getItem(key);localStorage.setItem(key,JSON.stringify({userId:'other-test-user'}));const other=await m.pendingImport();localStorage.setItem(key,old);const own=await m.pendingImport();return {other,ownText:own.text};});assert.equal(isolation.other,null);assert.match(isolation.ownText,/医生/);
  });
  await step('空提交和超量批次不覆盖上次副本，主动清除不动学习记录',async()=>{

@@ -838,7 +838,7 @@ function splitQuestionsFromText(text) {
 
 /* 粉笔格式探测：重排后的行中「正确答案： X」锚点 ≥2 行 */
 const FENBI_ANCHOR_RE = /正确答案\s*[：:]\s*([A-DＡ-Ｄ])/;
-const FENBI_MY_RE = /你的答案\s*[：:]\s*([A-DＡ-Ｄ])/;
+const FENBI_MY_RE = /你的答案\s*[：:]\s*([A-DＡ-Ｄ]|未作答|未答|未选择|空白|[—-]|)\s*$/;
 function detectFenbiFormat(lines) {
   const arr = Array.isArray(lines) ? lines : String(lines || "").split(/\r?\n/);
   let n = 0;
@@ -1087,7 +1087,7 @@ function parseFenbiText(lines, opts) {
   const out = [];
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
-    let myAnswer = "";
+    let myAnswer = "", originalAnswerRecorded = false;
     let content = a.pre.slice();
     /* 正常序时上一题的「你的答案」行粘在本块开头，静默剥离（归属上一题，勿污染材料区） */
     let strip = 0;
@@ -1095,14 +1095,14 @@ function parseFenbiText(lines, opts) {
     content = content.slice(strip);
     /* 序变体：你的答案行在正确答案行之前（块末尾）→ 归入本题 */
     if (content.length && FENBI_MY_RE.test(content[content.length - 1].l)) {
-      myAnswer = content[content.length - 1].l.match(FENBI_MY_RE)[1].toUpperCase();
+      originalAnswerRecorded=true;myAnswer = content[content.length - 1].l.match(FENBI_MY_RE)[1].toUpperCase();
       content = content.slice(0, -1);
     }
     /* 锚点之后的行（下一锚点前）：开头若是「你的答案」行则属于本题（正常序） */
     const after = i + 1 < anchors.length ? anchors[i + 1].pre : curPre;
     let startIdx = 0;
     while (startIdx < after.length && FENBI_MY_RE.test(after[startIdx].l)) {
-      if (!myAnswer) myAnswer = after[startIdx].l.match(FENBI_MY_RE)[1].toUpperCase();
+      originalAnswerRecorded=true;if (!myAnswer) myAnswer = after[startIdx].l.match(FENBI_MY_RE)[1].toUpperCase();
       startIdx++;
     }
 
@@ -1233,7 +1233,7 @@ function parseFenbiText(lines, opts) {
       /* V3.9.5 选项完整性标记：缺失的字母（如 "BD"）。源 PDF 文本层缺失 B/D 时用户无从察觉，
          标记后可在导入预览提示「缺 B、D，请对照截图补录」，把准确率补回来。 */
       optMissing: options.length ? ["A", "B", "C", "D"].filter(L => !options.some(o => o[0] === L)).join("") : "",
-      myAnswer,
+      myAnswer,originalAnswerRecorded,
       correctAnswer: a.correct,
       module: modFinal || detectModuleFromText(stem),
       point: ptFinal

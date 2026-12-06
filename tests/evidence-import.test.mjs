@@ -13,3 +13,14 @@ test('不能把猜测时长或错误答案关系混入历史证据',()=>{for(con
 test('旧版带字母选项与新版分离选项同题；短图形设问不凭文字合并',()=>{const old={...q,id:'old',sourceQuestionKey:undefined,options:q.options.map((x,i)=>'ABCD'[i]+'. '+x),sourceAttempts:[]};assert.equal(mergeArchives({...empty,wrongQuestions:[old]},incoming).summary.retainedQuestions,1);const graph={...q,id:'g1',sourceQuestionKey:undefined,stem:'如下图',options:['','','','']};const next={...graph,id:'g2'};assert.equal(mergeArchives({...empty,wrongQuestions:[graph]},{...incoming,wrongQuestions:[next]}).summary.skippedQuestions,1)});
 
 test('图片冲突导致新增题跳过时，不计入历史作答和待核新增数',()=>{const data={...incoming,wrongQuestions:[{...q,questionImageId:'image-1'}],_images:{'image-1':'new'}};const r=mergeArchives({...empty,_images:{'image-1':'old'}},data);assert.equal(r.summary.skippedQuestions,1);assert.equal(r.summary.addedSourceAttempts,0);assert.equal(r.summary.pendingClassification,0);assert.equal(r.archive.wrongQuestions.length,0)});
+
+test('相同PDF题号从解析和历史包进入时仅记一次，冲突保留原证据',()=>{
+ const original={...q,sourceAttempts:[{...attempt,sourceHash:'pdfhash',questionNumber:7}]};
+ const daily={...original,sourceAttempts:[{...original.sourceAttempts[0],id:'pdf:pdfhash:7'}]};
+ const first={...empty,wrongQuestions:[original]};
+ const second=mergeArchives(first,{...incoming,wrongQuestions:[daily]});
+ assert.equal(second.summary.addedSourceAttempts,0);assert.equal(second.archive.wrongQuestions[0].sourceAttempts.length,1);
+ daily.sourceAttempts[0].answer='C';assert.equal(mergeArchives(first,{...incoming,wrongQuestions:[daily]}).summary.conflicts.length,1);
+ daily.sourceAttempts[0].answer='B';daily.sourceAttempts[0].seconds=60;assert.throws(()=>mergeArchives(first,{...incoming,wrongQuestions:[daily]}));
+ assert.equal(original.sourceAttempts[0].answer,'B');
+});

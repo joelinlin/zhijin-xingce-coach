@@ -327,6 +327,7 @@ function captureRowsFromBboxes(lines) {
    "答案是 B" 这类题干正文不匹配（标记后是"是 B"，非空且非单字母）。 */
 function captureIsStopRow(text) {
   const t = String(text || "").trim();
+  if(/^(?:正确答案|参考答案)\s*[:：]?\s*[A-D]\s*(?:你的答案|我的答案)\s*[:：]?\s*(?:[A-D]|未作答|未答|—|-)?$/.test(t))return true;
   const m = t.match(/^(正确答案|你的答案|参考答案|答案|解析|【解析】|详解|思路点拨|点拨|考点分析|题目解析|答案解析)\s*[:：]?\s*(.*)$/);
   if (!m) return false;
   const rest = String(m[2] || "").trim();
@@ -680,7 +681,13 @@ function capturePlanQuestion(segs, pIdx, qno, opts) {
   if (opts.withMaterial) {
     /* V4.1.0：材料区按「上一题内容结束 → 本题题号行」的间隙归属（qi 决定回溯起点） */
     const mb = capturePlanMaterial(segs, pIdx, qi, 0, opts);
-    blocks.push.apply(blocks, mb);
+    // 材料可能位于上一题答案之后。越过最后一条答案标记，留足合成器顶部padding；
+    // 未知版式仍保持人工核对，不因此自动标记题面安全。
+    for (const b of mb) {
+      const answers=(segs[b.page].stopRows||[]).filter(r=>r.kind==='answer'&&r.y0>=b.y0&&r.y0<b.y1);
+      if(answers.length)b.y0=Math.max(b.y0,...answers.map(r=>r.y1+CAPTURE_PAD/(segs[b.page].scale||1)+1));
+      if(b.y1-b.y0>=CAPTURE_MATERIAL_GAP)blocks.push(b);
+    }
   }
   blocks.push({ page: pIdx, y0: qRow.y0, y1: Math.max(qRow.y0 + 4, stemEnd), role: "stem" });
 

@@ -1,3 +1,4 @@
+import { topicIdentity } from './topic-system.mjs';
 import { evaluateAction } from './study.mjs';
 
 export const INSIGHT_MODULES=['资料分析','言语理解','判断推理','数量关系','常识判断','政治理论'];
@@ -88,7 +89,7 @@ export function buildModuleStats(questions,logs,learning={},until='9999-12-31',f
  for(const m of modules){
   const moduleLogs=logs.filter(r=>questions.some(q=>q.id===r.wqid&&q.module===m.module)),moduleTraining=training.filter(r=>insightModule(r.module)===m.module);m.evidence=attemptSummary(moduleLogs,m.module);m.training=trainingSummary(moduleTraining);
   for(const r of moduleTraining){const point=String(r.topic||'考点待确认').trim();if(!m.points.some(p=>p.point===point))m.points.push({point,ids:[],causes:[]});}
-  for(const p of m.points){const pointLogs=moduleLogs.filter(r=>p.ids.includes(r.wqid));p.evidence=attemptSummary(pointLogs,m.module);const pointTraining=moduleTraining.filter(r=>(String(r.topic||'考点待确认').trim())===p.point);p.training=trainingSummary(pointTraining);p.trainingByExam=p.training.exams.map(exam=>({exam,...trainingSummary(pointTraining.filter(r=>(r.exam||'考试待确认')===exam))}));
+  for(const p of m.points){Object.assign(p,topicIdentity({module:m.module,point:p.point}));const pointLogs=moduleLogs.filter(r=>p.ids.includes(r.wqid));p.evidence=attemptSummary(pointLogs,m.module);const pointTraining=moduleTraining.filter(r=>(String(r.topic||'考点待确认').trim())===p.point);p.training=trainingSummary(pointTraining);p.trainingByExam=p.training.exams.map(exam=>({exam,...trainingSummary(pointTraining.filter(r=>(r.exam||'考试待确认')===exam))}));
    for(const c of p.causes){const related=pointLogs.filter(r=>c.ids.includes(r.wqid)),exact=related.filter(r=>failed(r)&&exactCauseLog(r,m.module,p.point,c.cause==='错因待诊断'?'':c.cause,c.detail));c.evidence=attemptSummary(related,m.module);c.exactFailures=exact.length;c.independentFailures=exact.filter(r=>attemptIndependence(r)==='independent').length;c.repeatIds=c.ids.filter(id=>exact.filter(r=>r.wqid===id&&attemptIndependence(r)==='independent').length>=2);c.suggestion=trainingSuggestion(m.module,p.point,c.cause,c.detail,c.evidence);c.validation=Object.fromEntries(Object.keys(CORRECTION_LABELS).map(status=>[status,corrections.filter(v=>c.ids.includes(v.id)&&v.status===status).length]));}
    p.causes.sort((a,b)=>b.repeatIds.length-a.repeatIds.length||b.ids.length-a.ids.length);
   }m.points.sort((a,b)=>b.ids.length-a.ids.length);

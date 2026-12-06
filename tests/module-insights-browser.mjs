@@ -17,7 +17,7 @@ try{
   for(const width of [1194,390]){await page.setViewportSize({width,height:900});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+width);}
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--blue').trim()),'#2d614b');
  }
- await page.setViewportSize({width:1194,height:900});await page.goto(`${base}/#review`,{waitUntil:'networkidle'});await page.locator('[data-action="study:insights"]').click();
+ await page.setViewportSize({width:1194,height:900});await page.goto(`${base}/#review`,{waitUntil:'networkidle'});await page.getByRole('button',{name:'打开统计导出',exact:true}).click();
  assert.equal(await page.locator('.insight-module').count(),6);assert.equal(await page.locator('.insight-point').count(),8);assert.equal(await page.locator('.insight-habit').count(),8);
  assert.match(await page.locator('#insight-habits').innerText(),/2 次明确同类失败 · 1 道题重复出现/);
  await page.locator('#insight-causes').evaluate(el=>el.scrollIntoView({block:'start'}));await page.screenshot({path:`${output}/ipad-statistics.png`});

@@ -76,3 +76,18 @@ test('收藏下载页眉不粘入跨页题的末个选项',()=>{
  const text='一、判断推理\n54. 上一题\nA.甲 B.乙 C.丙 D.丁\n正确答案：A\n你的答案：B\n55. 甲对于乙相当于丙对于丁\nA.第一组\nB.第二组\nC.第三组\nD.第四组\n行测-海南省考收藏下载92题\n正确答案：A\n你的答案：B';
  const [,q]=parseQuestionSource(text,'收藏卷',{fromPdf:true});assert.deepEqual(q.options,['第一组','第二组','第三组','第四组']);
 });
+test('明示的单定义、选非与立体题细分；不猜平面图形规律，保留明确考试档案',()=>{
+ const single=classifyQuestion({stem:'光晕效应是指以某一突出特征影响总体判断。根据上述定义，下列符合光晕效应的是：'});assert.equal(single.point,'单定义要件拆解');
+ const negative=classifyQuestion({stem:'光晕效应是指以某一特征影响总体判断。根据上述定义，下列不符合的是：'});assert.equal(negative.point,'选非类定义');
+ const spatial=classifyQuestion({stem:'左图为多面体及外表面展开图，下列棱的对应关系正确的是：',originalModule:'判断推理'});assert.equal(spatial.point,'空间重构（六面体/四面体/三视图）');
+ assert.equal(classifyQuestion({stem:'选择图形填入问号处使之呈现规律。',examProfile:'职测C'}).examProfile,'职测C');
+ assert.equal(classifyQuestion({stem:'从四个图形中选择一个填入问号处。'}).point,'图形推理');
+});
+
+test('短设问的句末冒号不是类比证据，二期平均数保留量率复核边界',()=>{
+ assert.equal(classifyQuestion({stem:'下列与民法相关的说法，正确的是：'}).module,'常识判断');
+ assert.equal(classifyQuestion({stem:'中国共产党相关历史的说法正确的是：'}).module,'政治理论');
+ assert.equal(classifyQuestion({stem:'医生：听诊器'}).module,'判断推理');
+ assert.equal(classifyQuestion({stem:'少年：青年：老年'}).point,'类比推理');
+ assert.equal(classifyQuestion({originalModule:'资料分析',stem:'平均每家企业的销售额比上年增加多少万元？'}).point,'两期平均数');
+});

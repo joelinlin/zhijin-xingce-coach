@@ -1,11 +1,10 @@
+import { topicIdentity } from './topic-system.mjs';
 // 分类只给候选；原卷模块、人工标签和作答/归因记录分开保存。
 const clean = value => String(value || '').normalize('NFKC').replace(/\s+/g, '');
-const moduleAliases = {常识:'常识判断',言语:'言语理解',言语理解与表达:'言语理解',判断:'判断推理',资料:'资料分析',数量:'数量关系'};
-const modules = ['常识判断','政治理论','言语理解','判断推理','资料分析','数量关系'];
-const aliases = {'论证加强':'加强论证','逻辑判断-加强':'加强论证','论证削弱':'削弱论证','逻辑判断-削弱':'削弱论证','论证前提':'前提假设','逻辑判断-前提':'前提假设','翻译推理':'翻译推理（假言与逆否）','逻辑判断-翻译推理':'翻译推理（假言与逆否）','逻辑判断-真假话':'真假推理','逻辑判断-组合排列':'组合排列','主旨概括':'中心理解（主旨概括）','中心理解-主旨概括':'中心理解（主旨概括）','意图判断':'意图判断与对策文段','中心理解-意图判断':'意图判断与对策文段','标题填入':'标题选择','接语选择':'接语选择（推断下文）','语句填空与衔接':'语句填空','和差倍比与方程':'和差倍比','容斥问题':'容斥原理（二集合/三集合）','容斥原理':'容斥原理（二集合/三集合）','几何问题':'几何问题（周长/面积/体积）','最值问题':'最值问题（构造）','数列与周期':'周期与余数','周期问题':'周期与余数','基期平均数计算':'基期平均数','现期比重':'识别与比重计算','比重计算':'识别与比重计算','比重变化':'两期比重','平均数计算':'现期平均数','平均数增长率':'两期平均数','倍数':'问法先行','马原':'马克思主义基本原理'};
-export const normalizeQuestionModule = value => moduleAliases[clean(value)] || (modules.includes(clean(value)) ? clean(value) : '');
-export const normalizeQuestionPoint = value => aliases[clean(value)] || String(value || '').trim();
+import { normalizeQuestionModule, normalizeQuestionPoint } from './question-vocabulary.mjs';
+export { normalizeQuestionModule, normalizeQuestionPoint } from './question-vocabulary.mjs';
 const find = (text, rules) => rules.find(([pattern]) => pattern.test(text))?.[1] || '';
+const analogyStem = stem => !/下列|以下|正确|错误|哪项|多少|几个|何种|什么|说法|观点/.test(stem) && /^[^。！？?:：]{1,18}[:：][^。！？?:：]{1,18}(?:[:：][^。！？?:：]{1,18})?[。.]?$/.test(stem);
 const askOf = text => text.match(/(?:以下|下列|上述文段|这段文字|这段话|填入|依次填入|将以上|将上述)[^。！？]*[？?:：。]?$/)?.[0] || text.slice(-100);
 function languagePoint(stem, ask, options) {
   if (/排序|排列.*语序|语句.*顺序/.test(ask)) return '语句排序';
@@ -32,7 +31,7 @@ function dataPoint(stem) {
   if (/平均|每(?:人|家|户|个|位)|单位面积|单价|月均|人均|均值/.test(stem)) {
     if (/倍/.test(question)) return '平均数的倍数';
     if (/增长率|增速/.test(question)) return '两期平均数';
-    if (/比上年|较上年|同比/.test(question)) return ''; // 增量/增率要看单位，不能混判。
+    if (/比上年|较上年|同比|比去年|比(?:19|20)\d{2}年/.test(question)) return '两期平均数'; // 统一父考点，增量/增率仍须结合选项单位复核。
     return /基期|上年同期/.test(stem) ? '基期平均数' : '现期平均数';
   }
   if (/比重|占比|占/.test(stem)) {
@@ -67,11 +66,18 @@ function pointFor(module, stem, ask, options) {
   if (module === '资料分析') return dataPoint(stem);
   if (module === '数量关系') return quantityPoint(stem);
   if (module === '言语理解') return languagePoint(stem, ask, options);
+  if(module==='判断推理'){
+    if(/根据(?:上述|以上|该).*?(?:定义|规定)|符合.*定义|属于.*定义/.test(stem)){
+      if(/不属于|不符合/.test(ask))return '选非类定义';
+      if((stem.match(/是指|指的是|定义为/g)||[]).length===1)return '单定义要件拆解';
+    }
+    if(/正视图|俯视图|侧视图|三视图|六面体|四面体|立方体.*(?:展开|折叠)|(?:展开|折叠).*立方体|多面体.*展开图/.test(stem))return '空间重构（六面体/四面体/三视图）';
+  }
   if (module === '判断推理') return /根据(?:上述|以上|该).*?(?:定义|规定)/.test(stem) ? '定义判断' : find(ask, [
     [/符合.*定义|属于.*定义|根据.*定义/, '定义判断'],
     [/削弱|质疑|反驳/, '逻辑判断-削弱'], [/前提|假设/, '逻辑判断-前提'], [/支持|加强/, '逻辑判断-加强'],
     [/真假|真话|假话/, '逻辑判断-真假话'],
-  ]) || (/图形|折叠|立方体|纸盒|填入问号.*规律/.test(stem) ? '图形推理' : /对于|对应关系|之于.*相当于/.test(stem) || (stem.length < 65 && /[:：]/.test(stem)) ? '类比推理' : /定义|是指/.test(stem) && /属于|不属于|符合/.test(ask) ? '定义判断' : /只有|只要|如果.*那么|所有|有的/.test(stem) && /推出|推知|必然|得出/.test(ask) ? '逻辑判断-翻译推理' : '');
+  ]) || (/图形|折叠|立方体|纸盒|填入问号.*规律/.test(stem) ? '图形推理' : /对于|对应关系|之于.*相当于/.test(stem) || analogyStem(stem) ? '类比推理' : /定义|是指/.test(stem) && /属于|不属于|符合/.test(ask) ? '定义判断' : /只有|只要|如果.*那么|所有|有的/.test(stem) && /推出|推知|必然|得出/.test(ask) ? '逻辑判断-翻译推理' : '');
   if (module === '政治理论') return find(stem, [[/习近平|新时代|党的二十大/,'习近平新时代中国特色社会主义思想'],[/党史|建党|党章/,'党史党建'],[/马克思|唯物|辩证/,'马原'],[/毛泽东|邓小平/,'毛中特']]);
   if (module === '常识判断') return find(stem, [[/宪法|民法|刑法|行政法|诉讼|法律|违法|广告法|隐私权/,'法律常识'],[/诗词|诗句|作家|文学|朝代|历史|成语|典故|对联|瓷器|宣言/,'历史人文'],[/地理|地形|气候|山脉|河流|经纬/,'地理常识'],[/货币|财政|经济|通货|税收/,'经济常识'],[/物理|化学|生物|细胞|元素|科学|光学|电流|能源|溶液|抗生素|伤口/,'科技常识'],[/军事|国防|军队/,'国防军事']]);
   return '';
@@ -82,13 +88,13 @@ export function classifyQuestion(q, { provided = false } = {}) {
   const rawPoint = q.originalPoint || (provided || q.classificationConfirmed ? q.point : '') || '';
   const sourceModule = normalizeQuestionModule(rawModule), suppliedPoint = normalizeQuestionPoint(rawPoint);
   const examText = clean(q.examProfile || q.paper);
-  const examProfile = /(?:职测|职业能力倾向测验|综合应用).*C类|联考C类.*职业能力倾向测验/.test(examText) ? '职测C' : /(?:职测|职业能力倾向测验).*A类|联考A类.*职业能力倾向测验/.test(examText) ? '职测A' : /国考|公务员|省考/.test(examText) ? '行测' : '待确认';
+  const examProfile = ['行测','职测A','职测C'].includes(q.examProfile)?q.examProfile:/(?:职测|职业能力倾向测验|综合应用).*C类|联考C类.*职业能力倾向测验/.test(examText) ? '职测C' : /(?:职测|职业能力倾向测验).*A类|联考A类.*职业能力倾向测验/.test(examText) ? '职测A' : /国考|公务员|省考/.test(examText) ? '行测' : '待确认';
   const evidence = [], warnings = [];
   let candidate = '';
   const missing = !stem || /题目正在.*征集|题目暂缺|本题.*缺失/.test(stem);
   if (!missing) {
     if (/填入.*(?:横线|画横线)|文段|这段文字|这段话|语句.*排序|语序/.test(stem)) candidate = '言语理解';
-    else if (/根据(?:上述|以上|该).*?(?:定义|规定)/.test(stem) || /符合.*定义|根据.*定义|属于.*定义|削弱|质疑|反驳|前提|加强|支持.*(?:论|观点)/.test(ask) || /图形|折叠|立方体.*展开|填入问号.*规律|之于.*相当于/.test(stem) || stem.length < 65 && /[:：]|对于/.test(stem)) candidate = '判断推理';
+    else if (/根据(?:上述|以上|该).*?(?:定义|规定)/.test(stem) || /符合.*定义|根据.*定义|属于.*定义|削弱|质疑|反驳|前提|加强|支持.*(?:论|观点)/.test(ask) || /图形|折叠|立方体.*展开|填入问号.*规律|之于.*相当于/.test(stem) || analogyStem(stem)) candidate = '判断推理';
     else if ((material && /同比|亿元|万人|统计|增长率/.test(material) && /多少|比重|占|增长|平均|倍|排序|正确|错误/.test(stem)) || /根据.*(?:材料|资料|表|图).*(?:正确|错误|推出|多少)|同比.*(?:增长|增加).*多少|比重.*百分点|(?:19|20)\d{2}年.*(?:同比|占比|比重)/.test(stem)) candidate = '资料分析';
     else if (/习近平|党的二十大|马克思主义|党章|中国共产党/.test(stem)) candidate = '政治理论';
     else if (sourceModule !== '资料分析' && /几|多少|最少|最多|至少|种/.test(ask) && quantityPoint(stem)) candidate = '数量关系';
@@ -110,9 +116,9 @@ export function classifyQuestion(q, { provided = false } = {}) {
   if (point === '图形推理') warnings.push('图形规律须结合原图确认，文字设问不能证明点线面或位置规律。');
   if (point === '类比推理') warnings.push('一级关系与二级辨析须核对选项，不能从短题干自动确认。');
   if (examProfile === '职测C') warnings.push('当前证据来自职测A，C类独有题型待人工确认。');
-  return { module, point, originalModule:rawModule, originalPoint:rawPoint, examProfile,
+  return { ...topicIdentity({module,point}), module, point, originalModule:rawModule, originalPoint:rawPoint, examProfile,
     classification: { version:1, source:provided?'表格提供':rawModule?'原卷模块':'题面候选', candidateModule:candidate, evidence, reviewRequired:!q.classificationConfirmed, conflict, moduleConfidence:sourceModule&&!conflict?'来源明确':candidate&&!conflict?'候选':'待核对', pointConfidence:suppliedPoint?'提供值待核':point?'候选':'待核对', finePointPending:!point||['图形推理','类比推理'].includes(point) }, warnings };
 }
 export function confirmQuestionClassification(q, module, point) {
-  return { module, point, classificationConfirmed:!!(module && point), classification:{...q.classification,reviewRequired:!(module&&point),confirmedModule:module,confirmedPoint:point} };
+  return { ...topicIdentity({module,point}), module, point, classificationConfirmed:!!(module && point), classification:{...q.classification,reviewRequired:!(module&&point),confirmedModule:module,confirmedPoint:point} };
 }
