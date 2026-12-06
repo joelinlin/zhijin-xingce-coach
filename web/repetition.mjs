@@ -1,3 +1,4 @@
+import { matchEvidenceQuestion, appendEvidence } from './evidence-import.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 import { MASTERY, MASTERY_LEVELS, masteryLevelOf } from './mastery.mjs';
 
@@ -461,13 +462,31 @@ export function mergeArchives(existingArchive, incomingArchive) {
   }
   const ids = new Set(archive.wrongQuestions.map(question => question.id));
   const skipped = new Set();
+  const evidenceImport = incoming.kind === 'zhijin-evidence-import';
+  if (evidenceImport) { summary.addedSourceAttempts = 0; summary.pendingClassification = 0; }
   for (const question of incoming.wrongQuestions) {
+    if (evidenceImport) {
+      const matched = matchEvidenceQuestion(archive.wrongQuestions, question);
+      if (matched.conflict) { skipped.add(question.id); summary.skippedQuestions++; summary.conflicts.push({type:'source',id:question.id,message:matched.conflict}); continue; }
+      if (matched.question) {
+        const merged = appendEvidence(matched.question, question);
+        archive.wrongQuestions[archive.wrongQuestions.indexOf(matched.question)] = merged.question;
+        summary.retainedQuestions++; summary.addedSourceAttempts += merged.added;
+        for (const id of merged.conflicts) summary.conflicts.push({type:'attempt',id,message:'同一历史作答编号内容冲突，保留本机原值'});
+        continue;
+      }
+    }
     if (ids.has(question.id)) { summary.retainedQuestions += 1; continue; }
     const images = questionImageIds(question).filter(id => imageConflicts.has(id));
     if (images.length) {
       skipped.add(question.id); summary.skippedQuestions += 1;
       summary.conflicts.push({ type: 'question', id: question.id, imageIds: images, message: '新增题引用冲突图片，暂未合入' });
       continue;
+    }
+    if (evidenceImport) {
+      const checked = appendEvidence({...question,sourceAttempts:[]}, question);
+      summary.addedSourceAttempts += checked.added;
+      if (!question.classificationConfirmed) summary.pendingClassification++;
     }
     archive.wrongQuestions.push(structuredClone(question)); ids.add(question.id); summary.addedQuestions += 1;
   }

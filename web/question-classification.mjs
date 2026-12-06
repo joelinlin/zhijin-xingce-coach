@@ -23,16 +23,28 @@ function languagePoint(stem, ask, options) {
   return '';
 }
 function dataPoint(stem) {
-  if (/年均/.test(stem)) return /增长率|增速/.test(stem) ? '年均增长率' : /增长|增加/.test(stem) ? '年均增长量' : '';
+  // 先判最后所求量；背景中出现“增速最高”不等于问增长率。
+  const tail = stem.split(/[，,；;]/).at(-1), question = tail.length > 8 ? tail : stem;
+  if (/以下|下列|上述资料/.test(stem) && /正确|错误|能够.*推出|不能.*推出/.test(stem)) return '综合判断';
+  if (/年均/.test(question) && /增长率|增速/.test(question)) return '年均增长率';
+  if (/年均/.test(question) && /增长|增加/.test(question)) return '年均增长量';
   if (/间隔.*增长率/.test(stem)) return '间隔增长率';
-  if (/以下|下列/.test(stem) && /正确|错误|能够.*推出|不能.*推出/.test(stem)) return '综合判断';
-  if (/平均|每(?:人|家|户|个|位)/.test(stem)) return /增长率|增速/.test(stem) ? '平均数增长率' : /基期|上年同期/.test(stem) ? '基期平均数' : '平均数计算';
-  if (/占|比重/.test(stem)) return /百分点|上升|下降|高于|低于/.test(stem) ? '比重变化' : /基期|上年同期/.test(stem) ? '基期比重' : '比重计算';
-  if (/倍/.test(stem)) return '倍数';
-  if (/贡献率|拉动/.test(stem)) return '增长贡献率与拉动';
-  if (/增长率|增速|增幅|增长.*%/.test(stem)) return '增长率计算';
-  if (/(?:增加|增长|减少|下降|增减|多|少)了?(?:约|超过|不到)?多少|增长量|增量/.test(stem)) return '增长量计算';
-  // 单独出现一个年份不足以确定现期/基期，不能默认“找数”。
+  if (/平均|每(?:人|家|户|个|位)|单位面积|单价|月均|人均|均值/.test(stem)) {
+    if (/倍/.test(question)) return '平均数的倍数';
+    if (/增长率|增速/.test(question)) return '两期平均数';
+    if (/比上年|较上年|同比/.test(question)) return ''; // 增量/增率要看单位，不能混判。
+    return /基期|上年同期/.test(stem) ? '基期平均数' : '现期平均数';
+  }
+  if (/比重|占比|占/.test(stem)) {
+    if (/百分点|高于|低于|上升|下降|提高|降低/.test(question)) return /上年|去年|同期|基期/.test(stem) ? '两期比重' : '比重差';
+    return /基期|上年同期/.test(stem) ? '基期比重' : '识别与比重计算';
+  }
+  if (/倍/.test(question)) return '问法先行';
+  if (/贡献率|拉动/.test(question)) return '增长贡献率与拉动';
+  if (/增长量|增量/.test(stem) && /最大|最小|高低|从高到低|最多|最少/.test(question)) return '增长量比较';
+  if (/(?:增加|增长|减少|下降|增减|多|少)了?(?:约|超过|不到)?多少|增长量|增量/.test(question)) return '增长量计算';
+  if (/增长率|增速|增幅|增长.*%/.test(question)) return /最快|最慢|高低|从高到低|最高/.test(question) ? '增长率比较' : '增长率计算';
+  if (/之和|合计|累计销售额/.test(stem)) return '加减法';
   if (/基期|上年同期.*(?:为|约|多少)/.test(stem)) return '基期量计算';
   return '';
 }
@@ -59,9 +71,9 @@ function pointFor(module, stem, ask, options) {
     [/符合.*定义|属于.*定义|根据.*定义/, '定义判断'],
     [/削弱|质疑|反驳/, '逻辑判断-削弱'], [/前提|假设/, '逻辑判断-前提'], [/支持|加强/, '逻辑判断-加强'],
     [/真假|真话|假话/, '逻辑判断-真假话'],
-  ]) || (/图形|折叠|立方体|纸盒/.test(stem) ? '图形推理' : /对于|对应关系/.test(stem) || (stem.length < 65 && /[:：]/.test(stem)) ? '类比推理' : /定义|是指/.test(stem) && /属于|不属于|符合/.test(ask) ? '定义判断' : /只有|只要|如果.*那么|所有|有的/.test(stem) && /推出|推知|必然|得出/.test(ask) ? '逻辑判断-翻译推理' : '');
+  ]) || (/图形|折叠|立方体|纸盒|填入问号.*规律/.test(stem) ? '图形推理' : /对于|对应关系|之于.*相当于/.test(stem) || (stem.length < 65 && /[:：]/.test(stem)) ? '类比推理' : /定义|是指/.test(stem) && /属于|不属于|符合/.test(ask) ? '定义判断' : /只有|只要|如果.*那么|所有|有的/.test(stem) && /推出|推知|必然|得出/.test(ask) ? '逻辑判断-翻译推理' : '');
   if (module === '政治理论') return find(stem, [[/习近平|新时代|党的二十大/,'习近平新时代中国特色社会主义思想'],[/党史|建党|党章/,'党史党建'],[/马克思|唯物|辩证/,'马原'],[/毛泽东|邓小平/,'毛中特']]);
-  if (module === '常识判断') return find(stem, [[/宪法|民法|刑法|行政法|诉讼|法律|违法/,'法律常识'],[/诗词|诗句|作家|文学|朝代|历史|成语|典故/,'历史人文'],[/地理|地形|气候|山脉|河流|经纬/,'地理常识'],[/货币|财政|经济|通货|税收/,'经济常识'],[/物理|化学|生物|细胞|元素|科学|光学|电流|能源/,'科技常识'],[/军事|国防|军队/,'国防军事']]);
+  if (module === '常识判断') return find(stem, [[/宪法|民法|刑法|行政法|诉讼|法律|违法|广告法|隐私权/,'法律常识'],[/诗词|诗句|作家|文学|朝代|历史|成语|典故|对联|瓷器|宣言/,'历史人文'],[/地理|地形|气候|山脉|河流|经纬/,'地理常识'],[/货币|财政|经济|通货|税收/,'经济常识'],[/物理|化学|生物|细胞|元素|科学|光学|电流|能源|溶液|抗生素|伤口/,'科技常识'],[/军事|国防|军队/,'国防军事']]);
   return '';
 }
 export function classifyQuestion(q, { provided = false } = {}) {
@@ -70,16 +82,16 @@ export function classifyQuestion(q, { provided = false } = {}) {
   const rawPoint = q.originalPoint || (provided || q.classificationConfirmed ? q.point : '') || '';
   const sourceModule = normalizeQuestionModule(rawModule), suppliedPoint = normalizeQuestionPoint(rawPoint);
   const examText = clean(q.examProfile || q.paper);
-  const examProfile = /(?:职测|职业能力倾向测验).*C类|综合应用.*C类/.test(examText) ? '职测C' : /(?:职测|职业能力倾向测验).*A类/.test(examText) ? '职测A' : /国考|公务员|省考/.test(examText) ? '行测' : '待确认';
+  const examProfile = /(?:职测|职业能力倾向测验|综合应用).*C类|联考C类.*职业能力倾向测验/.test(examText) ? '职测C' : /(?:职测|职业能力倾向测验).*A类|联考A类.*职业能力倾向测验/.test(examText) ? '职测A' : /国考|公务员|省考/.test(examText) ? '行测' : '待确认';
   const evidence = [], warnings = [];
   let candidate = '';
   const missing = !stem || /题目正在.*征集|题目暂缺|本题.*缺失/.test(stem);
   if (!missing) {
     if (/填入.*(?:横线|画横线)|文段|这段文字|这段话|语句.*排序|语序/.test(stem)) candidate = '言语理解';
-    else if (/根据(?:上述|以上|该).*?(?:定义|规定)/.test(stem) || /符合.*定义|根据.*定义|属于.*定义|削弱|质疑|反驳|前提|加强|支持.*(?:论|观点)/.test(ask) || /图形|折叠|立方体.*展开/.test(stem) || stem.length < 65 && /[:：]|对于/.test(stem)) candidate = '判断推理';
-    else if ((material && /同比|亿元|万人|统计|增长率/.test(material) && /多少|比重|占|增长|平均|倍|排序|正确|错误/.test(stem)) || /根据.*(?:材料|资料|表|图).*(?:正确|错误|推出|多少)|同比.*(?:增长|增加).*多少|比重.*百分点/.test(stem)) candidate = '资料分析';
+    else if (/根据(?:上述|以上|该).*?(?:定义|规定)/.test(stem) || /符合.*定义|根据.*定义|属于.*定义|削弱|质疑|反驳|前提|加强|支持.*(?:论|观点)/.test(ask) || /图形|折叠|立方体.*展开|填入问号.*规律|之于.*相当于/.test(stem) || stem.length < 65 && /[:：]|对于/.test(stem)) candidate = '判断推理';
+    else if ((material && /同比|亿元|万人|统计|增长率/.test(material) && /多少|比重|占|增长|平均|倍|排序|正确|错误/.test(stem)) || /根据.*(?:材料|资料|表|图).*(?:正确|错误|推出|多少)|同比.*(?:增长|增加).*多少|比重.*百分点|(?:19|20)\d{2}年.*(?:同比|占比|比重)/.test(stem)) candidate = '资料分析';
     else if (/习近平|党的二十大|马克思主义|党章|中国共产党/.test(stem)) candidate = '政治理论';
-    else if (/几|多少|最少|最多|至少|种/.test(ask) && quantityPoint(stem)) candidate = '数量关系';
+    else if (sourceModule !== '资料分析' && /几|多少|最少|最多|至少|种/.test(ask) && quantityPoint(stem)) candidate = '数量关系';
     else if (/下列|以下|关于/.test(stem) && /正确|错误|属于|不属于|对应/.test(ask) && pointFor('常识判断',stem,ask,options)) candidate = '常识判断';
   }
   let module = sourceModule || candidate;

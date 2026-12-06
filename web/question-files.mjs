@@ -108,7 +108,7 @@ export function parseQuestionSource(text, paper = '', options = {}) {
     const heading = line.normalize('NFKC').trim().match(/^(?:第[一二三四五六七八九十\d]+部分|[一二三四五六七八九十]+[.、．])\s*(政治理论|常识判断|言语理解与表达|言语理解|判断推理|资料分析|数量关系)/);
     if (heading) chapter = heading[1];
     const number = line.normalize('NFKC').match(/^\s*(\d+)[.、．]/);
-    if (number && chapter) originalModules.set(number[1], chapter);
+    if (number && chapter && !(chapter === '资料分析' && /^[1-9][.、．].*(?:四舍五入|分项合计|统计口径|数据来源)/.test(line.normalize('NFKC').trim()))) originalModules.set(number[1], chapter);
   }
   if (parsed?.length) return parsed.map(q => canonical({...q,originalModule:originalModules.get(String(q.qno))||q.originalModule||defaultModule}, paper));
   if (options.fromPdf) return [];

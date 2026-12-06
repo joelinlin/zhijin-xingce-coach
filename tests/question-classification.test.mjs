@@ -50,3 +50,29 @@ test('新题归档保留分类证据，不改变已有作答、关卡或错因',
 });
 
 test('候选考点与学习目录同名并可定位',()=>{for(const [originalModule,stem] of [['常识判断','关于法律下列说法正确的是？'],['政治理论','习近平新时代的重要思想'],['资料分析','2018年甲占乙的比重是多少？'],['判断推理','以下哪项最能削弱上述结论？']]){const q=classifyQuestion({originalModule,stem});assert.equal(moduleOfTopic(q.point),q.module);}});
+
+test('共享材料与设问的时间、平均数和比重口径分别判断',()=>{
+ const data=stem=>classifyQuestion({stem,originalModule:'资料分析'}).point;
+ assert.equal(data('2019年甲比重比同年乙比重高多少个百分点？'),'比重差');
+ assert.equal(data('2019年甲占比比上年提高多少个百分点？'),'两期比重');
+ assert.equal(data('2019年平均每家收入是另一类企业的多少倍？'),'平均数的倍数');
+ assert.equal(data('2013年收入增速最高的年份，当年进口额同比增加多少亿元？'),'增长量计算');
+ assert.equal(data('2016~2019年总额同比增量最大的年份是？'),'增长量比较');
+ assert.equal(data('2016~2019年各项产量之和为多少？'),'加减法');
+});
+test('固定图形设问和类比填空不漏判；地理图表填空不当言语',()=>{
+ assert.equal(classifyQuestion({stem:'从所给四个选项中选择最合适的一个填入问号处，使之呈现一定的规律性。'}).point,'图形推理');
+ assert.equal(classifyQuestion({stem:'运河之于（ ）相当于词典之于（ ）'}).point,'类比推理');
+ assert.equal(classifyQuestion({stem:'图示为中亚地理环境要素的内在联系，依次填入下列空白中正确的是？',originalModule:'常识判断'}).point,'地理常识');
+ assert.equal(classifyQuestion({paper:'全国事业单位联考A类《职业能力倾向测验》',stem:'待补'}).examProfile,'职测A');
+});
+
+test('资料编号注释不冒充题号，不污染同号政治题的原模块',()=>{
+ const text='一、政治理论\n2. 党史学习的重大意义包括什么？\nA.甲 B.乙 C.丙 D.丁\n正确答案：C\n你的答案：B\n五、资料分析\n2019年统计表与快递业务说明。\n2.部分数据因四舍五入的原因，存在总计与分项合计不等的情况。\n96.2020年东部快递业务量是西部多少倍？\nA.甲 B.乙 C.丙 D.丁\n正确答案：B\n你的答案：B';
+ const rows=parseQuestionSource(text,'测试卷',{fromPdf:true});assert.deepEqual(rows.map(q=>q.qno),['2','96']);assert.equal(rows[0].originalModule,'政治理论');assert.equal(rows[1].originalModule,'资料分析');assert.ok(rows[1].material.includes('四舍五入'));assert.ok(!rows[1].stem.includes('四舍五入'));
+});
+
+test('收藏下载页眉不粘入跨页题的末个选项',()=>{
+ const text='一、判断推理\n54. 上一题\nA.甲 B.乙 C.丙 D.丁\n正确答案：A\n你的答案：B\n55. 甲对于乙相当于丙对于丁\nA.第一组\nB.第二组\nC.第三组\nD.第四组\n行测-海南省考收藏下载92题\n正确答案：A\n你的答案：B';
+ const [,q]=parseQuestionSource(text,'收藏卷',{fromPdf:true});assert.deepEqual(q.options,['第一组','第二组','第三组','第四组']);
+});

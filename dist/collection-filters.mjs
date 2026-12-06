@@ -36,10 +36,11 @@ export function filterTrainingRecords(items, filters = {}) {
     .slice().reverse().sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
 export function filterOriginalQuestions(items, filters = {}) {
-  const indexes = candidateIndexes(items, filters.query, item => [item.paper,item.topic,item.module,item.stem,item.material,item.cause,item.qno]);
+  const indexes = candidateIndexes(items, filters.query, item => [item.paper,item.topic,item.module,item.stem,item.material,item.cause,item.qno,...(item.notes||[]),...(item.raw?.tags||[]),item.raw?.trainingPriority,...(item.raw?.importEvidence||[]).flatMap(e=>[e.priority,...(e.tags||[]),e.note])]);
   return items.filter((item, position) => included(indexes, position) && selected(item.module,filters.module) && selected(item.topic,filters.topic)
     && selected(item.cause,filters.cause) && selected(item.raw?.status || '待核对',filters.status)
-    && matches(filters.query,[item.paper,item.topic,item.module,item.stem,item.material,item.cause,item.qno]));
+    && selected(item.raw?.trainingPriority || '未设定',filters.priority)
+    && matches(filters.query,[item.paper,item.topic,item.module,item.stem,item.material,item.cause,item.qno,...(item.notes||[]),...(item.raw?.tags||[]),item.raw?.trainingPriority,...(item.raw?.importEvidence||[]).flatMap(e=>[e.priority,...(e.tags||[]),e.note])]));
 }
 export function filterReviewActions(items, filters = {}, now = '') {
   const indexes = candidateIndexes(items, filters.query, item => [item.module,item.topic,item.cause,item.action,item.condition,item.evidence]);

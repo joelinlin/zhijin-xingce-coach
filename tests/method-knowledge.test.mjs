@@ -26,4 +26,4 @@ test('outline reconstruction retains deep leaves and siblings, including skipped
  const flatten=nodes=>nodes.flatMap(n=>[n.title,...flatten(n.children)]);for(const entry of TOPIC_CATALOG)assert.deepEqual(flatten(knowledgeBranches(entry.lines)),entry.lines.map(l=>l.title));
 });
 
-test("题面辨析条目可按模块与关键词找到，保留适用边界及未见题验证",()=>{const rows=filterKnowledge({source:"题面辨析与验证"});assert.equal(rows.length,6);assert.ok(filterKnowledge({module:"资料分析",query:"比重 时间"}).some(r=>r.id==="evidence-share"));assert.ok(rows.every(r=>r.note.pitfalls.length&&r.note.verify.length));});
+test("题面辨析条目可按模块与关键词找到，保留适用边界及未见题验证",()=>{const rows=filterKnowledge({source:"题面辨析与验证"});assert.equal(rows.length,9);assert.ok(filterKnowledge({module:"资料分析",query:"比重 时间"}).some(r=>r.id==="evidence-share"));assert.ok(rows.every(r=>r.note.pitfalls.length&&r.note.verify.length));});

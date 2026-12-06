@@ -905,6 +905,7 @@ function isJunkLine(l) {
      ②插在两页之间会**打断选项行连续性**（p21 的 C 选项后跟页眉 → p22 的 D 选项被切成下一块 → 选项缺 D）。
      归入页眉噪声统一过滤。 */
   if (/错题下载/.test(t)) return true;
+  if (/^(行测|职测)[-－—].{0,40}收藏下载\d+题$/.test(tj)) return true;
   return false;
 }
 /* 历史数据清洗：把已混入题干/材料的页眉页脚残片剔除（整段是页眉则清空） */
@@ -1127,6 +1128,9 @@ function parseFenbiText(lines, opts) {
          此前解析层只认 .、，而 UI 读取却认冒号 → 口径不一致，冒号形态的选项会掉进题干）；
          并排除「A、B」数学枚举（那是题干里表示地点/直线，不是选项行）。 */
       if (/^[A-DＡ-Ｄ][．.、：:]/.test(l) && !isMathEnumOption(l)) { optionLines.push(row); continue; }
+      if (!qno && curModule === '资料分析' && /^[1-9][.、．].*(?:四舍五入|分项合计|统计口径|数据来源)/.test(l) && !/[？?]/.test(l)) {
+        materialLines.push(row); continue;
+      }
       if (!qno) {
         let m2;
         if ((m2 = l.match(/^(\d{1,3})[．.、](?:(?!\d)|(?=\d{4}[年]))\s*(.+)$/))) {  // 题号前置：1.根据上文…（行首小数2.2亿千瓦不误切；题号后跟年份116.2022年放行）
