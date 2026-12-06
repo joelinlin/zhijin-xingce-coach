@@ -2,7 +2,7 @@ import { prepareLegacyImport } from './legacy-adapter.mjs';
 import { readQuestionFiles } from './question-files.mjs';
 
 // 单文件缓存按内容和解析器版本隔离；不写入学习档案。顺序解析避免多份PDF争抢iPad内存。
-export const IMPORT_PARSER_VERSION='topics-2-material-4';
+export const IMPORT_PARSER_VERSION='topics-3-material-4';
 export async function importFileKey(file){const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());return `${IMPORT_PARSER_VERSION}:${file.name}:${Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')}`;}
 export async function readImportBatch(files,{read=readQuestionFiles,cache,progress=()=>{},signal,refresh=false}={}){
  const result={candidates:[],images:{},source:'',warnings:[],tables:[],ocrPages:[],files:[],archives:[]};

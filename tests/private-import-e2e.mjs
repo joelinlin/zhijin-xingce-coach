@@ -20,17 +20,26 @@ async function open(){console.log('OPEN batch');await page.locator('[data-action
 try{
  await page.goto(`http://127.0.0.1:${server.address().port}/#review`,{waitUntil:'networkidle'});
  for(const label of ['first','duplicate']){
-  await open();await page.locator('[name=files]').setInputFiles(files);const start=Date.now();
-  await page.locator('#capture-import-source [type=submit]').click();await page.locator('#capture-import-preview').waitFor();
+  await open();await page.evaluate(()=>{window.importActions=[];document.addEventListener('change',e=>{if(e.target.name==='files')importActions.push('files');if(e.target.name==='confirmed')importActions.push('confirmed');});document.addEventListener('click',e=>{if(e.target.closest('#capture-import-source [type=submit]'))importActions.push('manual-parse');if(e.target.closest('#capture-import-preview [type=submit]'))importActions.push('save');});});const start=Date.now();await page.locator('[name=files]').setInputFiles(files);
+  await page.locator('#capture-import-preview').waitFor();
   const previewMs=Date.now()-start;const previewText=await page.locator('#modal').innerText();assert.match(previewText,/冲突 0 项/);assert.match(previewText,new RegExp('核对历史备份 · '+expected.length+' 题'));console.log('PREVIEW',label,previewMs);await page.screenshot({path:out+'/'+label+'-preview.png'});
   await page.locator('[name=confirmed]').check();const save=Date.now();await page.locator('#capture-import-preview [type=submit]').click();await page.getByRole('heading',{name:'导入完成',exact:true}).waitFor();
-  const summary=await page.locator('#modal').innerText();results.push({label,previewMs,saveMs:Date.now()-save,summary});assert.match(summary,new RegExp('分类待核 '+expected.filter(q=>!q.classificationConfirmed).length+' 题'));const batchLink=page.locator('[data-action="study:import-result-original"]');assert.equal((await batchLink.getAttribute('data-ids')).split(',').length,expected.length);if(label==='duplicate')assert.match(summary,new RegExp('历史关联 '+expected.length+' 题'));
+  const actions=await page.evaluate(()=>importActions);assert.deepEqual(actions,['files','confirmed','save']);const summary=await page.locator('#modal').innerText();results.push({label,actions,requiredActions:actions.length,manualParseClicks:actions.filter(x=>x==='manual-parse').length,previewMs,saveMs:Date.now()-save,summary});assert.match(summary,new RegExp('分类待核 '+expected.filter(q=>!q.classificationConfirmed).length+' 题'));const batchLink=page.locator('[data-action="study:import-result-original"]');assert.equal((await batchLink.getAttribute('data-ids')).split(',').length,expected.length);if(label==='duplicate')assert.match(summary,new RegExp('历史关联 '+expected.length+' 题'));
   await page.screenshot({path:out+'/'+label+'-saved.png'});await page.reload({waitUntil:'networkidle'});
   const saved=await archive();assert.equal(saved.wrongQuestions.length,expected.length);assert.equal(saved.reviewRecords.length,0);
   for(const original of expected){const q=saved.wrongQuestions.find(q=>q.id===original.id);assert.ok(q,original.id);for(const key of ['stage','status','classificationConfirmed','point','notes','sourceAttempts','trainingPriority'])assert.deepEqual(q[key],original[key],key+':'+q.id);}
   results.at(-1).questions=saved.wrongQuestions.length;results.at(-1).attempts=saved.wrongQuestions.reduce((n,q)=>n+(q.sourceAttempts?.length||0),0);
   console.log('PASS',label,results.at(-1).questions,'questions',previewMs,'ms preview',results.at(-1).saveMs,'ms save');
  }
+ // 构造第二份来源仅用于隔离验收，不是新增真实作答记录。
+ const base=(await archive()).wrongQuestions.find(q=>q.sourceAttempts?.length),second=structuredClone(base),prior=structuredClone(base);
+ second.sourceAttempts=[{...base.sourceAttempts[0],id:'isolated-second-source',sourceHash:'isolated-second-file',sourceFile:'第二来源隔离验收',questionNumber:base.qno}];
+ const secondFile={name:'第二来源_隔离验收.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({kind:'zhijin-evidence-import',wrongQuestions:[second],reviewRecords:[],_images:{}}))};
+ for(let i=0;i<2;i++){
+  await open();await page.locator('[name=files]').setInputFiles(secondFile);await page.locator('#capture-import-preview').waitFor();await page.locator('[name=confirmed]').check();await page.locator('#capture-import-preview [type=submit]').click();await page.getByRole('heading',{name:'导入完成',exact:true}).waitFor();await page.reload({waitUntil:'networkidle'});
+  const a=await archive(),q=a.wrongQuestions.find(q=>q.id===base.id);assert.equal(a.wrongQuestions.length,expected.length);assert.equal(q.sourceAttempts.length,prior.sourceAttempts.length+1);for(const field of ['stage','status','classificationConfirmed','point','notes'])assert.deepEqual(q[field],prior[field]);assert.equal(a.reviewRecords.length,0);
+ }
+ console.log('PASS isolated second-source history retained once; original gates and confirmed fields unchanged');
  // 真实包题面均保留待核状态：逐模块验证不被导入成功误当作独立通过。
  await page.goto(`http://127.0.0.1:${server.address().port}/#practice`,{waitUntil:'networkidle'});
  await page.locator('[name=queue-mode]').selectOption('all');

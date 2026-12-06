@@ -24,3 +24,10 @@ test('相同PDF题号从解析和历史包进入时仅记一次，冲突保留�
  daily.sourceAttempts[0].answer='B';daily.sourceAttempts[0].seconds=60;assert.throws(()=>mergeArchives(first,{...incoming,wrongQuestions:[daily]}));
  assert.equal(original.sourceAttempts[0].answer,'B');
 });
+
+test('同题第二份来源保留独立历史作答，重复导入不重复记账且不动三关',()=>{
+ const old={...q,stage:3,status:'复习中',classificationConfirmed:true,notes:['已确认笔记'],sourceAttempts:[{...attempt,sourceHash:'source-one',questionNumber:7}]};
+ const newer={...q,id:'second-source-id',sourceQuestionKey:'source-two:7',sourceAttempts:[{...attempt,id:'second-source-attempt',sourceHash:'source-two',questionNumber:7}]};
+ const first=mergeArchives({...empty,wrongQuestions:[old]},{...incoming,wrongQuestions:[newer]});assert.equal(first.summary.addedQuestions,0);assert.equal(first.summary.addedSourceAttempts,1);assert.equal(first.archive.wrongQuestions[0].sourceAttempts.length,2);
+ const twice=mergeArchives(first.archive,{...incoming,wrongQuestions:[newer]});assert.equal(twice.summary.addedSourceAttempts,0);assert.equal(twice.archive.wrongQuestions[0].stage,3);assert.deepEqual(twice.archive.wrongQuestions[0].notes,old.notes);assert.equal(twice.archive.wrongQuestions[0].classificationConfirmed,true);
+});

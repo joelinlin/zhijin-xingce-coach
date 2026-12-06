@@ -26,3 +26,8 @@ test('纠正状态只接受关联动作的合格未见题证据，导出与模�
 });
 
 test('重刷日志参与模块失败和习惯核对，导出区分记录来源',()=>{const raw={wrongQuestions:[q('q','判断推理','类比','二级辨析缺位')],reviewRecords:[{wqid:'q',date:'2026-11-28',correct:false,cause:'二级辨析缺位'}],rescreenRecords:[{wqid:'q',date:'2026-11-29',correct:false,cause:'二级辨析缺位'}]};const s=reviewInsights(raw,'2026-11-29');assert.equal(s.habits[0].repeatIds.length,1);assert.equal(s.logs.length,2);assert.equal(reviewExportRows(s)['复习日志'][2][1],'错题重刷');assert.equal(reviewInsights(raw,'2026-11-28').logs.length,1);});
+
+test('错空题库的题数和来源作答不能冒充完整卷正确率分母',()=>{
+ const raw={wrongQuestions:Array.from({length:760},(_,i)=>({id:String(i),module:'资料分析',point:'识别与比重计算',sourceAttempts:[{id:'source-'+i,result:'错误',answer:'B',standardAnswer:'A',seconds:null,independent:null}]})),reviewRecords:[]};
+ const model=reviewInsights(raw,'2026-12-06'),sheets=reviewExportRows(model);assert.equal(model.questions.length,760);assert.ok(model.modules.every(m=>m.evidence.accuracy===null));assert.ok(model.modules.every(m=>m.training.accuracy===null));assert.match(sheets['统计口径'].find(r=>r[0]==='错空题库分母')[1],/不能据此计算全卷正确率/);
+});

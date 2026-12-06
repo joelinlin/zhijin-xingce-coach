@@ -42,7 +42,7 @@ try{
   assert.deepEqual(await page.evaluate(async()=>{const q=raw.wrongQuestions[0],i=new Image();i.src=raw._images[q.materialImageId];await i.decode();return [i.naturalWidth,i.naturalHeight,q.sourcePageImageIds[0],q.imageEdits.at(-1).target];}),[400,600,'original','material']);
   console.log('PASS saved original PDF page supports accurate manual material crop and retains original source');
   await page.evaluate(()=>capture.openImport());
-  await page.locator('[name="files"]').setInputFiles({name:'my-columns.csv',mimeType:'text/csv',buffer:Buffer.from('我自己的题文,材料,A,B,C,D,答案,不用的列\n新题,原始材料,甲,乙,丙,丁,B,忽略')});
+  await page.locator('[name=autoPrepare]').uncheck();await page.locator('[name="files"]').setInputFiles({name:'my-columns.csv',mimeType:'text/csv',buffer:Buffer.from('我自己的题文,材料,A,B,C,D,答案,不用的列\n新题,原始材料,甲,乙,丙,丁,B,忽略')});
   await page.locator('#capture-import-source [type="submit"]').click();await page.locator('#capture-column-map').waitFor();
   assert.equal(await page.locator('[name="0:column:0"]').inputValue(),'');assert.equal(await page.locator('[name="0:column:1"]').inputValue(),'material');
   await page.locator('[name="0:column:0"]').selectOption('stem');await page.locator('#capture-column-map [type="submit"]').click();await page.locator('#capture-import-preview').waitFor();assert.equal(await page.locator('[name="0:stem"]').inputValue(),'新题');assert.equal(await page.locator('[name="0:correctAnswer"]').inputValue(),'B');

@@ -103,3 +103,18 @@ test('明确全会与三视图线索可定位，普通日期和空间词仍不�
  assert.equal(classifyQuestion({stem:'某会议在周三举行。'}).module,'');
  const geometry=classifyQuestion({originalModule:'数量关系',stem:'某梯形区域的俯视图如下，已知总面积120亩，问阴影区域面积为多少亩？'});assert.equal(geometry.module,'数量关系');assert.match(geometry.point,/几何/);
 });
+
+test('结构证据补足条件推断、多定义和图形父类，不猜图片末端规律',()=>{
+ const logical=classifyQuestion({stem:'只有甲参加乙才参加。如果乙参加则丙参加。以下哪项一定为真？'});assert.equal(logical.module,'判断推理');assert.equal(logical.point,'翻译推理（假言与逆否）');assert.ok(logical.classification.evidence.some(x=>x.includes('条件命题')));
+ assert.equal(classifyQuestion({stem:'所有甲都是乙，有的乙是丙。以下哪项必然为真？'}).point,'集合推理（所有/有些）');
+ assert.equal(classifyQuestion({stem:'甲、乙、丙坐在三个座位，若甲坐左边则乙坐右边。以下可以确定的是？'}).point,'组合排列（匹配与排序）');
+ assert.equal(classifyQuestion({stem:'甲是指满足条件一的行为。乙是指满足条件二的行为。根据上述定义，下列属于甲的是？'}).point,'多定义辨析');
+ const shape=classifyQuestion({stem:'从所给四个选项中选择一个填入问号，使之呈现一定的规律性。'});assert.equal(shape.module,'判断推理');assert.equal(shape.point,'图形推理');assert.equal(shape.classification.finePointPending,true);
+ assert.equal(classifyQuestion({stem:'如果遇到天气变化就调整安排。下列关于气候的说法正确的是？'}).module,'常识判断');
+});
+test('资料基期需材料单一时期与增长证据，表内已给去年数据不能推成基期计算',()=>{
+ const q={originalModule:'资料分析',stem:'2022年该市产值约为多少亿元？',material:'2023年该市产值120亿元，同比增长20%。'};assert.equal(classifyQuestion(q).point,'基期量计算');
+ assert.notEqual(classifyQuestion({...q,material:q.material+'2022年产值100亿元。'}).point,'基期量计算');
+ assert.equal(classifyQuestion({stem:'党的十九大报告指出新时代的发展理念。下列说法正确的是？'}).point,'习近平新时代中国特色社会主义思想');
+ const confirmed={...q,classificationConfirmed:true,module:'资料分析',point:'用户已确认考点',stage:3};assert.equal(classifyQuestion(confirmed).point,confirmed.point);
+});

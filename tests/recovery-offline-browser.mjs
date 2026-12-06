@@ -32,7 +32,7 @@ try {
   await page.evaluate(async()=>{window.captureModule=await import('/question-capture.mjs');});
   await page.locator('[data-action="study:tools-menu"]').click();await page.locator('[data-action="study:question-batch"]').click();
   const bytes=Buffer.from('%PDF-1.4\nISOLATED OFFLINE TEST ORIGINAL\n%%EOF');
-  await page.locator('#capture-import-source [name=files]').setInputFiles({name:'待导入测试.pdf',mimeType:'application/pdf',buffer:bytes});
+  await page.locator('[name=autoPrepare]').uncheck();await page.locator('#capture-import-source [name=files]').setInputFiles({name:'待导入测试.pdf',mimeType:'application/pdf',buffer:bytes});
   await context.setOffline(true);await page.locator('#capture-import-source [type=submit]').click();await page.locator('#capture-import-source .form-error').filter({hasText:'离线'}).waitFor();
   const staged=await page.evaluate(async()=>{const s=await import('/import-staging.mjs');const b=await s.pendingImport();return {name:b.files[0].name,text:await b.files[0].text()};});assert.equal(staged.text,bytes.toString());
   await page.screenshot({path:out+'offline-original-retained.png'});await context.setOffline(false);await page.reload();await page.locator('[data-action="study:tools-menu"]').click();await page.locator('[data-action="study:question-batch"]').click();await page.locator('[data-resume-import]').click();await page.getByText('待导入测试.pdf',{exact:false}).first().waitFor();

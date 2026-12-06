@@ -62,7 +62,7 @@ try {
   streams.forEach((content,i)=>{objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 7 0 R >> >> /Contents ${4+i*2} 0 R >>`);objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)});
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');let pdf='%PDF-1.4\n',offsets=[0];
   objects.forEach((object,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=`${i+1} 0 obj\n${object}\nendobj\n`});const xref=Buffer.byteLength(pdf);pdf+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`;for(const n of offsets.slice(1))pdf+=`${String(n).padStart(10,'0')} 00000 n \n`;pdf+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  await page.locator('#batch').click();await page.locator('[name="files"]').setInputFiles({name:'资料分析跨页测试.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf)});
+  await page.locator('#batch').click();await page.locator('[name=autoPrepare]').uncheck();await page.locator('[name="files"]').setInputFiles({name:'资料分析跨页测试.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf)});
   await page.locator('#capture-import-source [type="submit"]').click();await page.locator('#capture-import-preview').waitFor({timeout:30000});
   assert.equal(await page.locator('.capture-candidate').count(),2);
   assert.equal(await page.locator('.capture-candidate:not([hidden]) img').count(),6); // 当前候选懒加载，不预渲染隐藏题图
