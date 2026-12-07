@@ -1,3 +1,4 @@
+import { examScope } from './topic-system.mjs';
 import { matchEvidenceQuestion, appendEvidence } from './evidence-import.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 import { MASTERY, MASTERY_LEVELS, masteryLevelOf } from './mastery.mjs';
@@ -166,6 +167,7 @@ export function getReviewQueue(archive, now, filters = {}) {
       isStubborn: Boolean(question.stubbornCause) && question.status !== '已掌握',
     };
   }).filter(item => {
+    if (filters.exam && examScope(item.question)!==filters.exam) return false;
     if (filters.module && filters.module !== 'all' && item.tags.module !== filters.module) return false;
     if (filters.point && item.tags.point !== filters.point) return false;
     if (filters.cause && item.tags.cause !== filters.cause) return false;

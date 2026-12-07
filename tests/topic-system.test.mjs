@@ -6,7 +6,7 @@ import {KNOWLEDGE_ENTRIES} from '../web/method-knowledge.mjs';
 import {reviewCauseOptions} from '../web/redo-workbench.mjs';
 
 test('登记考点ID唯一，别名统一而自定义与未知考点不强归',()=>{
- assert.equal(TOPIC_REGISTRY.length,170);assert.equal(new Set(TOPIC_REGISTRY.map(t=>t.id)).size,170);
+ assert.equal(TOPIC_REGISTRY.length,186);assert.equal(new Set(TOPIC_REGISTRY.map(t=>t.id)).size,186);
  assert.equal(topicIdentity({module:'资料',point:'基期平均数'}).topicId,resolveTopic('资料分析','基期平均数').id);
  assert.equal(topicIdentity({module:'资料分析',point:'我的自定义'}).topicId,'');
 });
@@ -22,7 +22,7 @@ test('比重口径单独走查，细粒度错因与复盘下拉一致',()=>{
 test('考试档案分开、重复作答去重、旧数据只读，C类不冒用A类证据',()=>{
  const node=resolveTopic('资料分析','基期平均数');const qs=[{id:'a',module:node.module,point:node.title,examProfile:'职测A',stage:2,notes:'自定义笔记',sourceAttempts:[{id:'one',result:'错误'}]},{id:'b',module:node.module,point:node.title,examProfile:'行测',sourceAttempts:[{id:'one',result:'错误'}]}];const before=JSON.stringify(qs);
  assert.equal(topicQuestions(qs,node,'职测A').length,1);assert.equal(topicQuestions(qs,node,'职测C').length,0);assert.equal(topicStudyEvidence(qs,node).history,1);
- assert.match(topicDetail(node.id,qs,KNOWLEDGE_ENTRIES,'职测C'),/尚无本批题本证据/);assert.equal(JSON.stringify(qs),before);
+ assert.match(topicDetail(node.id,qs,KNOWLEDGE_ENTRIES,'职测C'),/C类保留原卷五部分/);assert.equal(JSON.stringify(qs),before);
  assert.match(topicDetail(node.id,qs,KNOWLEDGE_ENTRIES,'职测A'),/自定义笔记/);assert.ok(topicMatches('资料分析','基期 平均数').some(n=>n.id===node.id));
 });
 

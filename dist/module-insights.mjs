@@ -1,11 +1,13 @@
 import { topicIdentity } from './topic-system.mjs';
 import { evaluateAction } from './study.mjs';
 
-export const INSIGHT_MODULES=['资料分析','言语理解','判断推理','数量关系','常识判断','政治理论'];
+export const INSIGHT_MODULES=['资料分析','言语理解','判断推理','数量关系','常识判断','政治理论','科学推理','综合分析'];
 export const insightModule=value=>({'言语理解与表达':'言语理解','资料':'资料分析','判断':'判断推理','数量':'数量关系','常识':'常识判断','政治':'政治理论'}[value]||String(value||'模块待确认').trim());
 export function normalizeInsightQuestion(q){const f=q.workbenchReview?.fields||{};return {...q,module:insightModule(f.module||q.module),point:String(f.point||q.point||'考点待确认').trim(),cause:String(f.cause??q.cause??'').trim(),calcCause:String(f.calcCause??q.calcCause??'').trim(),attributed:!!f.cause?.trim()};}
 
 const rules={
+ '科学推理':[['对象与原理条件','对象|受力|原理|条件|单位|符号','先画研究对象与过程，列明原理适用条件，再核方向和单位。']],
+ '综合分析':[['实验因果与对照','实验|变量|对照|结论|步骤','列自变量、因变量与控制变量；说明操作依赖，结论不得越出数据。'],['约束与最优证明','约束|最优|成本|计数|边界','列全部硬约束，计算后代回；极值需要边界及可行构造。']],
  '资料分析':[
   ['口径与取数核对','单位|取数|找数|行列|主体|时间|口径','先圈时间、主体和指标，再核对材料行列、单位。'],
   ['计算与精度控制','计算|乘|除|进位|退位|商位|小数|数位|估算','保留关键中间步；按选项间距决定精度，检查数位和数量级。'],
@@ -61,6 +63,8 @@ function exactCauseLog(r,module,point,cause,detail){const f=r.process||r.review|
 export function trainingSuggestion(module,point,cause,detail,evidence){
  const habit=habitFor(module,cause,detail),first=evidence.independent===0?'先补一次题面完整、隐藏提示的独立重做，确认这个错因是否真实存在。':habit.suggestion;
  const tasks={
+ '科学推理':'选3道同一原理的未见完整题，画对象或过程图，说明原理条件及每个选项的依据；缺图先补图。',
+ '综合分析':'用一组完整共享材料，先列目标、约束或变量，再处理各小题；保留步骤、依据和实际用时。',
   '资料分析':/单位|时间|主体|找数|行列|口径/.test(cause+' '+detail)?'选一篇完整材料，做5次“时间—单位—主体—目标数”定位；先说明位置再取数，分别记录定位错和计算错。':'选5道同考点未见题，先写量的口径与列式，再看选项间距决定精度；错题保留关键中间步。',
   '言语理解':/填空|词|成语|搭配/.test(point+' '+cause)?'选5道新语境填空，圈提示词，写出两个候选词的最小区别，最后代回全部空格。':'选5道同题型未见文段，先用一句话写主体与观点或衔接依据，再逐项说明排除理由。',
   '判断推理':/类比|二级|关系/.test(point+' '+detail)?'选5道未见类比题，逐题造句确定一级关系，再固定一个二级维度对比四项。':/图形|规律/.test(point+' '+cause)?'选5道同特征未见图形题，记录先查方向，再让规律覆盖全部已知图与选项。':'选5道同题型未见题，写清问法和关键条件，说明每个选项影响哪一环；不能只背答案。',

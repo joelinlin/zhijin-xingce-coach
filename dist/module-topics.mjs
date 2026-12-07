@@ -6,11 +6,13 @@
 //  3. 新增考点：在 FINE_GROUPS 对应分组追加；若该考点有专属复盘步骤，同步在 topic-review-steps.mjs 登记。
 //  4. 旧 content-catalog.mjs（课程目录原文）不作为归类来源，仅供方法库知识条目使用。
 
+import { CAREER_C_GUIDES } from './career-c.mjs';
 import { REVIEW_GUIDES } from './review-guides.mjs';
 import { ZL_POINTS } from './pedagogy/lib-ziliao.mjs';
 
 // 按考情细分的考点分组：[分组名, [考点, ...]]。资料分析直接复用工作台 ZL_POINTS（与重做页考点下拉一致）。
 const FINE_GROUPS = {
+  ...Object.fromEntries(['科学推理','综合分析'].map(module=>[module,[...new Set(CAREER_C_GUIDES.filter(g=>g.module===module).map(g=>g.group))].map(group=>[group,CAREER_C_GUIDES.filter(g=>g.module===module&&g.group===group).map(g=>g.title)])])),
   '资料分析': Object.entries(ZL_POINTS).map(([group, topics]) => [group, topics]),
   '判断推理': [
     ['类比推理', ['全同与并列关系', '包含与组成关系', '交叉关系', '对应关系（功能/材料/因果/方式目的）', '语法关系与造句', '比喻象征义与成语']],

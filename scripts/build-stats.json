@@ -1,5 +1,5 @@
 {
-  "version": "4.9.8",
+  "version": "4.10.0",
   "firstScreen": {
     "definition": "index.html + 入口 js/css + 必要 manifest/icon（未计 gzip，线上响应头实测属遗留）",
     "files": [
@@ -14,9 +14,9 @@
       "question-capture.6f2563c17208.css",
       "learning-cards.2100a9f63c33.css",
       "theme.fa3a4645378c.css",
-      "app.b40bc2a4e560.js"
+      "app.2ac15cb91d89.js"
     ],
-    "bytes": 264241,
+    "bytes": 264480,
     "under300KB": true,
     "immutableHeader": "public, max-age=31536000, immutable",
     "htmlCacheControl": "no-cache",
@@ -45,15 +45,15 @@
       "/question-capture.6f2563c17208.css",
       "/learning-cards.2100a9f63c33.css",
       "/theme.fa3a4645378c.css",
-      "/app.b40bc2a4e560.js"
+      "/app.2ac15cb91d89.js"
     ],
-    "bytes": 264241,
+    "bytes": 264480,
     "under300KB": true
   },
   "worker": {
-    "bytes": 94079,
-    "sha256": "b831b56ae86fefcdd886eb3fc9f38d699b211eceadd9a9fbf84cdc69e6ccfddc",
-    "assetManifestEntries": 95,
+    "bytes": 113347,
+    "sha256": "899c1dc41f5a4664ee637c46bb8af9fb5e1407ab672f6988f6767884bb35a58c",
+    "assetManifestEntries": 96,
     "embeddedAssets": [
       "/index.html"
     ],

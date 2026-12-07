@@ -70,7 +70,8 @@ test('常识判断不再混入类比推理式考点，跨模块条目各自归�
 test('聚合模块取并集且不引入额外条目，整卷级模块不做归类', () => {
   const union = MODULE_TOPIC_MAP['政治理论与常识'];
   assert.deepEqual([...new Set([...MODULE_TOPIC_MAP['政治理论'], ...MODULE_TOPIC_MAP['常识判断']])].sort(), [...union].sort());
-  assert.deepEqual(MODULE_TOPIC_MAP['综合分析'], []);
+  assert.equal(MODULE_TOPIC_MAP['综合分析'].length, 8);
+  assert.equal(MODULE_TOPIC_MAP['科学推理'].length, 8);
   assert.deepEqual(MODULE_TOPIC_MAP['整卷模考'], []);
 });
 

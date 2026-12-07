@@ -28,7 +28,7 @@ const area = (name, label, value = '', placeholder = '') => `<label class="rw-fi
 const select = (name, label, items, value = '') => `<label class="rw-field"><span>${esc(label)}</span><select name="${name}"><option value="">请选择</option>${items.map(x => {const [v,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${v===value?'selected':''}>${esc(l)}</option>`;}).join('')}</select></label>`;
 const list = values => `<ul>${(values || []).map(v => `<li>${esc(v)}</li>`).join('')}</ul>`;
 const methods = ['列式直算','估算 / 截位','百化分','差分比较','代入排除','关系 / 论证拆解','原文定位','其他方法'];
-const modules = ['资料分析','判断推理','言语理解','数量关系','常识判断','政治理论','政治理论与常识','综合分析'];
+const modules = ['资料分析','判断推理','言语理解','数量关系','常识判断','政治理论','政治理论与常识','科学推理','综合分析'];
 const modes = [['independent','重新独立推导'],['remembered','记得答案，未完整重推'],['guess','排除后仍有猜测'],['hinted','看过提示或旧笔记'],['unfinished','未能完成']];
 
 export function attemptEvidence(question, draft) {

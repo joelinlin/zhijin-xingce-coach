@@ -1,3 +1,4 @@
+import { CAREER_C_GUIDES } from '../dist/career-c.mjs';
 import { EVIDENCE_LEARNING } from '../dist/evidence-learning.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import { TOPIC_CATALOG } from '../dist/content-catalog.mjs';
 import { REVIEW_GUIDES } from '../dist/review-guides.mjs';
 import { ZL_METHOD_CARDS } from '../dist/pedagogy/lib-ziliao.mjs';
 test('knowledge navigation retains every existing topic, walkthrough and formula without changing source content',()=>{
- assert.equal(KNOWLEDGE_ENTRIES.length,TOPIC_CATALOG.length+REVIEW_GUIDES.length+ZL_METHOD_CARDS.length+EVIDENCE_LEARNING.length);assert.equal(new Set(KNOWLEDGE_ENTRIES.map(e=>e.id)).size,KNOWLEDGE_ENTRIES.length);
+ assert.equal(KNOWLEDGE_ENTRIES.length,TOPIC_CATALOG.length+REVIEW_GUIDES.length+ZL_METHOD_CARDS.length+EVIDENCE_LEARNING.length+CAREER_C_GUIDES.length);assert.equal(new Set(KNOWLEDGE_ENTRIES.map(e=>e.id)).size,KNOWLEDGE_ENTRIES.length);
  for(const topic of TOPIC_CATALOG)assert.deepEqual(KNOWLEDGE_ENTRIES.find(e=>e.id===topic.id).lines,topic.lines);
  for(const card of ZL_METHOD_CARDS)assert.deepEqual(KNOWLEDGE_ENTRIES.find(e=>e.card?.key===card.key).card,card);
  for(const guide of REVIEW_GUIDES)assert.deepEqual(KNOWLEDGE_ENTRIES.find(e=>e.guide?.id===guide.id).guide,guide);

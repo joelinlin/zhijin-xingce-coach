@@ -3,9 +3,9 @@ import { normalizeQuestionModule, normalizeQuestionPoint } from './question-voca
 import { topicGuideFor } from './topic-review-steps.mjs';
 import { ZL_METHOD_CARDS } from './pedagogy/lib-ziliao.mjs';
 
-export const TOPIC_MODULES=['资料分析','判断推理','言语理解','数量关系','常识判断','政治理论'];
+export const TOPIC_MODULES=['资料分析','判断推理','言语理解','数量关系','常识判断','政治理论','科学推理','综合分析'];
 export const TOPIC_EXAMS=['行测','职测A','职测C'];
-const names={'资料分析':'data','判断推理':'reasoning','言语理解':'language','数量关系':'quantity','常识判断':'general','政治理论':'politics'};
+const names={'资料分析':'data','判断推理':'reasoning','言语理解':'language','数量关系':'quantity','常识判断':'general','政治理论':'politics','科学推理':'science','综合分析':'synthesis'};
 // 固定规范名派生ID，不依赖目录顺序；改显示名时保留此规范名并追加别名。
 const hash=text=>{let n=2166136261;for(const ch of text){n^=ch.codePointAt(0);n=Math.imul(n,16777619)}return (n>>>0).toString(36)};
 export const TOPIC_REGISTRY=TOPIC_MODULES.flatMap(module=>topicGroupsForModule(module).flatMap(({group,topics})=>topics.map(title=>({id:`topic.${names[module]}.${hash(title)}`,module,group,title,level:/复盘体系|主类/.test(group)?'题型或领域':'细分考点'}))));
@@ -45,8 +45,8 @@ export function topicPlan(module,point) {
  const steps=node.module==='资料分析'?dataSteps(node,card,detail):guide.steps.map((s,i)=>({...s,title:strip(s.title),category:i===0?'reading':/rule|formula|knowledge/.test(s.key)?'knowledge':'process',error:`${strip(s.title)}：未找到题面依据或未完整执行`}));
  const causes=steps.map(s=>({id:`${node.id}.${s.key}`,category:s.category,categoryTitle:categoryTitles[s.category],label:s.error,action:s.ask,check:`本轮在“${s.title}”留下了什么题面依据或演算？`}));
  for(const [category,label,action] of [['knowledge','不能解释规则的适用条件','遮住解析，用本题条件说明规则为何适用；不足先补知识。'],['process','知道步骤但没有执行','指出第一处跳过的步骤，下次在该处留下标记或列式。'],['reading','限定词、对象或设问方向漏读','回原题圈出改变结论的限定词，复述最终所问。'],['time','无新进展仍反复尝试','记录实际卡点与停损决定；先做可得分题，不能虚填历史用时。']])if(!causes.some(c=>c.category===category))causes.push({id:`${node.id}.${category}`,category,categoryTitle:categoryTitles[category],label,action,check:'该原因有本轮作答过程证据吗？'});
- return {...node,guide,card,signal:detail?.signal||card?.identify||guide.steps[0]?.ask||'结合原题核对所问概念和限定条件。',formula:detail?.formula||'',boundary:detail?.boundary||guide.pitfall,steps,causes,
-  priority:/资料分析|判断推理|言语理解/.test(node.module)?'基础流程优先':node.module==='数量关系'?/工程|利润|容斥|和差倍比/.test(node.title)?'基础模型酌练':'按阶段取舍':'回忆与限时取舍',
+ return {...node,guide,card,signal:detail?.signal||guide.signal||card?.identify||guide.steps[0]?.ask||'结合原题核对所问概念和限定条件。',formula:detail?.formula||'',boundary:detail?.boundary||guide.pitfall,steps,causes,
+  priority:/资料分析|判断推理|言语理解|科学推理|综合分析/.test(node.module)?'基础流程优先':node.module==='数量关系'?/工程|利润|容斥|和差倍比/.test(node.title)?'基础模型酌练':'按阶段取舍':'回忆与限时取舍',
   originalStandard:'提交前隐藏旧答案、旧笔记和方法。独立重做并复现过程；原题通过只记录复习，不证明迁移。',
   transferStandard:'另导入未看过的同考点真题，记录来源、实际用时与独立性；猜蒙、记忆和已见共题单列。用连续多组证据验收，不凭一次答对标掌握。'};
 }

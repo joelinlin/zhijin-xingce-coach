@@ -1,3 +1,4 @@
+import { CAREER_C_GUIDES } from './career-c.mjs';
 import { reviewGuideFor } from './review-guides.mjs';
 
 // 细分考点专属复盘步骤（按考情），与 module-topics.mjs 的 FINE_GROUPS 配套。
@@ -86,6 +87,7 @@ export const TOPIC_STEPS = [
 
 // 细分考点 → 复盘指南（精确命中 TOPIC_STEPS 优先，其次 REVIEW_GUIDES，最后模块兜底）。
 export function topicGuideFor(module, topic = '') {
+  const special=CAREER_C_GUIDES.find(g=>g.module===module&&g.title===topic);if(special)return special;
   const hit = TOPIC_STEPS.find(x => x.topic === topic);
   if (hit) return { id: `topic:${hit.topic}`, module, title: hit.topic, match: [], steps: hit.steps, pitfall: hit.pitfall, pass: hit.pass, chain: hit.chain, base: hit.base };
   return reviewGuideFor(module, topic);

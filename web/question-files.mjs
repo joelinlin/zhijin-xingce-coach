@@ -7,7 +7,7 @@ import { recognizeScreenshots } from './ocr.mjs';
 import { ocrLayoutItems, layoutRows, cropQuestionRegions } from './question-layout.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
 
-const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论'];
+const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论', '科学推理', '综合分析'];
 const answer = text => /^[A-D]$/.test(String(text || '').normalize('NFKC').trim().toUpperCase()) ? String(text).normalize('NFKC').trim().toUpperCase() : '';
 export function splitQuestionText(text) {
   const clean = String(text || '').replace(/\r/g, '');
@@ -52,8 +52,8 @@ function canonical(q, paper = '', provided = false) {
     seconds: Number(q.seconds) || 0,
     material: q.material || '', qno: String(q.qno || ''), warnings: [...classified.warnings, ...classified.classification.evidence, '自动识别的模块、考点、题号与材料归属，请对照原题核对。', ...(q.optMissing ? [`文本层缺少选项 ${q.optMissing}，请核对原图。`] : [])] };
 }
-export const questionColumnFields = {stem:'题干',material:'材料',optionA:'选项 A',optionB:'选项 B',optionC:'选项 C',optionD:'选项 D',correctAnswer:'正确答案',myAnswer:'原作答',module:'模块',point:'考点',paper:'来源／套卷',qno:'题号',cause:'错因',trap:'坑点',notes:'笔记',sourceUrl:'题源链接',seconds:'用时(秒)'};
-const columnAliases = {题干:'stem',题目:'stem',题目内容:'stem',材料:'material',共享材料:'material',模块:'module',考点:'point',来源:'paper',套卷:'paper',试卷:'paper',题号:'qno',正确答案:'correctAnswer',参考答案:'correctAnswer',答案:'correctAnswer',我的答案:'myAnswer',你的答案:'myAnswer',原作答:'myAnswer',错因:'cause',坑点:'trap',笔记:'notes',备注:'notes',题源链接:'sourceUrl',用时:'seconds',耗时:'seconds',做题用时:'seconds','用时(秒)':'seconds','耗时(秒)':'seconds','用时（秒）':'seconds','耗时（秒）':'seconds'};
+export const questionColumnFields = {examProfile:'考试档案',stem:'题干',material:'材料',optionA:'选项 A',optionB:'选项 B',optionC:'选项 C',optionD:'选项 D',correctAnswer:'正确答案',myAnswer:'原作答',module:'模块',point:'考点',paper:'来源／套卷',qno:'题号',cause:'错因',trap:'坑点',notes:'笔记',sourceUrl:'题源链接',seconds:'用时(秒)'};
+const columnAliases = {考试档案:'examProfile',考试类型:'examProfile',题干:'stem',题目:'stem',题目内容:'stem',材料:'material',共享材料:'material',模块:'module',考点:'point',来源:'paper',套卷:'paper',试卷:'paper',题号:'qno',正确答案:'correctAnswer',参考答案:'correctAnswer',答案:'correctAnswer',我的答案:'myAnswer',你的答案:'myAnswer',原作答:'myAnswer',错因:'cause',坑点:'trap',笔记:'notes',备注:'notes',题源链接:'sourceUrl',用时:'seconds',耗时:'seconds',做题用时:'seconds','用时(秒)':'seconds','耗时(秒)':'seconds','用时（秒）':'seconds','耗时（秒）':'seconds'};
 const columnField = header => columnAliases[header] || (/^(?:选项)?[ABCD]$/.test(header) ? `option${header.at(-1)}` : Object.hasOwn(questionColumnFields,header) ? header : '');
 function delimitedRows(text) {
   const separator = text.includes('\t') ? '\t' : ',', rows = [], row = [];
@@ -105,7 +105,7 @@ export function parseQuestionSource(text, paper = '', options = {}) {
   const parsed = detectFenbiFormat(lines) ? parseFenbiText(lines, { defaultModule, ...options }) : parseGenericStructured(lines, { defaultModule, ...options });
   const originalModules = new Map(); let chapter = defaultModule;
   for (const line of lines) {
-    const heading = line.normalize('NFKC').trim().match(/^(?:第[一二三四五六七八九十\d]+部分|[一二三四五六七八九十]+[.、．])\s*(政治理论|常识判断|言语理解与表达|言语理解|判断推理|资料分析|数量关系)/);
+    const heading = line.normalize('NFKC').trim().match(/^(?:第[一二三四五六七八九十\d]+部分|[一二三四五六七八九十]+[.、．])\s*(政治理论|常识判断|言语理解与表达|言语理解|判断推理|资料分析|数量关系|数量分析|科学推理|综合分析)/);
     if (heading) chapter = heading[1];
     const number = line.normalize('NFKC').match(/^\s*(\d+)[.、．]/);
     if (number && chapter && !(chapter === '资料分析' && /^[1-9][.、．].*(?:四舍五入|分项合计|统计口径|数据来源)/.test(line.normalize('NFKC').trim()))) originalModules.set(number[1], chapter);

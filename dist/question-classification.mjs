@@ -1,3 +1,4 @@
+import { careerCCandidate } from './career-c.mjs';
 import { topicIdentity } from './topic-system.mjs';
 // 分类只给候选；原卷模块、人工标签和作答/归因记录分开保存。
 const clean = value => String(value || '').normalize('NFKC').replace(/\s+/g, '');
@@ -48,7 +49,7 @@ function dataPoint(stem, material) {
   if (/贡献率|拉动/.test(question)) return '增长贡献率与拉动';
   if (/增长量|增量/.test(stem) && /最大|最小|高低|从高到低|最多|最少/.test(question)) return '增长量比较';
   if (/(?:增加|增长|减少|下降|增减|多|少)了?(?:约|超过|不到)?多少|增长量|增量/.test(question)) return '增长量计算';
-  if (/增长率|增速|增幅|增长.*%/.test(question)) return /最快|最慢|高低|从高到低|最高/.test(question) ? '增长率比较' : '增长率计算';
+  if (/增长率|增速|增幅|增长.*%/.test(question)) return /最快|最慢|高低|从高到低|最高|最大/.test(question) ? '增长率比较' : '增长率计算';
   if (/之和|合计|累计/.test(stem)) return '加减法';
   if (/基期|上年同期.*(?:为|约|多少)/.test(stem)) return '基期量计算';
   const years=[...new Set((material.match(/(?:19|20)\d{2}(?=年)/g)||[]).map(Number))],target=Number(stem.match(/((?:19|20)\d{2})年/)?.[1]);
@@ -58,11 +59,12 @@ function dataPoint(stem, material) {
 function quantityPoint(stem) {
   return find(stem, [
     [/工程|工效|效率|修路|合作.*完成|单独.*完成|完成.*天/, '工程问题'],
-    [/利润|售价|进价|折扣|打.*折/, '经济利润'],
+    [/利润|售价|定价|进价|折扣|折促销|打.*折|每年.*(?:支出|收入)/, '经济利润'],
+    [/浓度|溶液.*(?:转移|混合)/, '浓度问题'],
     [/概率|可能性.*多少|随机.*(?:抽|取|选)/, '概率问题'],
     [/相遇|追及|车速|时速|路程|速度|出发.*到达/, '行程问题'],
-    [/面积|体积|周长|直角|圆柱|正方体|三角形/, '几何问题'],
-    [/排列|排成|种.*(?:方案|方法)|(?:安排|选派).*种/, '排列组合'],
+    [/面积|体积|周长|直角|圆柱|圆锥|正方体|三角形/, '几何问题'],
+    [/排列|排成|种.*(?:方案|方法)|(?:安排|选派).*种|多少种.*路线/, '排列组合'],
     [/至少.*(?:同时|参加)|两项.*都|至少.*一项|三项.*都/, '容斥原理'],
     [/年龄|岁数|今年.*岁/, '年龄问题'],
     [/每隔|星期|周期/, '周期问题'],
@@ -99,8 +101,9 @@ export function classifyQuestion(q, { provided = false } = {}) {
   const rawModule = q.originalModule || (provided || q.classificationConfirmed ? q.module : '') || '';
   const rawPoint = q.originalPoint || (provided || q.classificationConfirmed ? q.point : '') || '';
   const sourceModule = normalizeQuestionModule(rawModule), suppliedPoint = normalizeQuestionPoint(rawPoint);
-  const examText = clean(q.examProfile || q.paper);
-  const examProfile = ['行测','职测A','职测C'].includes(q.examProfile)?q.examProfile:/(?:职测|职业能力倾向测验|综合应用).*C类|联考C类.*职业能力倾向测验/.test(examText) ? '职测C' : /(?:职测|职业能力倾向测验).*A类|联考A类.*职业能力倾向测验/.test(examText) ? '职测A' : /国考|公务员|省考/.test(examText) ? '行测' : '待确认';
+  const explicitExam=q.examProfile||({'career-c':'职测C','career-a':'职测A',national:'行测',hainan:'行测'}[q.examId||q.exam])||'';
+  const examText = clean(explicitExam || q.paper);
+  const examProfile = ['行测','职测A','职测C'].includes(explicitExam)?explicitExam:/(?:职测|职业能力倾向测验|综合应用).*C类|联考C类.*职业能力倾向测验/.test(examText) ? '职测C' : /(?:职测|职业能力倾向测验).*A类|联考A类.*职业能力倾向测验/.test(examText) ? '职测A' : /国考|公务员|省考/.test(examText) ? '行测' : '待确认';
   const evidence = [], warnings = [];
   let candidate = '';
   const missing = !stem || /题目正在.*征集|题目暂缺|本题.*缺失/.test(stem);
@@ -112,7 +115,10 @@ export function classifyQuestion(q, { provided = false } = {}) {
     else if (sourceModule !== '资料分析' && /几|多少|最少|最多|至少|种/.test(ask) && quantityPoint(stem)) candidate = '数量关系';
     else if (/下列|以下|关于/.test(stem) && /正确|错误|属于|不属于|对应/.test(ask) && pointFor('常识判断',stem,ask,options)) candidate = '常识判断';
   }
-  let module = sourceModule || candidate;
+  const career = examProfile==='职测C'&&!missing?careerCCandidate({stem,material,originalModule:rawModule}):null;
+  if(career)candidate=career.module;
+  let module = career?.module || sourceModule || candidate;
+  if(rawModule==='数量分析'&&!['资料分析','数量关系'].includes(module))module='';
   // 源卷常识内政治题仍保存源模块，标准映射可拆政治理论。
   if (sourceModule === '常识判断' && candidate === '政治理论' && !provided && !q.classificationConfirmed) module = '政治理论';
   if (rawModule) evidence.push(`原模块：${rawModule}`);
@@ -120,9 +126,9 @@ export function classifyQuestion(q, { provided = false } = {}) {
   if(material)evidence.push('已结合关联材料文字；材料归属仍需核对');
   if(deductionAsk(ask)&&conditional(stem))evidence.push('条件命题＋必然推断设问');
   if(/根据.*定义/.test(stem)&&definitionCount(stem))evidence.push(`定义结构：${definitionCount(stem)}处定义表达`);
-  const conflict = !!(sourceModule && candidate && sourceModule !== candidate && !(sourceModule === '常识判断' && candidate === '政治理论'));
+  const conflict = !career && !!(sourceModule && candidate && sourceModule !== candidate && !(sourceModule === '常识判断' && candidate === '政治理论'));
   if (conflict) warnings.push('原模块与题面候选不同，保留原模块，请人工核对。');
-  let point = suppliedPoint || (missing || conflict ? '' : pointFor(module, stem, ask, options, material));
+  let point = suppliedPoint || (missing || conflict ? '' : career?.point || pointFor(module, stem, ask, options, material));
   point = normalizeQuestionPoint(point);
   if (q.classificationConfirmed) { module = normalizeQuestionModule(q.module) || q.module || ''; point = q.point || ''; }
   if (missing) warnings.push('题面缺失：不根据默认答案推断考点。');
@@ -130,7 +136,7 @@ export function classifyQuestion(q, { provided = false } = {}) {
   if (!point) warnings.push('细分考点证据不足，待核对；不使用默认标签补齐。');
   if (point === '图形推理') warnings.push('图形规律须结合原图确认，文字设问不能证明点线面或位置规律。');
   if (point === '类比推理') warnings.push('一级关系与二级辨析须核对选项，不能从短题干自动确认。');
-  if (examProfile === '职测C') warnings.push('当前证据来自职测A，C类独有题型待人工确认。');
+  if (examProfile === '职测C') {evidence.push('C类独立档案；原卷数量分析含数学运算与资料分析，综合分析保留独立分类');if(career)evidence.push('C类结构候选；科学推理为学习分类，原卷模块保留');warnings.push('C类候选仍需核对题面、共享材料与图示；不以历史答对确认掌握。');}
   return { ...topicIdentity({module,point}), module, point, originalModule:rawModule, originalPoint:rawPoint, examProfile,
     classification: { version:1, source:provided?'表格提供':rawModule?'原卷模块':'题面候选', candidateModule:candidate, evidence, reviewRequired:!q.classificationConfirmed, conflict, moduleConfidence:sourceModule&&!conflict?'来源明确':candidate&&!conflict?'候选':'待核对', pointConfidence:suppliedPoint?'提供值待核':point?'候选':'待核对', finePointPending:!point||['图形推理','类比推理'].includes(point) }, warnings };
 }

@@ -1,3 +1,4 @@
+import { CAREER_C_OUTLINE } from './career-c.mjs';
 import { validatePaperModules } from './paper-feedback.mjs';
 import { POINTS_BY_MODULE } from './import-legacy/parsers.mjs';
 import { CAUSES_BY_MODULE } from './pedagogy/causes.mjs';
@@ -7,7 +8,7 @@ export const EXAMS = [
   { id: 'career-a', label: '事业单位职测 A 类', fullScore: 150 },
   { id: 'career-c', label: '事业单位职测 C 类', fullScore: 150 },
 ];
-export const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '政治理论', '常识判断', '政治理论与常识', '综合分析', '整卷模考'];
+export const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '政治理论', '常识判断', '政治理论与常识', '科学推理', '数量分析', '综合分析', '整卷模考'];
 const FAMILIARITIES = ['unseen', 'repeat', 'mixed', 'unknown'];
 const BUDGETS = [['政治理论与常识', 17], ['言语理解', 28], ['判断推理', 32], ['资料分析', 25], ['数量关系', 3], ['机动检查', 5]];
 export const DEFAULT_PROFILE = {
@@ -17,10 +18,10 @@ export const DEFAULT_PROFILE = {
   baseline100: 50, baseline150: 85, baselineAccuracy: 70, baselineMinutes: 30,
   examSettings: Object.fromEntries(EXAMS.map(exam => [exam.id, {
     targetScore: exam.fullScore === 100 ? 70 : 120,
-    totalMinutes: exam.fullScore === 100 ? 120 : null,
+    totalMinutes: exam.id==='career-c'?CAREER_C_OUTLINE.minutes:exam.fullScore === 100 ? 120 : null,
     cardMinutes: 10,
-    template: '', examDate: '', source: '', version: 1,
-    budgets: BUDGETS.map(([module, minutes]) => ({ module, minutes: exam.fullScore === 100 ? minutes : 0 })),
+    template: exam.id==='career-c'?'职测C · 90分钟（按招聘公告核对）':'', examDate: '', source: exam.id==='career-c'?CAREER_C_OUTLINE.url:'', version: 1,
+    budgets: (exam.id==='career-c'?[['政治理论与常识',10],['言语理解',18],['数量分析',22],['判断推理',20],['综合分析',8],['机动检查',2]]:BUDGETS).map(([module, minutes]) => ({ module, minutes: exam.fullScore === 100||exam.id==='career-c' ? minutes : 0 })),
   }])),
   rules: Object.fromEntries(EXAMS.map(exam => [exam.id, { '资料分析': { count: 20, accuracy: 85, minutes: 25, version: 1 } }])),
 };

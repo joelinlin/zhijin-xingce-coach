@@ -1,3 +1,4 @@
+import { CAREER_C_GUIDES } from './career-c.mjs';
 import { topicDirectory, topicDetail, topicMatches } from './topic-library-view.mjs';
 import { TOPIC_REGISTRY, resolveTopic, topicQuestions } from './topic-system.mjs';
 import { EVIDENCE_LEARNING } from './evidence-learning.mjs';
@@ -9,7 +10,7 @@ import { indexFor, searchIndex } from './search-index.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label={topic:'知识要点',steps:'题型走查',formula:'公式与速算'};
-export const KNOWLEDGE_MODULES=['资料分析','判断推理','言语理解','数量关系','常识判断','政治理论','通用复盘','申论延伸'];
+export const KNOWLEDGE_MODULES=['资料分析','判断推理','言语理解','数量关系','常识判断','政治理论','科学推理','综合分析','通用复盘','申论延伸'];
 const plain=value=>typeof value==='string'?value:Array.isArray(value)?value.map(plain).join(' '):value&&typeof value==='object'?Object.values(value).map(plain).join(' '):'';
 function family(entry){
   const name=entry.section+' '+entry.title,context=entry.source+' '+name;
@@ -36,7 +37,7 @@ function family(entry){
 export const KNOWLEDGE_ENTRIES=[
   ...EVIDENCE_LEARNING,
   ...TOPIC_CATALOG.map(c=>({...c,kind:'topic'})),
-  ...REVIEW_GUIDES.map(g=>({id:'guide-'+g.id,module:g.module,title:g.title,section:'题型走查',source:'题型走查',kind:'steps',guide:g,lines:g.steps.map(s=>({title:s.title+'：'+s.ask,depth:0}))})),
+  ...[...REVIEW_GUIDES,...CAREER_C_GUIDES].map(g=>({id:'guide-'+g.id,module:g.module,title:g.title,section:'题型走查',source:'题型走查',kind:'steps',guide:g,lines:g.steps.map(s=>({title:s.title+'：'+s.ask,depth:0}))})),
   ...ZL_METHOD_CARDS.map(c=>({id:'method-'+c.key,module:'资料分析',title:c.point,section:c.chapter,source:'资料招式卡',kind:'formula',card:c,lines:[]}))
 ].map(entry=>({...entry,family:family(entry),search:plain(entry).toLocaleLowerCase()}));
 

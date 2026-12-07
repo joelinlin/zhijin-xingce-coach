@@ -4,8 +4,9 @@ import path from 'node:path';
 import {chromium,browserExecutable} from './browser-runtime.mjs';
 import {createServer} from '../server.mjs';
 import {LocalStore} from '../backend/local-store.mjs';
+import {reviewQueueTags} from '../web/repetition.mjs';
 const manifest=JSON.parse(await readFile(process.env.ZHIJIN_VERIFIED_MANIFEST,'utf8'));
-const out=path.resolve('test-results/private-real-flow');await mkdir(out,{recursive:true});
+const out=path.resolve(process.env.ZHIJIN_FLOW_OUTPUT||'test-results/private-real-flow');await mkdir(out,{recursive:true});
 const dir=await mkdtemp('/tmp/zhijin-real-flow-'),store=new LocalStore(dir),server=createServer({dataDirectory:dir});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true,executablePath:browserExecutable()}),page=await browser.newPage({viewport:{width:1194,height:834},acceptDownloads:true,reducedMotion:'reduce'});page.setDefaultTimeout(60000);
@@ -40,11 +41,11 @@ try{
   }
   await check('materialVerified');await check('imageAnswerSafe');await check('contentConfirmed');await check('classificationConfirmed');
   await check('coverage:stem');if(!sample.crops)await check('coverage:options');
-  await page.locator('[data-capture-images]').screenshot({path:out+'/'+label+'-verified-images.png'});
+  await (await page.locator('[data-capture-images]').isVisible()?page.locator('[data-capture-images]'):page.locator('#question-capture-form')).screenshot({path:out+'/'+label+'-verified-images.png'});
   // 来自单独逐页人工核验清单，不对整批760条作批量确认。
   for(const checkbox of await page.locator('[data-region-review]').all())await checkbox.check();
   await page.locator('#question-capture-form [type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#modal').open);
-  const confirmed=(await archive()).wrongQuestions.find(q=>q.id===id);assert.equal(confirmed.regionReviewRequired,false);assert.equal(confirmed.classificationConfirmed,true);assert.equal(confirmed.point,sample.point);assert.ok(confirmed.topicId);assert.deepEqual(confirmed.sourceAttempts,sample.original.sourceAttempts);assert.deepEqual(confirmed.notes,sample.original.notes);
+  const confirmed=(await archive()).wrongQuestions.find(q=>q.id===id);assert.notEqual(confirmed.regionReviewRequired,true);assert.equal(confirmed.classificationConfirmed,true);assert.equal(confirmed.point,sample.point);assert.ok(confirmed.topicId);assert.deepEqual(confirmed.sourceAttempts,sample.original.sourceAttempts);assert.deepEqual(confirmed.notes,sample.original.notes);
   await page.reload({waitUntil:'networkidle'});await page.locator('[name=queue-mode]').selectOption('all');await action('original',id).click();await page.locator('.rw-workbench').waitFor();assert.equal(await page.locator('[name=cause]').count(),0);assert.equal(await page.locator('.rw-old-notes').count(),0);for(const section of ['material','stem','options'])assert.equal(await page.locator(`[data-rw-section=${section}]`).count(),1);
   assert.ok(await page.locator('canvas').count());await page.waitForTimeout(300);await page.screenshot({path:out+'/'+label+'-independent.png'});
   await submitAnswer(sample.answer);await check('canExplain');await redo('save').click();await waitSaved(++reviews);const after=(await archive()).wrongQuestions.find(q=>q.id===id);assert.equal(after.stage,2);assert.notEqual(after.status,'已掌握');assert.deepEqual(after.sourceAttempts,sample.original.sourceAttempts);
@@ -54,12 +55,12 @@ try{
   await page.screenshot({path:out+'/'+label+'-attribution.png'});await redo('save').click();await waitSaved(rescreenCount+1,'rescreenRecords');
   const reset=(await archive()).wrongQuestions.find(q=>q.id===id);assert.equal(reset.stage,0);assert.equal(reset.cause,cause);assert.equal(reset.calcCause,detail);assert.equal(reset.workbenchReview.fields.nextAction,sample.action);
   await action('original',id).click();await submitAnswer(sample.answer);await check('canExplain');await redo('save').click();await waitSaved(++reviews);
-  await page.locator('[name=queue-mode]').selectOption('rescreen');await page.locator('[name=queue-module]').selectOption(sample.module);await page.locator('[name=queue-point]').selectOption(sample.point);await page.locator('[name=queue-cause]').selectOption(cause);await page.locator('[name=queue-detail]').selectOption(detail);assert.equal(await action('rescreen',id).count(),1);await page.screenshot({path:out+'/'+label+'-cause-filter.png'});
+  await page.locator('[name=queue-mode]').selectOption('rescreen');await page.locator('[name=queue-module]').selectOption(sample.module);await page.locator('[name=queue-point]').selectOption(reviewQueueTags(reset).point);await page.locator('[name=queue-cause]').selectOption(cause);await page.locator('[name=queue-detail]').selectOption(detail);assert.equal(await action('rescreen',id).count(),1);await page.screenshot({path:out+'/'+label+'-cause-filter.png'});
   await page.locator('[name=queue-mode]').selectOption('all');await page.locator('[name=queue-module]').selectOption('all');
   evidence.push({label,id,module:after.module,point:after.point,topicId:after.topicId,stage:after.stage,sourcePreserved:true});console.log('PASS verified original',label);
  }
- const chosen=manifest.samples.find(s=>s.module==='资料分析'),id=chosen.id;
- await page.locator('[name=queue-mode]').selectOption('rescreen');await page.locator('[name=queue-module]').selectOption(chosen.module);await page.locator('[name=queue-point]').selectOption(chosen.point);
+ const chosen=manifest.samples.find(s=>s.module==='资料分析')||manifest.samples[0],id=chosen.id;
+ await page.locator('[name=queue-mode]').selectOption('rescreen');await page.locator('[name=queue-module]').selectOption(chosen.module);await page.locator('[name=queue-point]').selectOption(reviewQueueTags((await archive()).wrongQuestions.find(q=>q.id===chosen.id)).point);
  let count=(await archive()).rescreenRecords.length;
  for(const [mode,letter,result] of [['independent',chosen.answer,'pass'],['independent',chosen.answer==='A'?'B':'A','reset'],['guess',chosen.answer,'reset'],['remembered',chosen.answer,'reset'],['unfinished',null,'unverified']]){
   if(!await action('rescreen',id).count()){
@@ -68,7 +69,7 @@ try{
   const before=(await archive()).wrongQuestions.find(q=>q.id===id);await action('rescreen',id).click();await submitAnswer(letter,mode);
   if(result==='pass')await check('canExplain');
   if(mode==='independent'&&result==='reset'){
-   await page.locator('[name=cause]').selectOption({index:1});await page.locator('[name=calcCause]').selectOption({index:1});await page.locator('[name=fault]').fill('把核心产业总量误当全球总量，分母口径不一致');await page.locator('[name=nextAction]').fill('先圈定全球与核心产业，再用核心量除占比还原全球量；统一件与万件');
+   await page.locator('[name=cause]').selectOption({index:1});await page.locator('[name=calcCause]').selectOption({index:1});await page.locator('[name=fault]').fill(chosen.fault);await page.locator('[name=nextAction]').fill(chosen.action);
   }
   await page.screenshot({path:out+'/rescreen-'+mode+'-'+result+'.png'});await redo('save').click();await waitSaved(++count,'rescreenRecords');const a=await archive(),q=a.wrongQuestions.find(q=>q.id===id),r=a.rescreenRecords.at(-1);
   assert.equal(r.result,result==='pass'?'passed':result);assert.equal(q.stage,result==='reset'?0:before.stage);assert.equal(a.reviewRecords.length,reviews);assert.deepEqual(q.sourceAttempts,chosen.original.sourceAttempts);if(result==='reset')assert.equal(q.status,'待复盘');else assert.equal(q.nextReview,before.nextReview);

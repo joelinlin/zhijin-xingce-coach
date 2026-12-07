@@ -11,7 +11,7 @@ import { resolveQuestionContent, materialLikely, plainText } from './question-co
 // N-3 截图侧：复用 question-layout.mjs 的无 DOM 纯函数做整页多题切题与代码层答案检测。
 import { splitScreenshotQuestions, scanAnswerMarkers } from './question-layout.mjs';
 
-const modules = ['', '资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论'];
+const modules = ['', '资料分析', '判断推理', '言语理解', '数量关系', '常识判断', '政治理论', '科学推理', '综合分析'];
 // N-3 降级分级：S1 同页矩形 / S2 跨页拼接 / S3 整页兜底，必须在核对界面显性展示。
 const DEGRADE_LABEL = { S1: '同页矩形裁切', S2: '跨页拼接裁切', S3: '整页兜底，请手动框选' };
 const degradeHint = q => q.degrade ? `降级 ${q.degrade} · ${DEGRADE_LABEL[q.degrade] || '请手动核对'}` : '';
