@@ -6,7 +6,7 @@ import {KNOWLEDGE_ENTRIES} from '../web/method-knowledge.mjs';
 import {reviewCauseOptions} from '../web/redo-workbench.mjs';
 
 test('登记考点ID唯一，别名统一而自定义与未知考点不强归',()=>{
- assert.equal(TOPIC_REGISTRY.length,186);assert.equal(new Set(TOPIC_REGISTRY.map(t=>t.id)).size,186);
+ assert.equal(TOPIC_REGISTRY.length,187);assert.equal(new Set(TOPIC_REGISTRY.map(t=>t.id)).size,187);
  assert.equal(topicIdentity({module:'资料',point:'基期平均数'}).topicId,resolveTopic('资料分析','基期平均数').id);
  assert.equal(topicIdentity({module:'资料分析',point:'我的自定义'}).topicId,'');
 });

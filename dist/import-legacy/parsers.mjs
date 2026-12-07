@@ -14,7 +14,8 @@ const MODULES = ["资料分析", "判断推理", "言语理解", "数量关系",
 const MODULE_ALIAS = {
   "言语理解与表达": "言语理解",
   "言语表达与理解": "言语理解",
-  "政治理论": "政治理论"
+  "政治理论": "政治理论",
+  "常识应用": "常识判断"
 };
 function normalizeModule(m) {
   const s = String(m == null ? "" : m).trim();
@@ -837,8 +838,8 @@ function splitQuestionsFromText(text) {
 /* ================= V1.2.1 粉笔 PDF 解析 ================= */
 
 /* 粉笔格式探测：重排后的行中「正确答案： X」锚点 ≥2 行 */
-const FENBI_ANCHOR_RE = /正确答案\s*[：:]\s*([A-DＡ-Ｄ])/;
-const FENBI_MY_RE = /你的答案\s*[：:]\s*([A-DＡ-Ｄ]|未作答|未答|未选择|空白|[—-]|)\s*$/;
+const FENBI_ANCHOR_RE = /正确答案\s*[：:]\s*([A-DＡ-Ｄ]{1,4}|正确|错误)/;
+const FENBI_MY_RE = /你的答案\s*[：:]\s*([A-DＡ-Ｄ]{1,4}|正确|错误|未作答|未答|未选择|空白|[—-]|)\s*$/;
 function detectFenbiFormat(lines) {
   const arr = Array.isArray(lines) ? lines : String(lines || "").split(/\r?\n/);
   let n = 0;
@@ -847,7 +848,7 @@ function detectFenbiFormat(lines) {
 }
 
 /* 章节头：开头是康熙部首字符（⼀=U+2E80 等）或普通数字/汉字序号 */
-const FENBI_CHAPTER_RE = /^\s*[\u2e80-\u2fdf0-9一二三四五六七八九十]+[．.、]?\s*(常识判断|言语理解与表达|言语表达与理解|言语理解|数量关系|判断推理|资料分析|政治理论|数量分析|科学推理|综合分析)/;
+const FENBI_CHAPTER_RE = /^\s*[\u2e80-\u2fdf0-9一二三四五六七八九十]+[．.、]?\s*(常识判断|常识应用|言语理解与表达|言语表达与理解|言语理解|数量关系|判断推理|资料分析|政治理论|数量分析|科学推理|综合分析)/;
 /* V3.7.0 政治理论升为独立模块（海南事业单位联考 C 类职测）：删除 "政治理论":"常识判断" 强行并入。 */
 const FENBI_CHAPTER_MAP = { "言语理解与表达": "言语理解", "言语表达与理解": "言语理解" };
 /* V1.4.3 章节头强化识别：兼容无序号（"言语理解与表达"）、"第X部分/章/节"前缀、括注（共25题）。
@@ -855,7 +856,7 @@ const FENBI_CHAPTER_MAP = { "言语理解与表达": "言语理解", "言语表�
    "第X部分 言语理解与表达"这类表头整章漏匹配，curModule 停留在上一章把整章言语判成常识。 */
 const FENBI_CHAPTER_STRICT_RE = new RegExp(
   "^(?:(?:[\u2e80-\u2fdf0-9一二三四五六七八九十]{1,4}[．.、：:]?\\s*)?(?:第.{1,4}(?:部分|章|节)[．.、：:]?\\s*)?)?" +
-  "(常识判断|言语理解与表达|言语表达与理解|言语理解|数量关系|判断推理|资料分析|政治理论|数量分析|科学推理|综合分析)$");
+  "(常识判断|常识应用|言语理解与表达|言语表达与理解|言语理解|数量关系|判断推理|资料分析|政治理论|数量分析|科学推理|综合分析)$");
 /* V3.5.0 康熙部首/CJK部首补充区归一化：Padolini32 生成 PDF 的文本层把部分汉字编码为
    部首变体（实测第十五季海南卷：「⾔语」「类⽐」「若⼲」「题⽬」），章节名整串失配 → 全卷模块漂移。
    康熙部首区(U+2F00-2FD5) NFKC 自带兼容分解；补充区(U+2E80-2EFF) 不分解，用小表映射。 */
@@ -867,7 +868,7 @@ function normalizeKangxi(s) {
    此前该行因康熙部首+字间空格漏识别，整行落进材料区经 curMaterialText 继承污染整章。 */
 const FENBI_CHAPTER_INTRO_RE = new RegExp(
   "^[\u2e80-\u2fdf0-9一二三四五六七八九十]{0,4}[．.、：:]?" +
-  "(常识判断|言语理解与表达|言语表达与理解|言语理解|数量关系|判断推理|资料分析|政治理论|数量分析|科学推理|综合分析)[：:]?" +
+  "(常识判断|常识应用|言语理解与表达|言语表达与理解|言语理解|数量关系|判断推理|资料分析|政治理论|数量分析|科学推理|综合分析)[：:]?" +
   "(本部分包括|在这部分试题中|根据题目要求|所给出的图|根据所给材料)");
 function isFenbiChapterLine(l) {
   const t0 = normalizeKangxi(String(l == null ? "" : l)).replace(/（[^）]*）|\([^)]*\)/g, "").replace(/[\u3000\t]/g, " ").trim();
@@ -1329,7 +1330,7 @@ function parseGenericStructured(lines, opts) {
   for (let i = 0; i < src.length; i++) {
     const l = String(src[i] == null ? "" : src[i]).replace(/[\u3000\t]/g, " ").trim();
     if (!l) { if (fromPdf) pg++; continue; }
-    if (isJunkLine(l)) continue;
+    if (isJunkLine(l) || isFenbiChapterLine(l)) continue;
     rows.push({ t: l, pg: pg });
   }
   const n = rows.length;
@@ -1343,6 +1344,19 @@ function parseGenericStructured(lines, opts) {
     const q = genericMatchQno(t);
     kind.push(q ? "QNO" : "CONT");
     if (q) rows[i].qno = q;
+  }
+  // 数字开头题干可能与题号粘连（如“70.4人…”）。仅在前后连续题号及选项结构共同支持时补回，不能把材料小数普遍当题号。
+  for (let i = 1; i < n; i++) {
+    if (kind[i] !== "CONT" || kind[i - 1] !== "OPT") continue;
+    const m = rows[i].t.match(/^\s*(\d{1,3})[．.、](?=\d)/);
+    if (!m) continue;
+    let prev = i - 1, next = i + 1, first = i + 1;
+    while (prev >= 0 && kind[prev] !== "QNO") prev--;
+    while (next < n && kind[next] !== "QNO") next++;
+    while (first < n && kind[first] === "CONT") first++;
+    if (prev >= 0 && next < n && Number(rows[prev].qno) + 1 === Number(m[1]) && Number(m[1]) + 1 === Number(rows[next].qno) && kind[first] === "OPT") {
+      kind[i] = "QNO"; rows[i].qno = m[1];
+    }
   }
   /* ---- 3. 校正：QNO 候选后若下一个 QNO/OPT 不是 OPT → 降级 CONT ---- */
   for (let i = 0; i < n; i++) {

@@ -59,7 +59,9 @@ try{
   await page.locator('[name=queue-mode]').selectOption('all');await page.locator('[name=queue-module]').selectOption('all');
   evidence.push({label,id,module:after.module,point:after.point,topicId:after.topicId,stage:after.stage,sourcePreserved:true});console.log('PASS verified original',label);
  }
- const chosen=manifest.samples.find(s=>s.id===manifest.rescreenSampleId)||manifest.samples.find(s=>s.module==='资料分析')||manifest.samples[0],id=chosen.id;
+ const targets=manifest.rescreenAll?manifest.samples:[manifest.samples.find(s=>s.id===manifest.rescreenSampleId)||manifest.samples.find(s=>s.module==='资料分析')||manifest.samples[0]];
+ for(const chosen of targets){const id=chosen.id;
+ await page.locator('[name=queue-module]').selectOption('all');
  await page.locator('[name=queue-mode]').selectOption('rescreen');await page.locator('[name=queue-module]').selectOption(chosen.module);await page.locator('[name=queue-point]').selectOption(reviewQueueTags((await archive()).wrongQuestions.find(q=>q.id===chosen.id)).point);
  let count=(await archive()).rescreenRecords.length;
  for(const [mode,letter,result] of [['independent',chosen.answer,'pass'],['independent',chosen.answer==='A'?'B':'A','reset'],['guess',chosen.answer,'reset'],['remembered',chosen.answer,'reset'],['unfinished',null,'unverified']]){
@@ -71,9 +73,10 @@ try{
   if(mode==='independent'&&result==='reset'){
    await page.locator('[name=cause]').selectOption({index:1});await page.locator('[name=calcCause]').selectOption({index:1});await page.locator('[name=fault]').fill(chosen.fault);await page.locator('[name=nextAction]').fill(chosen.action);
   }
-  await page.screenshot({path:out+'/rescreen-'+mode+'-'+result+'.png'});await redo('save').click();await waitSaved(++count,'rescreenRecords');const a=await archive(),q=a.wrongQuestions.find(q=>q.id===id),r=a.rescreenRecords.at(-1);
+  await page.screenshot({path:out+'/'+chosen.label+'-rescreen-'+mode+'-'+result+'.png'});await redo('save').click();await waitSaved(++count,'rescreenRecords');const a=await archive(),q=a.wrongQuestions.find(q=>q.id===id),r=a.rescreenRecords.at(-1);
   assert.equal(r.result,result==='pass'?'passed':result);assert.equal(q.stage,result==='reset'?0:before.stage);assert.equal(a.reviewRecords.length,reviews);assert.deepEqual(q.sourceAttempts,chosen.original.sourceAttempts);if(result==='reset')assert.equal(q.status,'待复盘');else assert.equal(q.nextReview,before.nextReview);
-  await page.reload({waitUntil:'networkidle'});assert.deepEqual((await archive()).rescreenRecords.at(-1),r);await page.locator('[name=queue-mode]').selectOption('rescreen');evidence.push({mode,result,stage:q.stage,reviewId:r.id});
+  await page.reload({waitUntil:'networkidle'});assert.deepEqual((await archive()).rescreenRecords.at(-1),r);await page.locator('[name=queue-mode]').selectOption('rescreen');evidence.push({label:chosen.label,mode,result,stage:q.stage,reviewId:r.id});
+ }
  }
  for(const viewport of [{width:1440,height:900},{width:1194,height:834},{width:390,height:844}]){await page.setViewportSize(viewport);await page.goto(url+'/#practice',{waitUntil:'networkidle'});await page.evaluate(()=>scrollTo(0,0));const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,nodes:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>({tag:e.tagName,cls:e.className,width:e.getBoundingClientRect().width,text:e.textContent.slice(0,100)})).slice(0,15)}));assert.ok(overflow.scroll<=overflow.width+1,JSON.stringify(overflow));await page.screenshot({path:out+'/layout-'+viewport.width+'.png'});}
  const syncEvidence={meta:await page.evaluate(()=>JSON.parse(localStorage.getItem('zhijin.sync.v1'))),local:await page.evaluate(()=>JSON.parse(localStorage.getItem('zhijin.study.v1'))),remote:await store.get('local-user','state'),label:await page.locator('#sync-indicator').innerText()};await writeFile(out+'/sync-evidence.json',JSON.stringify(syncEvidence,null,2));assert.doesNotMatch(syncEvidence.label,/冲突|其他设备/);assert.deepEqual(syncEvidence.local,syncEvidence.remote.state);

@@ -1,3 +1,4 @@
+import { responseType } from './question-response.mjs';
 /** 题库里的原文可能是字符串、分行数组或键值对；统一摊平成可显示的文本。 */
 export const plainText = value => typeof value === 'string' ? value.trim()
   : Array.isArray(value) ? value.map(plainText).filter(Boolean).join('\n')
@@ -36,9 +37,9 @@ export function resolveQuestionContent(raw, question) {
   if (materialRequired && !materialAvailable) missing.push(ref && !shared ? '关联材料未找到，请重新选择或补充材料' : '缺少本题需要的材料文字或材料图');
   if (materialRequired && (q.materialMismatch === true || q.materialSuspect === true)) missing.push('材料归属有疑点，请对照原题核对');
   if (!stemAvailable) missing.push('缺少完整题干文字或题干图');
-  const options = [...'ABCD'].map((letter, index) => {
+  const options = [...(responseType(q)==='boolean'?'AB':'ABCD')].map((letter, index) => {
     const ids = unique([q.optionImageIds?.[letter], q.optionImageIds?.[index], ...imageValues(q.optionExtraImageIds?.[letter])]);
-    const value = plainText(q.options?.[index] ?? q.options?.[letter] ?? q.optionTexts?.[letter]).replace(new RegExp(`^${letter}[.．、：:\\s]+`), '');
+    const value = plainText(q.options?.[index] || q.options?.[letter] || q.optionTexts?.[letter] || (responseType(q)==='boolean'?['正确','错误'][index]:'')).replace(new RegExp(`^${letter}[.．、：:\\s]+`), '');
     const available = meaningful(value) || safe && ids.some(exists) || fullOptions;
     if (!available && q.responseType !== 'number') missing.push(`缺少选项 ${letter} 的文字或图片`);
     return { letter, text: value, imageIds: ids, available, inWholeImage: !meaningful(value) && !ids.some(exists) && fullOptions };

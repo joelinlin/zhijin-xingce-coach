@@ -1,3 +1,4 @@
+import { examIdentity } from './exam-profiles.mjs';
 import { careerCCandidate } from './career-c.mjs';
 import { topicIdentity } from './topic-system.mjs';
 // 分类只给候选；原卷模块、人工标签和作答/归因记录分开保存。
@@ -57,6 +58,7 @@ function dataPoint(stem, material) {
   return '';
 }
 function quantityPoint(stem) {
+  if(/^(?:-?\d+(?:\.\d+)?[,，、]){3,}.*[（(][\s?？]*[）)]/.test(stem))return '数字推理（递推/差分/分组）';
   return find(stem, [
     [/工程|工效|效率|修路|合作.*完成|单独.*完成|完成.*天/, '工程问题'],
     [/利润|售价|定价|进价|折扣|折促销|打.*折|每年.*(?:支出|收入)/, '经济利润'],
@@ -101,9 +103,7 @@ export function classifyQuestion(q, { provided = false } = {}) {
   const rawModule = q.originalModule || (provided || q.classificationConfirmed ? q.module : '') || '';
   const rawPoint = q.originalPoint || (provided || q.classificationConfirmed ? q.point : '') || '';
   const sourceModule = normalizeQuestionModule(rawModule), suppliedPoint = normalizeQuestionPoint(rawPoint);
-  const explicitExam=q.examProfile||({'career-c':'职测C','career-a':'职测A',national:'行测',hainan:'行测'}[q.examId||q.exam])||'';
-  const examText = clean(explicitExam || q.paper);
-  const examProfile = ['行测','职测A','职测C'].includes(explicitExam)?explicitExam:/(?:职测|职业能力倾向测验|综合应用).*C类|联考C类.*职业能力倾向测验/.test(examText) ? '职测C' : /(?:职测|职业能力倾向测验).*A类|联考A类.*职业能力倾向测验/.test(examText) ? '职测A' : /国考|公务员|省考/.test(examText) ? '行测' : '待确认';
+  const {examId,examProfile}=examIdentity(q);
   const evidence = [], warnings = [];
   let candidate = '';
   const missing = !stem || /题目正在.*征集|题目暂缺|本题.*缺失/.test(stem);
@@ -115,7 +115,7 @@ export function classifyQuestion(q, { provided = false } = {}) {
     else if (sourceModule !== '资料分析' && /几|多少|最少|最多|至少|种/.test(ask) && quantityPoint(stem)) candidate = '数量关系';
     else if (/下列|以下|关于/.test(stem) && /正确|错误|属于|不属于|对应/.test(ask) && pointFor('常识判断',stem,ask,options)) candidate = '常识判断';
   }
-  const career = examProfile==='职测C'&&!missing?careerCCandidate({stem,material,originalModule:rawModule}):null;
+  const career = (examProfile==='职测C'||examProfile==='广东省考'&&['判断推理','科学推理'].includes(rawModule))&&!missing?careerCCandidate({stem,material,originalModule:rawModule}):null;
   if(career)candidate=career.module;
   let module = career?.module || sourceModule || candidate;
   if(rawModule==='数量分析'&&!['资料分析','数量关系'].includes(module))module='';
@@ -137,7 +137,7 @@ export function classifyQuestion(q, { provided = false } = {}) {
   if (point === '图形推理') warnings.push('图形规律须结合原图确认，文字设问不能证明点线面或位置规律。');
   if (point === '类比推理') warnings.push('一级关系与二级辨析须核对选项，不能从短题干自动确认。');
   if (examProfile === '职测C') {evidence.push('C类独立档案；原卷数量分析含数学运算与资料分析，综合分析保留独立分类');if(career)evidence.push('C类结构候选；科学推理为学习分类，原卷模块保留');warnings.push('C类候选仍需核对题面、共享材料与图示；不以历史答对确认掌握。');}
-  return { ...topicIdentity({module,point}), module, point, originalModule:rawModule, originalPoint:rawPoint, examProfile,
+  return { ...topicIdentity({module,point}), module, point, originalModule:rawModule, originalPoint:rawPoint, examProfile, examId,
     classification: { version:1, source:provided?'表格提供':rawModule?'原卷模块':'题面候选', candidateModule:candidate, evidence, reviewRequired:!q.classificationConfirmed, conflict, moduleConfidence:sourceModule&&!conflict?'来源明确':candidate&&!conflict?'候选':'待核对', pointConfidence:suppliedPoint?'提供值待核':point?'候选':'待核对', finePointPending:!point||['图形推理','类比推理'].includes(point) }, warnings };
 }
 export function confirmQuestionClassification(q, module, point) {

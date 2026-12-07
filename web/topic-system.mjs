@@ -1,10 +1,12 @@
+import { EXAM_SCOPES, examScope } from './exam-profiles.mjs';
+export { examScope };
 import { topicGroupsForModule } from './module-topics.mjs';
 import { normalizeQuestionModule, normalizeQuestionPoint } from './question-vocabulary.mjs';
 import { topicGuideFor } from './topic-review-steps.mjs';
 import { ZL_METHOD_CARDS } from './pedagogy/lib-ziliao.mjs';
 
 export const TOPIC_MODULES=['资料分析','判断推理','言语理解','数量关系','常识判断','政治理论','科学推理','综合分析'];
-export const TOPIC_EXAMS=['行测','职测A','职测C'];
+export const TOPIC_EXAMS=EXAM_SCOPES;
 const names={'资料分析':'data','判断推理':'reasoning','言语理解':'language','数量关系':'quantity','常识判断':'general','政治理论':'politics','科学推理':'science','综合分析':'synthesis'};
 // 固定规范名派生ID，不依赖目录顺序；改显示名时保留此规范名并追加别名。
 const hash=text=>{let n=2166136261;for(const ch of text){n^=ch.codePointAt(0);n=Math.imul(n,16777619)}return (n>>>0).toString(36)};
@@ -18,7 +20,6 @@ export function resolveTopic(module,point,id='') {
  return TOPIC_REGISTRY.find(t=>t.module===mod&&t.title===title)||null;
 }
 export function topicIdentity(q) {const node=resolveTopic(q.module,q.point||q.topic);return {topicId:node?.id||'',topicSchema:1};}
-export function examScope(q) {return q.examId==='career-a'||q.exam==='career-a'||q.examProfile==='职测A'?'职测A':q.examId==='career-c'||q.exam==='career-c'||q.examProfile==='职测C'?'职测C':['national','hainan'].includes(q.examId||q.exam)||q.examProfile==='行测'?'行测':'待确认';}
 const ratio={
  '识别与比重计算':{signal:'同一时期问部分占总体，先确认分母覆盖该部分。',formula:'比重=部分÷总体；结果转百分数。',boundary:'所求是某部分的占比，不是部分比总体多多少，也不是跨时期占比变化。'},
  '比重差':{signal:'同一时期，两个类别的占比相差多少个百分点。',formula:'同分母：(部分甲−部分乙)÷总体；不同分母分别求比重再作差。',boundary:'同年不同主体的差，不套两期比重公式；百分比差通常以百分点表达。'},

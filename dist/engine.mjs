@@ -1,13 +1,8 @@
-import { CAREER_C_OUTLINE } from './career-c.mjs';
+import { EXAM_PROFILES } from './exam-profiles.mjs';
 import { validatePaperModules } from './paper-feedback.mjs';
 import { POINTS_BY_MODULE } from './import-legacy/parsers.mjs';
 import { CAUSES_BY_MODULE } from './pedagogy/causes.mjs';
-export const EXAMS = [
-  { id: 'hainan', label: '海南省考', fullScore: 100 },
-  { id: 'national', label: '国家公务员考试', fullScore: 100 },
-  { id: 'career-a', label: '事业单位职测 A 类', fullScore: 150 },
-  { id: 'career-c', label: '事业单位职测 C 类', fullScore: 150 },
-];
+export const EXAMS = EXAM_PROFILES;
 export const MODULES = ['资料分析', '判断推理', '言语理解', '数量关系', '政治理论', '常识判断', '政治理论与常识', '科学推理', '数量分析', '综合分析', '整卷模考'];
 const FAMILIARITIES = ['unseen', 'repeat', 'mixed', 'unknown'];
 const BUDGETS = [['政治理论与常识', 17], ['言语理解', 28], ['判断推理', 32], ['资料分析', 25], ['数量关系', 3], ['机动检查', 5]];
@@ -18,10 +13,10 @@ export const DEFAULT_PROFILE = {
   baseline100: 50, baseline150: 85, baselineAccuracy: 70, baselineMinutes: 30,
   examSettings: Object.fromEntries(EXAMS.map(exam => [exam.id, {
     targetScore: exam.fullScore === 100 ? 70 : 120,
-    totalMinutes: exam.id==='career-c'?CAREER_C_OUTLINE.minutes:exam.fullScore === 100 ? 120 : null,
+    totalMinutes: exam.minutes,
     cardMinutes: 10,
-    template: exam.id==='career-c'?'职测C · 90分钟（按招聘公告核对）':'', examDate: '', source: exam.id==='career-c'?CAREER_C_OUTLINE.url:'', version: 1,
-    budgets: (exam.id==='career-c'?[['政治理论与常识',10],['言语理解',18],['数量分析',22],['判断推理',20],['综合分析',8],['机动检查',2]]:BUDGETS).map(([module, minutes]) => ({ module, minutes: exam.fullScore === 100||exam.id==='career-c' ? minutes : 0 })),
+    template: exam.id==='career-c'?'职测C · 90分钟（按招聘公告核对）':'', examDate: '', source: exam.source, version: 1,
+    budgets: (exam.id==='career-c'?[['政治理论与常识',10],['言语理解',18],['数量分析',22],['判断推理',20],['综合分析',8],['机动检查',2]]:exam.minutes===90?[['政治理论与常识',10],['言语理解',18],['判断推理',22],['资料分析',20],['数量关系',5],['机动检查',5]]:BUDGETS).map(([module, minutes]) => ({ module, minutes })),
   }])),
   rules: Object.fromEntries(EXAMS.map(exam => [exam.id, { '资料分析': { count: 20, accuracy: 85, minutes: 25, version: 1 } }])),
 };
@@ -153,6 +148,7 @@ export function validateProfile(profile, { legacy = false } = {}) {
   if (!isObject(profile.examSettings)) errors.push('考试档案必须是对象');
   else for (const exam of EXAMS) {
     const setting = profile.examSettings[exam.id];
+    if (setting === undefined && exam.addedIn) continue;
     if (!isObject(setting)) { errors.push(`${exam.label} 缺少独立考试档案`); continue; }
     if (!positive(setting.targetScore) || setting.targetScore > exam.fullScore) errors.push(`${exam.label} 目标分数超出范围`);
     if (setting.totalMinutes !== null && !positive(setting.totalMinutes)) errors.push(`${exam.label} 总时限必须大于零或待确认`);
@@ -172,6 +168,7 @@ export function validateProfile(profile, { legacy = false } = {}) {
   if (!isObject(profile.rules)) errors.push('专项规则必须是对象');
   else for (const exam of EXAMS) {
     const rules = profile.rules[exam.id];
+    if (rules === undefined && exam.addedIn) continue;
     if (!isObject(rules)) { errors.push(`${exam.label} 专项规则必须是对象`); continue; }
     for (const [module, rule] of Object.entries(rules))
       if (!MODULES.includes(module) || module === '整卷模考' || (rule !== null && !validRule(rule))) errors.push(`${exam.label} ${module} 专项规则的题量、正确率、用时或版本无效`);
@@ -293,7 +290,7 @@ export function migrateState(data) {
   const state = structuredClone(data);
   // 新增字段的默认值对 v1/v2 一律兜底：老 v2 备份可能早于这些字段诞生，缺失时直接读写会崩。
   const defaults = { historyRemoved: state.historyRemoved ?? {}, verified: state.verified ?? {}, completed: state.completed ?? {}, reviews: state.reviews ?? [], reviewDrafts: state.reviewDrafts ?? {} };
-  if (state.version === 2) return { ...state, ...defaults };
+  if (state.version === 2) return { ...state, ...defaults, profile:{...state.profile,examSettings:{...structuredClone(DEFAULT_PROFILE.examSettings),...state.profile?.examSettings},rules:{...structuredClone(DEFAULT_PROFILE.rules),...state.profile?.rules}} };
   const old = state.profile || {}, profile = { ...structuredClone(DEFAULT_PROFILE), ...old };
   profile.examSettings = Object.fromEntries(EXAMS.map(exam => [exam.id, {
     ...structuredClone(DEFAULT_PROFILE.examSettings[exam.id]),

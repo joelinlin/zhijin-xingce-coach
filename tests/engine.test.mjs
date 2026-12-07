@@ -284,10 +284,10 @@ test('整卷验收同时检查答题预算、真实涂卡和总限时，不筛�
 });
 
 test('职测A/C独立配置目标与时限，未确认不能套用110分钟方案', () => {
-  assert.equal(profile.examSettings['career-a'].totalMinutes, null);
+  assert.equal(profile.examSettings['career-a'].totalMinutes, 90);
   assert.equal(profile.examSettings['career-a'].targetScore, 120);
   assert.equal(profile.examSettings['career-a'].budgets.length, 6);
-  assert.equal(profile.examSettings['career-a'].budgets.reduce((sum, item) => sum + item.minutes, 0), 0);
+  assert.equal(profile.examSettings['career-a'].budgets.reduce((sum, item) => sum + item.minutes, 0), 80);
   assert.equal(paperResult([], profile, 'career-a').configured, false);
   const configured = structuredClone(profile);
   Object.assign(configured.examSettings['career-a'], { template: '职测测试卷', totalMinutes: 90, cardMinutes: 5 });

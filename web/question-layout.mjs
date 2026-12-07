@@ -9,7 +9,7 @@ export const answerLine=s=>{
  const m=String(s||'').trim().match(new RegExp(`^(?:${ANSWER_MARKS})\\s*[:：]?\\s*([\\s\\S]*)$`));
  if(!m)return false;
  const rest=String(m[1]||'').trim();
- return rest===''||/^[A-D]$/.test(rest)||/^[A-D]\s*[．.、]?$/.test(rest);
+ return rest===''||/^(?:[A-D]{1,4}|正确|错误|√|×)\s*[．.、]?$/.test(rest);
 };
 // N-3 边界层：粉笔页脚行识别（对齐旧版 captureIsFooterRow）。页脚是页面硬边界，
 // 题底若无答案标记行必须止于页脚之前（旧版 V4.0.7 实测缺陷在新版重现）。

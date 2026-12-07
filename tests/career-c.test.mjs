@@ -10,7 +10,7 @@ import { getReviewQueue } from '../web/repetition.mjs';
 import { reviewInsights, reviewExportRows } from '../web/review-insights.mjs';
 const classify=(stem,originalModule,material='')=>classifyQuestion({stem,originalModule,material,examProfile:'职测C'});
 test('C档案独立90分钟150分，预算不重复计算数学/资料，A时限仍待确认',()=>{
- const c=DEFAULT_PROFILE.examSettings['career-c'];assert.equal(c.totalMinutes,90);assert.equal(CAREER_C_OUTLINE.fullScore,150);assert.equal(c.budgets.reduce((n,b)=>n+b.minutes,0)+c.cardMinutes,90);assert.equal(DEFAULT_PROFILE.examSettings['career-a'].totalMinutes,null);
+ const c=DEFAULT_PROFILE.examSettings['career-c'];assert.equal(c.totalMinutes,90);assert.equal(CAREER_C_OUTLINE.fullScore,150);assert.equal(c.budgets.reduce((n,b)=>n+b.minutes,0)+c.cardMinutes,90);assert.equal(DEFAULT_PROFILE.examSettings['career-a'].totalMinutes,90);
 });
 test('C综合章节说明不冒充实验材料；题问优先区分目的、顺序与控制',()=>{
  const q=classify('至少需要多少天才能完成安排？','综合分析','本部分包括数学方法、策略制定、资料分析和实验设计四种类型的内容。');assert.equal(q.point,'边界构造与极值');assert.equal(q.originalModule,'综合分析');
@@ -25,7 +25,7 @@ test('科学名词不把常识或定义题变成科学推理，人工确认分�
 });
 test('文本和表格C考试身份统一，可核考点ID进入16条新流程且保留旧资源',()=>{
  const q=parseQuestionSource('考试档案,模块,题干,选项A,选项B,选项C,选项D\n职测C,综合分析,实验步骤的目的是？,甲,乙,丙,丁')[0];assert.equal(q.examProfile,'职测C');assert.ok(q.topicId);assert.equal(q.originalModule,'综合分析');assert.equal(classifyQuestion({examId:'career-c',stem:'实验步骤的目的是？',originalModule:'综合分析'}).examProfile,'职测C');
- assert.equal(CAREER_C_GUIDES.length,16);assert.equal(TOPIC_REGISTRY.length,186);for(const g of CAREER_C_GUIDES){const plan=topicPlan(g.module,g.title);assert.ok(plan);assert.equal(plan.steps.length,4);assert.equal(new Set(plan.causes.map(c=>c.category)).size,4);assert.match(plan.transferStandard,/未看过/);assert.ok(KNOWLEDGE_ENTRIES.some(e=>e.title===g.title));}
+ assert.equal(CAREER_C_GUIDES.length,16);assert.equal(TOPIC_REGISTRY.length,187);for(const g of CAREER_C_GUIDES){const plan=topicPlan(g.module,g.title);assert.ok(plan);assert.equal(plan.steps.length,4);assert.equal(new Set(plan.causes.map(c=>c.category)).size,4);assert.match(plan.transferStandard,/未看过/);assert.ok(KNOWLEDGE_ENTRIES.some(e=>e.title===g.title));}
 });
 test('C筛选贯通重刷、模块考点错因统计与导出，A/行测/未知不混入',()=>{
  const base={module:'综合分析',point:'变量控制与对照',stage:2,status:'复习中',createdAt:'2026-12-07',nextReview:'2026-12-08',notes:[],options:[]};

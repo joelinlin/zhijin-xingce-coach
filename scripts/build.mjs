@@ -161,7 +161,7 @@ const wrap = async (filename, name, exposed) => {
     .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   return `const ${name} = (() => {\n${source}\nreturn { ${exposed.join(', ')} };\n})();\n`;
 };
-let worker = `import { createReminderService } from './backend/reminders.mjs';\nimport { CAREER_C_OUTLINE } from './web/career-c.mjs';\n`;
+let worker = `import { createReminderService } from './backend/reminders.mjs';\nimport { EXAM_PROFILES } from './web/exam-profiles.mjs';\n`;
 worker += await wrap('dist/engine.mjs', 'engine', ['validateBackup']);
 worker += await wrap('dist/legacy.mjs', 'legacy', ['parseLegacy']);
 worker += 'const { validateBackup } = engine;\nconst { parseLegacy } = legacy;\n';

@@ -1,3 +1,4 @@
+import { validResponse } from './question-response.mjs';
 import { examScope } from './topic-system.mjs';
 import { matchEvidenceQuestion, appendEvidence } from './evidence-import.mjs';
 import { resolveQuestionContent } from './question-content.mjs';
@@ -106,10 +107,7 @@ const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
   && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
   && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 const independentEvidence = attempt => attempt.independent && !['remembered','guess','assisted','hinted','unfinished'].includes(attempt.recallMode);
-const normalizedAnswer = value => String(value ?? '').normalize('NFKC').trim().toUpperCase().replace(/[.、]$/, '');
-const hasStandardAnswer = question => question.responseType === 'number'
-  ? /^[-+]?\d+(?:\.\d+)?$/.test(String(question.correctAnswer ?? '').trim())
-  : /^[A-D]$/.test(normalizedAnswer(question.correctAnswer));
+const hasStandardAnswer = question => validResponse(question,question.correctAnswer);
 
 function rawArchive(archive) {
   const raw = isObject(archive?.raw) && Array.isArray(archive.raw.wrongQuestions) ? archive.raw : archive;
