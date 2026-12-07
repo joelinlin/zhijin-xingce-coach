@@ -27,3 +27,9 @@ test('考试档案分开、重复作答去重、旧数据只读，C类不冒用A
 });
 
 test('细分路径能回到其原始题型走查，不丢失父方法',()=>{const node=resolveTopic('判断推理','包含与组成关系');assert.ok(topicLibraryEntries(KNOWLEDGE_ENTRIES,node).some(e=>e.id==='guide-analogy'));});
+
+test('旧资料章节路径解析为稳定考点ID，不改已确认标签，并关联增长量方法',()=>{
+ const q={module:'资料分析',point:'3 增长量 / 给现期和增长率（核心）',classificationConfirmed:true,stage:3,notes:['原笔记']},before=JSON.stringify(q);
+ const node=resolveTopic(q.module,q.point);assert.ok(node);assert.equal(node.id,resolveTopic(q.module,'给现期和增长率（核心）').id);assert.equal(topicIdentity(q).topicId,node.id);
+ const plan=topicPlan(q.module,q.point);assert.match(plan.formula,/现期.*r/);assert.ok(plan.card);assert.ok(topicLibraryEntries(KNOWLEDGE_ENTRIES,node).some(e=>e.card?.key===plan.card.key));assert.equal(topicQuestions([q],node).length,1);assert.equal(JSON.stringify(q),before);assert.equal(resolveTopic('资料分析','我的章节 / 给现期和增长率（核心）'),null);
+});

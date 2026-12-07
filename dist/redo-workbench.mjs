@@ -212,7 +212,7 @@ export function createRedoWorkbench(ctx) {
   function pointField(q){
     const mod=teachingModule(q.module),p=session.draft.fields.point??q.point??'';
     if(mod!=='资料分析'){const groups=topicGroupsForModule(mod);return `<label class="rw-field"><span>具体题型 / 考点（选择后自动切换对应复盘步骤）</span><select name="point">${groups.some(({topics})=>topics.includes(p))?'':`<option value="${esc(p)}">${esc(p||'待确认')}</option>`}${groups.map(({group,topics})=>`<optgroup label="${esc(group)}">${topics.map(t=>`<option value="${esc(t)}" ${p===t?'selected':''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select></label><div class="rw-topic-choices" aria-label="选择复盘题型">${REVIEW_GUIDES.filter(g=>g.module===mod).map(g=>button(g.title,'topic',`data-topic="${esc(g.title)}" aria-pressed="${reviewGuideFor(mod,p).id===g.id}"`,'ghost small')).join('')}</div>`;}
-    const selected=ZL_POINTS_MAP[p]||p;
+    const selected=topicPlan(mod,p)?p:ZL_POINTS_MAP[p]||p;
     return `<label class="rw-field"><span>题型 / 考点</span><select name="point">${!Object.entries(ZL_POINTS).some(([g,v])=>v.some(x=>`${g} / ${x}`===selected))?`<option value="${esc(p)}">${esc(p||'待确认')}</option>`:''}${Object.entries(ZL_POINTS).map(([g,v])=>`<optgroup label="${esc(g)}">${v.map(x=>`<option value="${esc(g+' / '+x)}" ${selected===g+' / '+x?'selected':''}>${esc(x)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
   }
   function guideSummary(guide){return `<div class="rw-guide-standard"><p class="rw-warning"><b>重点防坑</b><span>${esc(guide.pitfall)}</span></p><p class="rw-pass"><b>合格线</b><span>${esc(guide.pass)}</span></p></div>`;}

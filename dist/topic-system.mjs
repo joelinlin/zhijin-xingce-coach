@@ -12,6 +12,8 @@ export const TOPIC_REGISTRY=TOPIC_MODULES.flatMap(module=>topicGroupsForModule(m
 const byId=new Map(TOPIC_REGISTRY.map(t=>[t.id,t]));
 export function resolveTopic(module,point,id='') {
  const mod=normalizeQuestionModule(module),title=normalizeQuestionPoint(point),known=byId.get(id);
+ const path=mod==='资料分析'?TOPIC_REGISTRY.find(t=>t.module===mod&&`${t.group} / ${t.title}`.replace(/\s+/g,'')===title.replace(/\s+/g,'')):null;
+ if(path)return path;
  if(known&&known.module===mod&&(!title||known.title===title))return known;
  return TOPIC_REGISTRY.find(t=>t.module===mod&&t.title===title)||null;
 }
@@ -41,7 +43,7 @@ function dataSteps(node,card,detail){return [
 ].map(([key,title,ask,category,error])=>({key,title,ask,category,error}));}
 export function topicPlan(module,point) {
  const node=resolveTopic(module,point);if(!node)return null;
- const guide=topicGuideFor(node.module,node.title),card=ZL_METHOD_CARDS.find(c=>c.point===node.title),detail=ratio[node.title];
+ const guide=topicGuideFor(node.module,node.title),card=ZL_METHOD_CARDS.find(c=>c.point===(node.title==='给现期和增长率（核心）'?'百化分':node.title)),detail=ratio[node.title==='给现期和增长率（核心）'?'增长量计算':node.title];
  const steps=node.module==='资料分析'?dataSteps(node,card,detail):guide.steps.map((s,i)=>({...s,title:strip(s.title),category:i===0?'reading':/rule|formula|knowledge/.test(s.key)?'knowledge':'process',error:`${strip(s.title)}：未找到题面依据或未完整执行`}));
  const causes=steps.map(s=>({id:`${node.id}.${s.key}`,category:s.category,categoryTitle:categoryTitles[s.category],label:s.error,action:s.ask,check:`本轮在“${s.title}”留下了什么题面依据或演算？`}));
  for(const [category,label,action] of [['knowledge','不能解释规则的适用条件','遮住解析，用本题条件说明规则为何适用；不足先补知识。'],['process','知道步骤但没有执行','指出第一处跳过的步骤，下次在该处留下标记或列式。'],['reading','限定词、对象或设问方向漏读','回原题圈出改变结论的限定词，复述最终所问。'],['time','无新进展仍反复尝试','记录实际卡点与停损决定；先做可得分题，不能虚填历史用时。']])if(!causes.some(c=>c.category===category))causes.push({id:`${node.id}.${category}`,category,categoryTitle:categoryTitles[category],label,action,check:'该原因有本轮作答过程证据吗？'});
@@ -52,4 +54,4 @@ export function topicPlan(module,point) {
 }
 export function topicQuestions(questions,node,exam='') {return questions.filter(q=>resolveTopic(q.module,q.point||q.topic,q.topicId)?.id===node.id&&(!exam||examScope(q)===exam));}
 export function topicStudyEvidence(questions,node,exam='') {const qs=topicQuestions(questions,node,exam),attempts=new Map();for(const q of qs)for(const a of q.sourceAttempts||[])if(a.id)attempts.set(a.id,a);return {questions:qs.length,confirmed:qs.filter(q=>q.classificationConfirmed).length,pending:qs.filter(q=>!q.classificationConfirmed).length,wrong:[...attempts.values()].filter(a=>a.result==='错误').length,blank:[...attempts.values()].filter(a=>a.result==='未作答').length,history:[...attempts.values()].length,exam,evidence:'历史作答不证明独立掌握；无未见题验证记录时不报掌握率'};}
-export function topicLibraryEntries(entries,node) {const guide=topicGuideFor(node.module,node.title);return entries.filter(e=>e.module===node.module&&(normalizeQuestionPoint(e.title)===node.title||e.card?.point===node.title||e.guide?.id===(guide.base||guide.id)));}
+export function topicLibraryEntries(entries,node) {const guide=topicGuideFor(node.module,node.title),card=topicPlan(node.module,node.title)?.card;return entries.filter(e=>e.module===node.module&&(normalizeQuestionPoint(e.title)===node.title||e.card?.point===node.title||(card&&e.card?.key===card.key)||e.guide?.id===(guide.base||guide.id)));}
