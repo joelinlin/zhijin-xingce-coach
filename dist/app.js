@@ -408,13 +408,60 @@ function triggerSelector(el){
   const clean=value=>String(value||'').replace(/"/g,'\\"');
   return `[data-action="${clean(action)}"]${el.dataset.id?`[data-id="${clean(el.dataset.id)}"]`:''}${el.dataset.route?`[data-route="${clean(el.dataset.route)}"]`:''}`;
 }
+// ===== 全局导航内核：右上角 X / Esc 统一 back() =====
+// modalStack 只装任务链帧（workbench/capture/batch_source/batch_review）；
+// 信息、表单、确认类叶子弹窗不入栈，其 X 走 back() 无帧分支 = 原位关闭。
+let modalStack=[],MAX_STACK=4,featuresRef=null;
+const frameSignature=frame=>`${frame.kind}:${JSON.stringify(frame.snapshot||{})}`;
+function pushContext(frame){
+  if(!frame)return;
+  const top=modalStack.at(-1);
+  // 同一时刻只会显示一个任务帧：同 kind 重复入栈直接替换，防循环/栈膨胀。
+  if(top&&(frameSignature(top)===frameSignature(frame)||top.kind===frame.kind)){modalStack[modalStack.length-1]=frame;return;}
+  modalStack.push(frame);
+  if(modalStack.length>MAX_STACK)modalStack.splice(0,modalStack.length-MAX_STACK);
+}
+function clearContext(){modalStack.length=0;}
+function closeModal(){const el=$('#modal');if(el?.open)el.close();}
+// 防御：模块直接 close() / openModal 覆盖内容后遗留的旧帧，按帧标记自动出栈，
+// 避免"弹窗已关、栈里还有帧"导致下一次 X 被旧帧劫持。
+function dropStaleFrames(){
+  const el=$('#modal');
+  while(modalStack.length){
+    const frame=modalStack.at(-1);
+    if(frame.marker&&!el.querySelector(frame.marker)){modalStack.pop();continue;}
+    break;
+  }
+}
+async function back(){
+  const el=$('#modal');
+  if(!el?.open){modalStack.length=0;return;}
+  dropStaleFrames();
+  const frame=modalStack.at(-1);
+  if(!frame){clearContext();closeModal();return;}
+  if(frame.kind==='workbench'){
+    // 根任务帧：等同"暂存，稍后继续"，不弹二次确认。
+    try{featuresRef?.pauseWorkbench?.();}catch{}
+    modalStack.length=0;closeModal();notify('本轮已暂存，下次可继续');return;
+  }
+  if(frame.kind==='capture'||frame.kind==='batch_review'){
+    // 任务链回退不调 dialog.close()：从根本规避异步 close 事件清掉新会话的竞态。
+    modalStack.pop();
+    // 显式清理 capture 的控制器/裁切，并先 stash 批次勾选进度。
+    try{featuresRef?.disposeCapture?.();}catch{}
+    try{await frame.restore?.();}catch(error){notify(`返回上一步失败：${error.message}`);closeModal();}
+    return;
+  }
+  clearContext();closeModal();
+}
 function openModal(title,body,footer=''){
   const el=$('#modal');
   if(!el.open&&document.activeElement&&document.activeElement!==document.body){
     modalTrigger=document.activeElement;modalTriggerSelector=triggerSelector(modalTrigger);
   }
   el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
-  el.innerHTML=`<div class="modal-header"><div><span class="eyebrow">知进 · 学习工作台</span><h2 id="modal-title">${title}</h2></div><button class="icon-btn" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body" role="document">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}`;
+  // 右上角 X = 返回上一步；footer「取消/关闭」保持 data-action="close"（破坏性确认=关闭，不导航）。
+  el.innerHTML=`<div class="modal-header"><div><span class="eyebrow">知进 · 学习工作台</span><h2 id="modal-title">${title}</h2></div><button class="icon-btn" data-action="back" aria-label="返回上一步" title="返回上一步">${icon('close')}</button></div><div class="modal-body" role="document">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}`;
   if(!el.open)el.showModal();
   const first=el.querySelector('[autofocus]')||el.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')||el.querySelector('.modal-body');
   first?.focus?.();
@@ -430,6 +477,8 @@ $('#modal').addEventListener('close',()=>{
   // 关闭事件后其他模块会重绘内容；下一帧按稳定选择器再找一次触发元素。
   requestAnimationFrame(restore);
 });
+// Esc 与右上角 X 完全同一 back() 路径：拦截 <dialog> 原生 cancel 的默认关闭。
+$('#modal').addEventListener('cancel',event=>{event.preventDefault();back();});
 // 键盘替代路径：模态内 Ctrl/⌘+Enter 触发主操作，画布/重做工作台的按钮本身均可 Tab 到达。
 document.addEventListener('keydown',event=>{
   const el=$('#modal');if(!el?.open||!(event.ctrlKey||event.metaKey)||event.key!=='Enter')return;
@@ -692,8 +741,9 @@ async function performAction(b){
     try{const permission=await Notification.requestPermission();if(permission==='granted'){new Notification('知进 · 今日复习',{body:'先独立重做，再归因；到期题目已在练习室。'});notify('已发送本次通知。');}else notify('未授权通知，继续使用页内提醒。');}
     catch{notify('此设备无法发送网页系统通知，继续使用页内提醒。');}
   }
-  if(action==='close')$('#modal').close();
-  if(action==='route'){$('#modal').close();location.hash=b.dataset.route;}
+  if(action==='back')back();
+  if(action==='close'){clearContext();$('#modal').close();}
+  if(action==='route'){clearContext();$('#modal').close();location.hash=b.dataset.route;}
   if(action==='settings'){location.hash='plan';render();}
   if(action==='record')openRecord();
   if(action==='paper-record')openRecord(null,{module:'整卷模考',total:'',minutes:null});
@@ -888,8 +938,8 @@ legacyInput.addEventListener('change',async event=>{
   const file=event.target.files[0];if(!file)return;
   try{if(file.size>40*1024*1024)throw Error('请选择40MB以内的旧备份');const adaptation=prepareLegacyImport(JSON.parse(await file.text())),parsed=parseLegacy(adaptation.archive),c=adaptation.counts;modalContext={legacy:parsed,adaptation};const evidence=adaptation.archive.kind==='zhijin-evidence-import',preview=evidence?features.mergeArchives(legacy?.raw||{wrongQuestions:[],reviewRecords:[],_images:{}},adaptation.archive).summary:null;openModal(evidence?'历史作答 · 合并预览':'旧备份 · 匹配预检',`${evidence?`<p class="notice">预计新增 ${preview.addedQuestions} 题、已有 ${preview.retainedQuestions} 题、跳过 ${preview.skippedQuestions} 题；新增 ${preview.addedSourceAttempts} 条历史作答，新增题分类待核 ${preview.pendingClassification} 条。冲突 ${preview.conflicts.length} 条。</p><p>历史结果不算独立新题或三关通过。已有分类、错因、笔记和进度保持不变；请确认当前是自己的学习空间。</p>${button('下载合并前备份','evidence-backup')}${preview.conflicts.length?`<details><summary>查看待核冲突</summary>${preview.conflicts.map(x=>`<p>${esc(x.id)}：${esc(x.message)}</p>`).join('')}</details>`:''}`:''}<p>保留 ${c.keptQuestions} / ${c.inputQuestions} 道题、${c.keptLogs} 条日志、${c.keptImages} 张图片。</p><p>转换 ${c.convertedQuestions} 道题；排除 ${c.skippedQuestions} 道无法使用的题、${c.skippedLogs} 条无效日志；清除 ${c.removedFields} 个无法匹配的字段。</p><p class="notice">${c.warnings} 处需要核对。材料或选项待补的题仍保留，不自动判为掌握；原备份文件不变。</p><p>合并保留本机最新进度，不新增新题验收成绩。可下载匹配报告和排除原值后再确认。</p><div class="backup-actions">${button('下载匹配报告','legacy-audit')}${button('下载排除原值','legacy-excluded')}</div><details><summary>查看全部处理说明</summary><div class="filters"><input data-legacy-audit-query placeholder="搜索题目编号或处理原因" aria-label="搜索匹配报告"><select data-legacy-audit-status aria-label="处理类型"><option value="">全部处理类型</option><option value="converted">已转换</option><option value="warning">待核对</option><option value="removed-field">已清除字段</option><option value="skipped">已排除记录</option></select></div><div data-legacy-audit-results></div></details>`,button('取消','close')+button('确认合并可用数据','confirm-legacy','','primary'));bindLegacyAudit(adaptation);}catch(error){notify(`无法导入：${error.message}`);}event.target.value='';
 });
-$('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)$('#modal').close();}});
-window.addEventListener('hashchange',()=>{historyPage=1;render();window.scrollTo({top:0});});
+$('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom){clearContext();$('#modal').close();}}});
+window.addEventListener('hashchange',()=>{clearContext();historyPage=1;render();window.scrollTo({top:0});});
 setInterval(updateTimer,1000);
 
 let localMode=false;
@@ -940,7 +990,8 @@ async function afterCloudLogin(){
   await startSyncPipeline('云服务');
   notify('已登录，正在同步云端学习数据。');
 }
-const features=createStudyFeatures({portableArchive,state:()=>state,legacy:()=>legacy,syncStatus:()=>syncLabel,saveState:save,saveArchive:async raw=>{const parsed=parseLegacy(raw);legacy=parsed;await saveArchiveExternalized(parsed);try{await pushArchive(legacy.raw);}catch(error){handleSyncError(error);}},render,openRecord,openReview,imageMarkup,esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid});
+const features=createStudyFeatures({portableArchive,state:()=>state,legacy:()=>legacy,syncStatus:()=>syncLabel,saveState:save,saveArchive:async raw=>{const parsed=parseLegacy(raw);legacy=parsed;await saveArchiveExternalized(parsed);try{await pushArchive(legacy.raw);}catch(error){handleSyncError(error);}},render,openRecord,openReview,imageMarkup,esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid,pushContext,back,clearContext,closeModal});
+featuresRef=features;
 render();
 fetch('./data/history.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{history=data;if(activeRoute()==='history')render();}).catch(()=>{historyError=true;if(activeRoute()==='history')render();});
 loadLegacy().then(async data=>{

@@ -65,14 +65,25 @@ try {
   await page.evaluate(() => { workbench.close(); localStorage.removeItem('zhijin.redo.draft.v1:gap'); workbench.open(['gap']); });
   await redo('repair').first().click();
   assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { id: 'gap', options: { section: 'material', returnTo: 'workbench' } });
+  // 新语义：仅点补材料不再立即降级；未展开标准答案区 → 保持 independent。
+  assert.notEqual((await draft('gap')).fields.mode, 'hinted');
+  assert.ok(!(await draft('gap')).repairExposed);
+  await page.evaluate(() => workbench.open(['gap']));
+  await page.locator('.rw-workbench').waitFor();
+  await answer('只补题面、未看答案，仍按独立提交。');
+  assert.equal((await draft('gap')).committed.mode, 'independent');
+  console.log('PASS repair alone keeps independent until standard answer is viewed');
+
+  // 确实看过答案后由 markAnswerViewed 降级；commit 的独立提交守卫仍拦截。
+  await page.evaluate(() => { workbench.close(); localStorage.removeItem('zhijin.redo.draft.v1:gap'); workbench.open(['gap']); workbench.markAnswerViewed('gap'); });
   assert.equal((await draft('gap')).fields.mode, 'hinted');
   assert.equal((await draft('gap')).repairExposed, true);
   await page.evaluate(() => workbench.open(['gap']));
   await page.locator('.rw-workbench').waitFor();
-  await answer('主动打开编辑后仍想按独立提交。');
+  await answer('看过答案后仍想按独立提交。');
   await page.locator('.rw-step .form-error').filter({ hasText: '打开过题目编辑' }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS explicit repair keeps returnTo and anti-cheat downgrade, no page errors');
+  console.log('PASS answerViewed-driven downgrade keeps anti-cheat guard, no page errors');
 } finally {
   await browser.close();
   server.close();

@@ -1,0 +1,209 @@
+classDiagram
+    %% ===== 全局模态与导航内核（web/app.js）=====
+    class AppShell {
+        -dialog modal
+        -ContextFrame[] modalStack
+        -int MAX_STACK = 4
+        -Object modalContext
+        -HTMLElement modalTrigger
+        -string modalTriggerSelector
+        +openModal(title, body, footer) void
+        +pushContext(frame) void
+        +back() Promise~void~
+        +clearContext() void
+        +performAction(button) Promise~void~
+        +closeModal() void
+    }
+
+    class ContextFrame {
+        +ContextKind kind
+        +ReturnTo returnTo
+        +Snapshot snapshot
+        +Function restore
+    }
+
+    class Snapshot {
+        +string questionId
+        +string[] ids
+        +int index
+        +string kind
+        +string section
+        +int active
+        +string rowSignature
+    }
+
+    class ContextKind {
+        <<enumeration>>
+        workbench
+        capture
+        batch_source
+        batch_review
+        info
+        form
+        confirm
+    }
+
+    class ReturnTo {
+        <<enumeration>>
+        workbench
+        review
+        practice
+        batch_list
+        empty
+    }
+
+    %% ===== 重做工作台（web/redo-workbench.mjs）=====
+    class RedoWorkbench {
+        -RedoSession session
+        -InkCanvas ink
+        -QuestionInk questionInk
+        -int clock
+        -int lastTick
+        -HTMLElement owner
+        +open(ids, index, kind) void
+        +close() void
+        +pause() void
+        +resumeDraft(payload) void
+        +markAnswerViewed(id) void
+        +exportDraft() DraftPayload
+        +openMethods(target) void
+        -tick() void
+        -persist() void
+        -commit() void
+        -save(transfer) Promise
+        -handleClick(event) Promise
+    }
+
+    class RedoSession {
+        +string id
+        +string[] ids
+        +int index
+        +string kind
+        +RedoDraft draft
+    }
+
+    class RedoDraft {
+        +int version
+        +string kind
+        +string attemptId
+        +int elapsedMs
+        +Object fields
+        +Object committed
+        +boolean repairExposed
+        +ViewState view
+        +string backgroundImageId
+    }
+
+    class ViewState {
+        +boolean materialOpen
+        +int questionTop
+        +int workingTop
+        +int modalTop
+        +string mobilePane
+    }
+
+    %% ===== 补题/导入（web/question-capture.mjs）=====
+    class QuestionCapture {
+        -AbortController controller
+        -ImageCrop crop
+        -ImportFlow importFlow
+        +open(id, options) Promise~void~
+        +openImport(seed) void
+        +dispose() void
+        -show(title, body) void
+        -close() void
+        -preview(batch, active) void
+        -submit(event) Promise~void~
+    }
+
+    class CaptureOpenOptions {
+        +string section
+        +string option
+        +Object defaults
+        +ReturnTo returnTo
+    }
+
+    class OnSavedPayload {
+        +string[] ids
+        +int added
+        +ReturnTo returnTo
+        +boolean answerViewed
+        +string section
+        +int active
+    }
+
+    class ImportFlow {
+        +BatchState batch
+        +Object pending
+        +Object pendingImages
+        +int active
+        +Object rowValues
+    }
+
+    %% ===== 业务编排（web/features.mjs）=====
+    class StudyFeatures {
+        -QuestionCapture capture
+        -RedoWorkbench workbench
+        -Map pendingTrainingCapture
+        +act(button) Promise~void~
+        +capturedQuestion(payload) Promise~void~
+        +openOriginal(ids, index, kind) Promise~void~
+        +getWorkbench() Promise~RedoWorkbench~
+        +renderPractice() string
+    }
+
+    %% ===== 草稿桥（web/review-drafts.mjs）=====
+    class ReviewDraftBridge {
+        -Map signatures
+        -Set completed
+        -int timer
+        +changed(payload) void
+        +load(questionId) DraftPayload
+        +clear(questionId, attemptId) void
+        +flush() boolean
+    }
+
+    class DraftPayload {
+        +string questionId
+        +string kind
+        +string updatedAt
+        +RedoDraft draft
+        +Object ink
+        +Object questionInk
+    }
+
+    %% ===== 内容初判（web/question-content.mjs）=====
+    class QuestionContent {
+        +precheckQuestionContent(raw, question) PrecheckResult
+        +resolveQuestionContent(raw, question) ResolvedContent
+    }
+
+    class PrecheckResult {
+        +string[] gaps
+        +boolean needsAttention
+        +boolean complete
+        +boolean materialGap
+        +boolean contentComplete
+    }
+
+    %% ===== 关系 =====
+    AppShell "1" o-- "0..4" ContextFrame : modalStack
+    ContextFrame *-- Snapshot
+    ContextFrame --> ContextKind
+    ContextFrame --> ReturnTo
+    AppShell --> StudyFeatures : 注入 ctx (openModal/pushContext/back/notify)
+    StudyFeatures --> RedoWorkbench : getWorkbench/openOriginal
+    StudyFeatures --> QuestionCapture : capture.open/openImport
+    StudyFeatures --> ReviewDraftBridge : onDraftChanged/load
+    StudyFeatures ..> OnSavedPayload : capturedQuestion 消费
+    RedoWorkbench "1" *-- "1" RedoSession
+    RedoSession "1" *-- "1" RedoDraft
+    RedoDraft "1" *-- "1" ViewState
+    RedoWorkbench --> QuestionContent : precheck()
+    RedoWorkbench ..> DraftPayload : exportDraft
+    QuestionCapture "1" *-- "1" ImportFlow
+    QuestionCapture ..> CaptureOpenOptions : open 入参
+    QuestionCapture ..> OnSavedPayload : submit 产出
+    QuestionCapture --> AppShell : ctx.openModal
+    RedoWorkbench --> AppShell : ctx.openModal
+    ReviewDraftBridge ..> DraftPayload : 存取 state.reviewDrafts

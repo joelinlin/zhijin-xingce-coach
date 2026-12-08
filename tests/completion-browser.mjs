@@ -46,7 +46,7 @@ const redo = (action, extra = '') => page.locator(`[data-redo="${action}"]${extr
 const draft = id => page.evaluate(id => JSON.parse(localStorage.getItem(`zhijin.redo.draft.v1:${id}`)), id);
 const ink = id => page.evaluate(id => { const d = JSON.parse(localStorage.getItem(`zhijin.redo.draft.v1:${id}`)); return d ? JSON.parse(localStorage.getItem(`zhijin.ink.v1:${encodeURIComponent(`${id}:${d.attemptId}`)}`)) : null; }, id);
 async function pane(name) { if (await redo('pane', `[data-pane="${name}"]`).isVisible()) await redo('pane', `[data-pane="${name}"]`).click(); }
-async function closeModal() { if (await page.locator('#modal').evaluate(el => el.open)) await page.locator('#modal [data-action="close"]').first().click(); }
+async function closeModal() { if (await page.locator('#modal').evaluate(el => el.open)) await page.locator('#modal [data-action="back"], #modal [data-action="close"]').first().click(); }
 async function route(hash) { await closeModal(); await page.goto(`${url}/#${hash}`, { waitUntil: 'networkidle' }); if (hash === 'practice') await page.locator('[name="queue-mode"]').selectOption('all'); }
 async function open(id) { await page.locator(`[data-action="study:original"][data-id="${id}"]`).click(); await page.locator('.rw-workbench').waitFor(); }
 async function draw() {

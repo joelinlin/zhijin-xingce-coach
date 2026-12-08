@@ -54,7 +54,7 @@ async function until(check, message) {
   throw Error(message);
 }
 async function closeModal() {
-  if (await page.locator('#modal').evaluate(el => el.open)) await page.locator('#modal [data-action="close"]').first().click();
+  if (await page.locator('#modal').evaluate(el => el.open)) await page.locator('#modal [data-action="back"], #modal [data-action="close"]').first().click();
 }
 async function navigatePractice() {
   await closeModal();

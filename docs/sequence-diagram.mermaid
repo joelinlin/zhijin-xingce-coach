@@ -1,0 +1,90 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant A as app.js (AppShell/back)
+    participant F as features.mjs (StudyFeatures)
+    participant W as redo-workbench.mjs
+    participant C as question-capture.mjs
+    participant L as localStorage / draftBridge
+
+    %% ============================================================
+    %% 路径一：重做工作台中点 X（根任务帧）→ 暂存退回来源页
+    %% ============================================================
+    rect rgb(232, 242, 250)
+    Note over U,L: 路径 1 —— 重做工作台点右上角 X（栈深=1，根任务帧）
+    U->>W: 打开工作台 open(ids,index,kind)
+    W->>F: ctx.onDraftChanged(exportDraft()) 经 draftBridge.changed
+    F->>L: state.reviewDrafts[id] + 800ms 后 saveState
+    W->>A: ctx.openModal 渲染工作台, pushContext{workbench,returnTo:practice}
+    W->>W: clock=setInterval(tick+persist,1000)
+    U->>A: 点击右上角 X [data-action="back"]
+    A->>A: performAction(action='back') → back()
+    A->>A: frame=modalStack.at(-1), kind='workbench', 栈深=1
+    A->>W: workbench.pause() → saveFields()+persist()+stop()
+    W->>L: localStorage[zhijin.redo.draft.v1:id] = draft(含 view 滚动位)
+    W-->>A: 暂存完成
+    A->>A: modalStack.length=0; closeModal()
+    A-->>U: dialog close 事件 → 焦点恢复; notify('本轮已暂存，下次可继续')
+    end
+
+    %% ============================================================
+    %% 路径二：重做中补材料往返（不误降级 + 计时暂停 + precheck 重算）
+    %% ============================================================
+    rect rgb(234, 246, 236)
+    Note over U,L: 路径 2 —— 重做中补材料往返（repair → capture → 保存 → 回原位）
+    U->>W: 点 [data-redo="repair"|"repair-options"|"repair-crop"]
+    W->>W: saveFields(); persist()(计时停: modal.close→close事件→stop())
+    W->>L: draft 落盘(answer/mode/依据/elapsedMs/view)
+    W->>A: modal.close() [异步 close 事件]
+    W->>F: ctx.openQuestion(id,{section,returnTo:'workbench'})
+    F->>C: capture.open(id, opts)
+    C->>A: ctx.openModal 渲染表单; pushContext{capture,returnTo:workbench,restore:()=>openOriginal([id])}
+    Note over C: 默认不展开"答案与来源"details → answerViewed=false
+    alt 用户展开标准答案区 [data-capture-section="answer"] toggle open
+        C->>C: answerViewed=true
+    end
+    U->>C: 填写材料/图 → 提交
+    C->>L: saveArchive(next) 更新题库内容
+    C->>F: onSaved({ids:[id],returnTo:'workbench',answerViewed,section})
+    alt answerViewed=true
+        F->>W: workbench.markAnswerViewed(id) → draft.repairExposed=true, fields.mode='hinted'
+    else answerViewed=false
+        F->>W: 保持 draft.mode 不变(仍可 independent)
+    end
+    F->>W: openOriginal(ids) → workbench.open() 从 localStorage 恢复草稿
+    W->>W: question() 读新题面; precheck() 重算 → rw-content-status 消失
+    W->>W: 重启 clock, view 恢复滚动位
+    W->>A: ctx.openModal 重开工作台(modal 全程 open, 无 close 事件竞态)
+    A-->>U: 回到原作答点, 计时续做
+    end
+
+    %% ============================================================
+    %% 路径三：PDF 导入批次核对点 X（回批次列表当前题，保留勾选与进度）
+    %% ============================================================
+    rect rgb(250, 242, 230)
+    Note over U,L: 路径 3 —— PDF 导入核对页点 X（batch-review → batch-source）
+    U->>C: openImport() 选来源/读 PDF
+    C->>A: ctx.openModal(step1); pushContext{batch_source,returnTo:''}
+    U->>C: 生成核对清单
+    C->>C: preview(batch, active=0); rowValues 保存每题勾选/编辑
+    C->>A: ctx.openModal(step2); pushContext{batch_review,returnTo:batch_list,restore:()=>openImport({resumeBatch:batch,active})}
+    U->>C: 切题 navigate(index) → stash() 写回 rowValues
+    U->>A: 点右上角 X [data-action="back"]
+    A->>A: back(): frame.kind='batch_review'
+    A->>C: capture.dispose() 清理 controller/crop(不触发 dialog.close)
+    A->>A: modalStack.pop(); frame.restore()
+    C->>C: openImport({resumeBatch:batch,active}) 复用已有 batch 重渲 step1
+    C->>A: ctx.openModal(step1); pushContext{batch_source}
+    A-->>U: 回到批次列表, 定位/高亮当前题, 勾选与核对进度保留
+    Note over A: 若此时再点 X → batch_source 根帧 → clearContext()+closeModal()
+    end
+
+    %% ============================================================
+    %% Esc 统一路径
+    %% ============================================================
+    rect rgb(240, 236, 248)
+    Note over U,A: Esc 与 X 同一 back()：拦截 dialog 原生 cancel
+    U->>A: 按 Esc
+    A->>A: modal 'cancel' 事件 → e.preventDefault() → back()
+    A->>A: 后续与路径 1/2/3 的 back() 决策完全一致
+    end

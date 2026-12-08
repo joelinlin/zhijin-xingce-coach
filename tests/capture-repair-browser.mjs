@@ -8,7 +8,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({headless:true,executablePath:browserExecutable()});
 const page=await browser.newPage({viewport:{width:834,height:1112}}),origin=`http://127.0.0.1:${server.address().port}`,errors=[];
 page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
-await page.route('**/capture-repair-harness',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/question-capture.css"><dialog id="modal"></dialog><div id="result"></div><script type="module">import {createQuestionCapture} from '/question-capture.mjs';window.raw={wrongQuestions:[],reviewRecords:[],_images:{}};window.capture=createQuestionCapture({getArchive:()=>raw,saveArchive:async value=>{window.raw=value},openModal:(title,body)=>{const d=document.querySelector('#modal');d.innerHTML='<h2>'+title+'</h2>'+body;if(!d.open)d.showModal()},notify:text=>document.querySelector('#result').textContent=text});</script>`}));
+await page.route('**/capture-repair-harness',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/question-capture.css"><dialog id="modal"></dialog><div id="result"></div><script type="module">import {createQuestionCapture} from '/question-capture.mjs';window.raw={wrongQuestions:[],reviewRecords:[],_images:{}};window.capture=createQuestionCapture({getArchive:()=>raw,saveArchive:async value=>{window.raw=value},openModal:(title,body)=>{const d=document.querySelector('#modal');d.innerHTML='<h2>'+title+'</h2>'+body;if(!d.open)d.showModal()},notify:text=>document.querySelector('#result').textContent=text,onSaved:payload=>{(window.saved||=[]).push(payload)}});</script>`}));
 const openDetails=async text=>{const summary=page.locator('summary').filter({hasText:text}).first();if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();};
 try{
   await page.goto(`${origin}/capture-repair-harness`,{waitUntil:'networkidle'});
@@ -48,5 +48,27 @@ try{
   await page.locator('[name="0:column:0"]').selectOption('stem');await page.locator('#capture-column-map [type="submit"]').click();await page.locator('#capture-import-preview').waitFor();assert.equal(await page.locator('[name="0:stem"]').inputValue(),'新题');assert.equal(await page.locator('[name="0:correctAnswer"]').inputValue(),'B');
   await page.locator('[name="confirmed"]').check();await page.locator('#capture-import-preview [type="submit"]').click();await page.waitForFunction(()=>raw.wrongQuestions.length===3);assert.ok(await page.evaluate(()=>raw.importSources.at(-1).text.includes('我自己的题文')));
   console.log('PASS custom CSV column mapping previews real stem/material/options and retains source text');
+  // 标准答案区默认折叠（补材料入口）→ answerViewed=false，不误降级。
+  await page.evaluate(()=>{window.saved=[];capture.open('q1',{section:'material',returnTo:'workbench'});});
+  await page.locator('#question-capture-form').waitFor();
+  assert.equal(await page.locator('[data-capture-section="answer"]').evaluate(el=>el.open),false);
+  await page.locator('[name="material"]').fill('只补材料，不看答案');
+  await page.locator('[name="imageAnswerSafe"]').check();await page.locator('[name="contentConfirmed"]').check();
+  await page.locator('#question-capture-form [type="submit"]').click();
+  await page.waitForFunction(()=>window.saved?.length>0);
+  let payload=await page.evaluate(()=>window.saved.at(-1));
+  assert.equal(payload.answerViewed,false);assert.equal(payload.returnTo,'workbench');assert.equal(payload.section,'material');
+  console.log('PASS material-only repair reports answerViewed=false and keeps workbench returnTo');
+  // 展开标准答案区 → answerViewed=true，工作台据此降级。
+  await page.evaluate(()=>{window.saved=[];capture.open('q1',{section:'material',returnTo:'workbench'});});
+  await page.locator('[data-capture-section="answer"] summary').click();
+  assert.equal(await page.locator('[data-capture-section="answer"]').evaluate(el=>el.open),true);
+  await page.locator('[name="material"]').fill('看过答案后再补材料');
+  await page.locator('[name="imageAnswerSafe"]').check();await page.locator('[name="contentConfirmed"]').check();
+  await page.locator('#question-capture-form [type="submit"]').click();
+  await page.waitForFunction(()=>window.saved?.length>0);
+  payload=await page.evaluate(()=>window.saved.at(-1));
+  assert.equal(payload.answerViewed,true);
+  console.log('PASS expanding standard answer section flips answerViewed=true');
   assert.deepEqual(errors,[]);
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});}

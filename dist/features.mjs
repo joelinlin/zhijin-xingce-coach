@@ -16,7 +16,7 @@ import { createReviewDraftBridge } from './review-drafts.mjs';
 import { returnTrainingMistakes, findTrainingQuestion, linkTrainingQuestion } from './training-return.mjs';
 
 export function createStudyFeatures(ctx){
-  const {esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid}=ctx;
+  const {esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid,pushContext,clearContext,closeModal}=ctx;
   const $=s=>document.querySelector(s),S=()=>ctx.state(),L=()=>ctx.legacy();
   const raw=()=>L()?.raw||{version:'4.1.3',wrongQuestions:[],reviewRecords:[],findRecords:[],trainRecords:[],rescreenRecords:[],idioms:[],_images:{}};
   let queueExam='',mode='due',module='all',point='',cause='',detail='',queuePage=1,queuePageSize=10,findBank=null,drill=null,batch=null,ocrController=null,drillTimer=null,drillOwner=null,pendingTrainingCapture=null;
@@ -90,8 +90,14 @@ export function createStudyFeatures(ctx){
   }
   async function capturedQuestion(payload){
     const context=pendingTrainingCapture;pendingTrainingCapture=null;ctx.render();
-    // 重做工作台缺材料入口：保存后原位重开工作台（草稿由 open() 标准路径恢复，不丢草稿、不丢计时）
-    if(!context&&payload.returnTo==='workbench'&&payload.ids?.length===1){openOriginal(payload.ids);return;}
+    // 重做工作台补材料入口：保存后原位重开工作台（草稿由 open() 标准路径恢复，不丢草稿、不丢计时）。
+    // 只有确实展开过标准答案区（answerViewed）才降级；仅补题面/裁切/选项图保持原 mode。
+    if(!context&&payload.returnTo==='workbench'&&payload.ids?.length===1){
+      if(payload.answerViewed){const workbench=await getWorkbench().catch(()=>null);workbench?.markAnswerViewed?.(payload.ids[0]);}
+      openOriginal(payload.ids);return;
+    }
+    // 复盘页补材料：保存后停留复盘页，刷新内容即回到原复盘位置。
+    if(!context&&payload.returnTo==='review'){clearContext?.();closeModal?.();ctx.render();return;}
     if(!context||payload.ids?.length!==1)return;
     const captured=raw().wrongQuestions.find(q=>q.id===payload.ids[0]);
     if(captured?.sourceTrainingId!==context.recordId||String(captured?.sourceTrainingQuestion)!==String(context.question))return;
@@ -155,22 +161,39 @@ export function createStudyFeatures(ctx){
   const learningCards=createLearningCards({getArchive:raw,saveArchive:persistArchive,openModal,notify,onSaved:()=>ctx.render(),resumeQuestion:id=>openOriginal([id])});
   const wordLibrary=createWordLibrary({getArchive:raw,saveArchive:persistArchive,openModal,notify,openPersonal:()=>learningCards.open('words')});
   // 重做工作台会间接引用 525KB 的 reference-content.mjs；只有真正打开方法库/原题重做时才加载。
-  let workbenchPromise=null;
+  let workbenchPromise=null,workbenchInstance=null;
   function getWorkbench(){
-    if(!workbenchPromise)workbenchPromise=import('./redo-workbench.mjs').then(({createRedoWorkbench})=>createRedoWorkbench({
-      getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,
-      openQuestion:(id,options)=>capture.open(id,options),captureLearning:q=>learningCards.capture(q),loadDraft:draftBridge.load,onDraftChanged:draftBridge.changed,
-      onSaved:saveReviewAction,openTransfer:async payload=>{const action=await saveReviewAction(payload);if(action)ctx.openReview(action.id);else notify('先留下具体改进动作，再确定同类新题的验证条件。');},
-    })).catch(error=>{workbenchPromise=null;throw error;});
+    if(!workbenchPromise)workbenchPromise=import('./redo-workbench.mjs').then(({createRedoWorkbench})=>{
+      workbenchInstance=createRedoWorkbench({
+        getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,openModal,notify,
+        openQuestion:(id,options)=>openCaptureForRepair(id,options),captureLearning:q=>learningCards.capture(q),loadDraft:draftBridge.load,onDraftChanged:draftBridge.changed,
+        onSaved:saveReviewAction,openTransfer:async payload=>{const action=await saveReviewAction(payload);if(action)ctx.openReview(action.id);else notify('先留下具体改进动作，再确定同类新题的验证条件。');},
+      });
+      return workbenchInstance;
+    }).catch(error=>{workbenchPromise=null;throw error;});
     return workbenchPromise;
   }
   window.addEventListener('pagehide',draftBridge.flush);
   modal.addEventListener('close',()=>{draftBridge.flush();ctx.render();});
   // 解析 img-<hash> 引用为可显示 dataURL：legacy.images 里 原引用→hash 与 hash→blob读回 两级都在。
   const resolveImageSrc=id=>{const images=ctx.legacy?.()?.images||{};const value=images[id];if(typeof value!=='string'||!value)return '';if(/^data:image\//i.test(value))return value;const nested=images[value];return typeof nested==='string'&&/^data:image\//i.test(nested)?nested:'';};
-  const capture=createQuestionCapture({portableArchive:ctx.portableArchive,getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,resolveImageSrc,openModal,notify,onSaved:capturedQuestion,onImportedSummary:result=>{openModal('导入完成',`<p class="notice">新增 ${result.added} 题 · 重复 ${result.duplicates} 题 · 历史关联 ${result.historicalMatched||0} 题 · 补图 ${result.repaired} 题 · 分类待核 ${result.pending} 题</p><p>来源作答与独立重做分开保存。缺材料、图片边界或答案待核的题，请先补齐再重做。</p><div class="backup-actions">${result.ids.length?mark('查看本批原题','import-result-original',`data-ids="${esc(result.ids.join(','))}"`,'primary'):''}${mark('方法考点目录','methods')}${mark('查看统计','insights')}${mark('继续导入 / 下载导入前备份','question-batch')}</div>`,button('关闭','close'));}});
+  const capture=createQuestionCapture({portableArchive:ctx.portableArchive,getArchive:raw,saveArchive:persistArchive,imageMarkup:ctx.imageMarkup,resolveImageSrc,openModal,notify,pushContext,back:ctx.back,clearContext,closeModal,onSaved:capturedQuestion,onImportedSummary:result=>{openModal('导入完成',`<p class="notice">新增 ${result.added} 题 · 重复 ${result.duplicates} 题 · 历史关联 ${result.historicalMatched||0} 题 · 补图 ${result.repaired} 题 · 分类待核 ${result.pending} 题</p><p>来源作答与独立重做分开保存。缺材料、图片边界或答案待核的题，请先补齐再重做。</p><div class="backup-actions">${result.ids.length?mark('查看本批原题','import-result-original',`data-ids="${esc(result.ids.join(','))}"`,'primary'):''}${mark('方法考点目录','methods')}${mark('查看统计','insights')}${mark('继续导入 / 下载导入前备份','question-batch')}</div>`,button('关闭','close'));}});
   const insights=createReviewInsights({openTopic:target=>getWorkbench().then(w=>w.openMethods(target)),getArchive:raw,getState:S,openAction:id=>ctx.openReview(id),imageMarkup:ctx.imageMarkup,openModal,notify,esc,openOriginal:(ids)=>openOriginal(ids)});
-  const openOriginal=(ids,index=0,kind='original')=>getWorkbench().then(workbench=>workbench.open(ids,index,kind)).catch(error=>notify(error.message));
+  // 工作台是任务链根帧：清掉旧链后压入新帧，restore=null 表示 back() 到此即暂存退回。
+  const openOriginal=(ids,index=0,kind='original')=>{
+    clearContext?.();
+    pushContext?.({kind:'workbench',returnTo:'practice',snapshot:{ids:[...ids],index,kind},marker:'.rw-workbench',restore:null});
+    return getWorkbench().then(workbench=>workbench.open(ids,index,kind)).catch(error=>notify(error.message));
+  };
+  // 仅"工作台补材料/复盘页补材料"入任务链；练习室编辑、新增题属叶子表单，X 原位关闭。
+  function openCaptureForRepair(id,options={}){
+    const returnTo=options.returnTo||'';
+    if(returnTo==='workbench'||returnTo==='review'){
+      pushContext?.({kind:'capture',returnTo,snapshot:{questionId:id,section:options.section||'question'},marker:'#question-capture-form',
+        restore:returnTo==='workbench'?()=>openOriginal([id]):()=>{clearContext?.();closeModal?.();ctx.render();}});
+    }
+    capture.open(id,options);
+  }
   const openQuestion=id=>{pendingTrainingCapture=null;capture.open(id);};
   function openBatch(kind='reports'){
     batch={kind,candidates:[],images:[],sourceText:''};
@@ -267,7 +290,7 @@ export function createStudyFeatures(ctx){
     if(name==='causes'){document.querySelector('#modal').close();location.hash='causes';ctx.render();}
     if(name==='add-question')openQuestion();
     if(name==='edit-question')openQuestion(id);
-    if(name==='repair-options'||name==='repair-crop'){pendingTrainingCapture=null;capture.open(id,{section:name==='repair-options'?'options':'crop'});}
+    if(name==='repair-options'||name==='repair-crop'){pendingTrainingCapture=null;openCaptureForRepair(id,{section:name==='repair-options'?'options':'crop',returnTo:'practice'});}
     if(name==='drafts')openDrafts();
     if(name==='resume-draft'){const entry=draftEntries().find(x=>x.question.id===id);if(entry)(await getWorkbench()).resumeDraft(entry.payload);else notify('这份草稿已完成或暂未同步到本机。');}
     if(name==='training-inbox')openTrainingInbox();
@@ -314,7 +337,7 @@ export function createStudyFeatures(ctx){
     if(name==='drill-review'&&drill?.revealed){const result=drill.results[drill.results.length-1];if(result&&!result.qualified){const session={...drill,results:[result]};b.disabled=true;try{const ret=returnTrainingMistakes(raw(),session,todayKey(),uuid);if(ret.changed)await persistArchive(ret.archive);if(ret.ids.length){notify(`已关联${ret.ids.length}道训练错题；相同题目不会重复收录。`);openOriginal(ret.ids);}else notify('本题没有需要回流的错题。');}finally{if(b.isConnected)b.disabled=false;}}}
     // 末题「复盘本组未达标题」：保存本组（不弹总结模态）后直接整组回流未达标题
     if(name==='drill-review-group'&&drill?.revealed){const session=drill,issues=session.results.filter(r=>!r.qualified);if(!issues.length)return;b.disabled=true;try{const record=await finishDrill(true);if(!record)return;const ret=returnTrainingMistakes(raw(),record,todayKey(),uuid);if(ret.changed)await persistArchive(ret.archive);if(ret.ids.length){notify(`已关联${ret.ids.length}道训练错题；相同题目不会重复收录。`);openOriginal(ret.ids);}else notify('本组没有错题。');}finally{if(b.isConnected)b.disabled=false;}}
-    if(name==='material-gap'){pendingTrainingCapture=null;capture.open(id,{section:'material',returnTo:'review'});}
+    if(name==='material-gap'){pendingTrainingCapture=null;openCaptureForRepair(id,{section:'material',returnTo:'review'});}
     if(name==='source-report'){const r=known().find(x=>x.id===id),report=raw().reports?.find(x=>x.id===r?.sourceReportId);openModal('原始报告与核对依据',`<pre class="note-text">${esc(report?.text||r?.sourceText||r?.sourceExcerpt||'尚无原始文本')}</pre>${(r?.sourceImageIds||[]).map(id=>ctx.imageMarkup(id,'报告截图')).join('')}`);}
   }
   document.addEventListener('click',event=>{const b=event.target.closest('[data-action^="study:"]');if(b&&!b.disabled)act(b).catch(error=>notify(error.message));});
@@ -335,7 +358,7 @@ export function createStudyFeatures(ctx){
     }catch(error){const box=form.querySelector('.form-error');if(box)box.textContent=error.message;else notify(error.message);}
     finally{delete form.dataset.saving;if(submit?.isConnected)submit.disabled=false;}
   });
-  return {refreshDraftList:()=>{if(modal.open&&modal.querySelector('[data-draft-list]'))openDrafts();},renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives:(existing,incoming)=>mergeArchives(existing,incoming,{resolveImage:resolveImageSrc}),openQuestion,openOriginal,openWords:()=>wordLibrary.open(),openMethods:()=>getWorkbench().then(workbench=>workbench.openMethods()).catch(error=>notify(error.message)),openInsights:()=>insights.open(),weekPanel:insights.weekPanel};
+  return {refreshDraftList:()=>{if(modal.open&&modal.querySelector('[data-draft-list]'))openDrafts();},renderPractice,renderCauses,priorityPanel,taskPanel,openTrainingReturn,libraryToolbar,openBatch,mergeArchives:(existing,incoming)=>mergeArchives(existing,incoming,{resolveImage:resolveImageSrc}),openQuestion,openOriginal,openWords:()=>wordLibrary.open(),openMethods:()=>getWorkbench().then(workbench=>workbench.openMethods()).catch(error=>notify(error.message)),openInsights:()=>insights.open(),weekPanel:insights.weekPanel,pauseWorkbench:()=>workbenchInstance?.pause?.(),disposeCapture:()=>capture.dispose?.()};
 }
 
 /** 显式模式标识 + 推送/同步/登录/导出四类能力矩阵，单一来源为 capability-config.mjs。 */

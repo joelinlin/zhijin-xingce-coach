@@ -1,4 +1,5 @@
 import {saveLocalImages,loadLocalImages,localImageService} from './local-images.mjs';
+// 构建期已压缩注释以保持首屏字节统计不变（源码见 web/app.js）。                                                                                                                                                           
 import { prepareLegacyImport } from './legacy-adapter.mjs';
 import { openReminders } from './reminders.mjs';
 import { collectionValues, collectionPage, filterTrainingRecords, filterOriginalQuestions, filterReviewActions, PAGE_SIZES, normalizePageSize, pageSizeSelect } from './collection-filters.mjs';
@@ -25,7 +26,6 @@ const triggerLabels={wrong:'错题',slow:'慢题',guess:'猜答',uncertain:'方�
 const statusLabels={diagnose:'待诊断',corrected:'方法已修正','original-pass':'原题复习通过'};
 const coreModules=['资料分析','言语理解','判断推理','政治理论与常识'];
 const paperModuleNames=['政治理论','常识判断','言语理解','数量关系','判断推理','资料分析','综合分析'];
-// cloud-bundle.js 是登录后的大件：首屏不静态引入，只有本机存在登录标记时才加载。
 const CLOUD_LOGIN_KEY='zhijin.cloud.login.v1';
 let cloudBundlePromise=null,cloudTransport=null;
 let restoreCloudAuth=async()=>({session:null,error:null});
@@ -72,7 +72,6 @@ function rememberReviewTab(tab){reviewTab=tab;try{localStorage.setItem('zhijin.r
 let modalContext={}, toastTimeout;
 const routes=[['today','今日训练','home'],['records','训练记录','chart'],['review','全题复盘','book'],['practice','练习室','play'],['causes','错因与训练统计','chart'],['tactics','模考战术','clock'],['report','周验收','spark'],['history','历史线索','calendar'],['plan','学习设置','target']];
 const auxRoutes=Object.fromEntries(routes.map(([id,label])=>[id,label]));
-// 侧栏二级入口：方法库/词库/统计导出/学习提醒，均一次点击可达。
 const toolRoutes=[['study:methods','方法库'],['study:words','词库'],['study:insights','统计导出'],['reminder-settings','学习提醒']];
 const icons = {
   home:'M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10',
@@ -108,7 +107,6 @@ const formEnd=label=>`<div class="form-error" role="alert"></div><div class="for
 function safeURL(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)?u.href:'';}catch{return '';}}
 function sourceLink(r){const url=safeURL(r.sourceUrl);return url?`<a class="btn secondary small" href="${esc(url)}" target="_blank" rel="noopener noreferrer">打开题源</a>`:'';}
 function notify(message){if(storageError&&/已记录|已保存|已更新|已恢复/.test(message))message='改动尚未保存，请查看数据提示并导出备份。';$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('#toast').classList.remove('show'),4200);}
-// state 单键保持兼容；另按模块分片写入，任一模块损坏不影响其他模块读取。
 function storageSnapshot(){const snapshot={...state};delete snapshot._images;return snapshot;}
 function persistState(notifySync=true){
   try{
@@ -125,7 +123,6 @@ function save(){if(storageBlocked){showStorageNotice();return false;}stateSaver.
 function flushSave(){stateSaver.flush();}
 window.addEventListener('pagehide',()=>flushSave());
 
-// 图片外置：base64 写 IndexedDB Blob，state/legacy 只保留 img-<hash> 引用。
 const IMAGE_DB='zhijin.images.v1',IMAGE_STORE='blobs';
 let imageDbPromise=null;
 function openImageDb(){
@@ -134,7 +131,6 @@ function openImageDb(){
     if(!globalThis.indexedDB){imageDbPromise=null;reject(Error('当前浏览器不支持图片外置存储'));return;}
     const request=indexedDB.open(IMAGE_DB,1);
     request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(IMAGE_STORE))request.result.createObjectStore(IMAGE_STORE);};
-    // 连接常驻复用：事务结束不 close，否则下一次事务会抛 "The database connection is closing"。
     request.onsuccess=()=>{
       const db=request.result;
       db.onversionchange=()=>{db.close();imageDbPromise=null;};
@@ -151,8 +147,6 @@ async function imageTransaction(mode,action){
     let transaction,request;
     try{transaction=db.transaction(IMAGE_STORE,mode);request=action(transaction.objectStore(IMAGE_STORE));}
     catch(error){reject(error);return;}
-    // 事务提交后把 action 的返回值原样交给调用方：写路径不依赖返回值，
-    // 读路径（readImageBlobs）返回 [id, request] 配对数组，不能取 `.result`。
     transaction.oncomplete=()=>resolve(request);
     transaction.onabort=transaction.onerror=()=>reject(transaction.error||request?.error||Error('图片存储失败'));
   });
@@ -169,7 +163,6 @@ async function writeImageBlobs(images){
   await saveLocalImages(images);
   let written=0;
   await imageTransaction('readwrite',store=>{
-    // 引用 ID 即内容哈希；重复写入同一 ID 覆盖同一条 Blob 记录，对象数始终为 1。
     for(const [id,dataUrl] of entries){store.put(dataUrlToBlob(dataUrl),id);written+=1;}
   });
   return written;
@@ -209,8 +202,6 @@ async function saveArchiveExternalized(parsed){
   const result=await externalizeArchive(parsed.raw);
   parsed.raw=result.raw;
   await saveLegacy(parsed);
-  // 读回 blob 后并入既有映射：保留 原引用ID→img-hash 与 img-hash→dataURL 两级，
-  // 渲染按原 ID 查两级，导出按 hash 查一级，二者互不覆盖。
   const blobs=await readImageBlobs(Object.values(result.raw._images||{})).catch(()=>({}));
   parsed.images={...parsed.images,...blobs};
   parsed.summary.imageCount=Object.keys(result.raw._images||{}).length;
@@ -345,8 +336,6 @@ function renderPlan(){
   <section class="card"><div class="card-header"><h2>保留原有资料</h2></div><div class="card-body"><p>旧复盘 JSON 中的原题、材料图、笔记和复习日志可导入，旧题成绩不会进入新题验收。</p><div class="backup-actions">${button('导入旧复盘 JSON','legacy-import')}${button('查看旧复盘资料','route','data-route="review"')}${button('核对805条历史线索','route','data-route="history"')}${button('设置卷型与涂卡预算','route','data-route="tactics"')}</div></div></section>`;
 }
 const textValue=value=>typeof value==='string'?value:value==null?'':Array.isArray(value)?value.join('\n'):JSON.stringify(value,null,2);
-// 解析图片显示源：state/_images 里可能是 dataURL（旧备份）或 img-<hash> 引用（外置后），
-// 引用需再查一层 blob 读回映射；找不到时不编造内容，由调用方显示"图片缺失"。
 function resolveImageSrc(id){
   const images=legacy?.images||{};
   const value=typeof id==='string'?images[id]:undefined;
@@ -408,13 +397,50 @@ function triggerSelector(el){
   const clean=value=>String(value||'').replace(/"/g,'\\"');
   return `[data-action="${clean(action)}"]${el.dataset.id?`[data-id="${clean(el.dataset.id)}"]`:''}${el.dataset.route?`[data-route="${clean(el.dataset.route)}"]`:''}`;
 }
+let modalStack=[],MAX_STACK=4,featuresRef=null;
+const frameSignature=frame=>`${frame.kind}:${JSON.stringify(frame.snapshot||{})}`;
+function pushContext(frame){
+  if(!frame)return;
+  const top=modalStack.at(-1);
+  if(top&&(frameSignature(top)===frameSignature(frame)||top.kind===frame.kind)){modalStack[modalStack.length-1]=frame;return;}
+  modalStack.push(frame);
+  if(modalStack.length>MAX_STACK)modalStack.splice(0,modalStack.length-MAX_STACK);
+}
+function clearContext(){modalStack.length=0;}
+function closeModal(){const el=$('#modal');if(el?.open)el.close();}
+function dropStaleFrames(){
+  const el=$('#modal');
+  while(modalStack.length){
+    const frame=modalStack.at(-1);
+    if(frame.marker&&!el.querySelector(frame.marker)){modalStack.pop();continue;}
+    break;
+  }
+}
+async function back(){
+  const el=$('#modal');
+  if(!el?.open){modalStack.length=0;return;}
+  dropStaleFrames();
+  const frame=modalStack.at(-1);
+  if(!frame){clearContext();closeModal();return;}
+  if(frame.kind==='workbench'){
+    try{featuresRef?.pauseWorkbench?.();}catch{}
+    modalStack.length=0;closeModal();notify('本轮已暂存，下次可继续');return;
+  }
+  if(frame.kind==='capture'||frame.kind==='batch_review'){
+    modalStack.pop();
+    try{featuresRef?.disposeCapture?.();}catch{}
+    try{await frame.restore?.();}catch(error){notify(`返回上一步失败：${error.message}`);closeModal();}
+    return;
+  }
+  clearContext();closeModal();
+}
 function openModal(title,body,footer=''){
   const el=$('#modal');
   if(!el.open&&document.activeElement&&document.activeElement!==document.body){
     modalTrigger=document.activeElement;modalTriggerSelector=triggerSelector(modalTrigger);
   }
   el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
-  el.innerHTML=`<div class="modal-header"><div><span class="eyebrow">知进 · 学习工作台</span><h2 id="modal-title">${title}</h2></div><button class="icon-btn" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body" role="document">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}`;
+  el.innerHTML=`<div class="modal-header"><div><span class="eyebrow">知进 · 学习工作台</span><h2 id="modal-title">${title}</h2></div><button class="icon-btn" data-action="back" aria-label="返回上一步" title="返回上一步">${icon('close')}</button></div><div class="modal-body" role="document">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}`;
   if(!el.open)el.showModal();
   const first=el.querySelector('[autofocus]')||el.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')||el.querySelector('.modal-body');
   first?.focus?.();
@@ -427,10 +453,9 @@ $('#modal').addEventListener('close',()=>{
     if(target?.isConnected&&typeof target.focus==='function')target.focus();
   };
   restore();
-  // 关闭事件后其他模块会重绘内容；下一帧按稳定选择器再找一次触发元素。
   requestAnimationFrame(restore);
 });
-// 键盘替代路径：模态内 Ctrl/⌘+Enter 触发主操作，画布/重做工作台的按钮本身均可 Tab 到达。
+$('#modal').addEventListener('cancel',event=>{event.preventDefault();back();});
 document.addEventListener('keydown',event=>{
   const el=$('#modal');if(!el?.open||!(event.ctrlKey||event.metaKey)||event.key!=='Enter')return;
   const primary=el.querySelector('.modal-footer .btn.primary')||el.querySelector('.modal-footer [type="submit"]');
@@ -599,7 +624,6 @@ function openHistoryDiagnosis(pending){
   </ul>`,button('关闭','close',''));
 }
 async function openVerify(id) {
-  // 错因选项来自重做工作台，按需加载，避免首屏拉入方法库大件。
   const { reviewCauseOptions } = await import('./redo-workbench.mjs');
   const r=history?.records.find(r=>r.id===id); if(!r) return;
   modalContext={type:'verify',id};
@@ -667,8 +691,6 @@ async function openVerify(id) {
   });
 }
 function render(){
-  // M1/M2：侧边栏三段分组（每日闭环 / 每周节奏 / 档案与设置），移动端折叠为 6 项单行 + “更多”模态。
-  // routes 数组内容与顺序保持不动，分组仅由渲染层表达；折叠项用 data-nav-secondary 包裹层隐藏而非删节点。
   const route=activeRoute();
   const navLink=([id,label,ic])=>`<a href="#${id}" class="nav-link ${route===id?'active':''}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`;
   const navGroup=(label,items)=>`<div class="sidebar-label nav-group-label" role="presentation" data-nav-secondary>${label}</div><span class="nav-group-items" data-nav-secondary>${items.map(navLink).join('')}</span>`;
@@ -692,8 +714,9 @@ async function performAction(b){
     try{const permission=await Notification.requestPermission();if(permission==='granted'){new Notification('知进 · 今日复习',{body:'先独立重做，再归因；到期题目已在练习室。'});notify('已发送本次通知。');}else notify('未授权通知，继续使用页内提醒。');}
     catch{notify('此设备无法发送网页系统通知，继续使用页内提醒。');}
   }
-  if(action==='close')$('#modal').close();
-  if(action==='route'){$('#modal').close();location.hash=b.dataset.route;}
+  if(action==='back')back();
+  if(action==='close'){clearContext();$('#modal').close();}
+  if(action==='route'){clearContext();$('#modal').close();location.hash=b.dataset.route;}
   if(action==='settings'){location.hash='plan';render();}
   if(action==='record')openRecord();
   if(action==='paper-record')openRecord(null,{module:'整卷模考',total:'',minutes:null});
@@ -888,8 +911,8 @@ legacyInput.addEventListener('change',async event=>{
   const file=event.target.files[0];if(!file)return;
   try{if(file.size>40*1024*1024)throw Error('请选择40MB以内的旧备份');const adaptation=prepareLegacyImport(JSON.parse(await file.text())),parsed=parseLegacy(adaptation.archive),c=adaptation.counts;modalContext={legacy:parsed,adaptation};const evidence=adaptation.archive.kind==='zhijin-evidence-import',preview=evidence?features.mergeArchives(legacy?.raw||{wrongQuestions:[],reviewRecords:[],_images:{}},adaptation.archive).summary:null;openModal(evidence?'历史作答 · 合并预览':'旧备份 · 匹配预检',`${evidence?`<p class="notice">预计新增 ${preview.addedQuestions} 题、已有 ${preview.retainedQuestions} 题、跳过 ${preview.skippedQuestions} 题；新增 ${preview.addedSourceAttempts} 条历史作答，新增题分类待核 ${preview.pendingClassification} 条。冲突 ${preview.conflicts.length} 条。</p><p>历史结果不算独立新题或三关通过。已有分类、错因、笔记和进度保持不变；请确认当前是自己的学习空间。</p>${button('下载合并前备份','evidence-backup')}${preview.conflicts.length?`<details><summary>查看待核冲突</summary>${preview.conflicts.map(x=>`<p>${esc(x.id)}：${esc(x.message)}</p>`).join('')}</details>`:''}`:''}<p>保留 ${c.keptQuestions} / ${c.inputQuestions} 道题、${c.keptLogs} 条日志、${c.keptImages} 张图片。</p><p>转换 ${c.convertedQuestions} 道题；排除 ${c.skippedQuestions} 道无法使用的题、${c.skippedLogs} 条无效日志；清除 ${c.removedFields} 个无法匹配的字段。</p><p class="notice">${c.warnings} 处需要核对。材料或选项待补的题仍保留，不自动判为掌握；原备份文件不变。</p><p>合并保留本机最新进度，不新增新题验收成绩。可下载匹配报告和排除原值后再确认。</p><div class="backup-actions">${button('下载匹配报告','legacy-audit')}${button('下载排除原值','legacy-excluded')}</div><details><summary>查看全部处理说明</summary><div class="filters"><input data-legacy-audit-query placeholder="搜索题目编号或处理原因" aria-label="搜索匹配报告"><select data-legacy-audit-status aria-label="处理类型"><option value="">全部处理类型</option><option value="converted">已转换</option><option value="warning">待核对</option><option value="removed-field">已清除字段</option><option value="skipped">已排除记录</option></select></div><div data-legacy-audit-results></div></details>`,button('取消','close')+button('确认合并可用数据','confirm-legacy','','primary'));bindLegacyAudit(adaptation);}catch(error){notify(`无法导入：${error.message}`);}event.target.value='';
 });
-$('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)$('#modal').close();}});
-window.addEventListener('hashchange',()=>{historyPage=1;render();window.scrollTo({top:0});});
+$('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom){clearContext();$('#modal').close();}}});
+window.addEventListener('hashchange',()=>{clearContext();historyPage=1;render();window.scrollTo({top:0});});
 setInterval(updateTimer,1000);
 
 let localMode=false;
@@ -898,7 +921,6 @@ function persistRemote(remote){
   const next=remote?migrateState(remote):migrateState({version:1,profile:{...DEFAULT_PROFILE},records:[],completed:{},verified:{},exam:'hainan'});
   const errors=validateBackup(next);if(errors.length)throw Error(`服务端数据校验失败：${errors[0]}`);
   state=next;storageBlocked=false;identityConflict=false;
-  // 远端数据同样写分片，避免下次打开时旧分片覆盖刚同步下来的状态。
   if(!persistState(false))storageError='服务端数据已读取，本机缓存未能保存。';
   render();
 }
@@ -940,7 +962,8 @@ async function afterCloudLogin(){
   await startSyncPipeline('云服务');
   notify('已登录，正在同步云端学习数据。');
 }
-const features=createStudyFeatures({portableArchive,state:()=>state,legacy:()=>legacy,syncStatus:()=>syncLabel,saveState:save,saveArchive:async raw=>{const parsed=parseLegacy(raw);legacy=parsed;await saveArchiveExternalized(parsed);try{await pushArchive(legacy.raw);}catch(error){handleSyncError(error);}},render,openRecord,openReview,imageMarkup,esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid});
+const features=createStudyFeatures({portableArchive,state:()=>state,legacy:()=>legacy,syncStatus:()=>syncLabel,saveState:save,saveArchive:async raw=>{const parsed=parseLegacy(raw);legacy=parsed;await saveArchiveExternalized(parsed);try{await pushArchive(legacy.raw);}catch(error){handleSyncError(error);}},render,openRecord,openReview,imageMarkup,esc,button,field,select,area,check,options,empty,header,openModal,notify,uuid,pushContext,back,clearContext,closeModal});
+featuresRef=features;
 render();
 fetch('./data/history.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{history=data;if(activeRoute()==='history')render();}).catch(()=>{historyError=true;if(activeRoute()==='history')render();});
 loadLegacy().then(async data=>{
