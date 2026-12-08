@@ -15,6 +15,7 @@ try{
   const source=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=800;c.height=600;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,800,600);x.fillStyle='black';x.font='32px sans-serif';x.fillText('Materials and choices',20,40);return c.toDataURL('image/png');});
   const file={name:'part.png',mimeType:'image/png',buffer:Buffer.from(source.split(',')[1],'base64')};
   await page.evaluate(source=>{const material='共同材料统计表'.repeat(12),base={id:'q1',createdAt:'2026-11-20',paper:'测试原卷',qno:'1',stem:'根据材料回答本题',options:['甲','乙','丙','丁'],module:'资料分析',point:'比重',material,correctAnswer:'B',myAnswer:'A',materialSuspect:true,materialMismatch:true,notes:['旧笔记'],noteImageIds:{n3:'missing-note'},optionImageIds:{A:'old-a'},stage:2,status:'复习中',sourcePageImageIds:['original']};raw={wrongQuestions:[base,{...base,id:'q2',qno:'2',notes:['不改另一题笔记'],stage:1}],reviewRecords:[],_images:{original:source,'old-a':source}};capture.open('q1');},source);
+  await openDetails('本题材料');
   await page.locator('[name="material"]').fill('核对后更正的材料');
   await page.locator('[name="materialVerified"]').check();
   await page.locator('[name="optionImage1"]').setInputFiles(file);
@@ -38,7 +39,7 @@ try{
   await page.locator('[data-crop-number="x"]').fill('25');await page.locator('[data-crop-number="x"]').blur();
   await page.locator('[data-crop-number="width"]').fill('50');await page.locator('[data-crop-number="width"]').blur();
   await page.locator('[data-crop-apply]').click();await page.locator('[data-crop-error]').filter({hasText:'裁剪已加入'}).waitFor();
-  await page.locator('[name="materialVerified"]').check();await page.locator('[name="imageAnswerSafe"]').check();await page.locator('[name="contentConfirmed"]').check();await page.locator('#question-capture-form [type="submit"]').click();await page.waitForFunction(()=>!document.querySelector('#modal').open);
+  await openDetails('本题材料');await page.locator('[name="materialVerified"]').check();await page.locator('[name="imageAnswerSafe"]').check();await page.locator('[name="contentConfirmed"]').check();await page.locator('#question-capture-form [type="submit"]').click();await page.waitForFunction(()=>!document.querySelector('#modal').open);
   assert.deepEqual(await page.evaluate(async()=>{const q=raw.wrongQuestions[0],i=new Image();i.src=raw._images[q.materialImageId];await i.decode();return [i.naturalWidth,i.naturalHeight,q.sourcePageImageIds[0],q.imageEdits.at(-1).target];}),[400,600,'original','material']);
   console.log('PASS saved original PDF page supports accurate manual material crop and retains original source');
   await page.evaluate(()=>capture.openImport());

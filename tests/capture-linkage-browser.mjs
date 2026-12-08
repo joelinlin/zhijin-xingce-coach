@@ -44,10 +44,14 @@ await page.locator('#question-capture-form [name="module"]').selectOption('资�
 const required = await page.locator('#question-capture-form [name="materialRequired"]').inputValue();
 assert.match(required, /不需要/, '人工选择被程序覆盖');
 
-// 5) 题干含材料关键词时显示初判提示
+// 5) 题干含材料关键词且人工未表态时，显示唯一的“疑似缺料”轻量提示（不再有三态提示条）
 await page.locator('#question-capture-form [name="module"]').selectOption('资料分析');
+await page.locator('#question-capture-form [name="materialRequired"]').selectOption('');
 await page.locator('#question-capture-form [name="stem"]').fill('根据以下材料回答问题：2023年某省GDP为5.2万亿元……');
-assert.match(await hint.innerText(), /程序初判：本题可能需要材料/);
+assert.match(await hint.innerText(), /程序初判：本题疑似缺少材料/);
+// 用户明确选择“不需要，题干已完整”后不再重复提示
+await page.locator('#question-capture-form [name="materialRequired"]').selectOption('不需要，题干已完整');
+assert.equal((await hint.innerText()).trim(), '', '人工表态后不应继续提示缺料');
 
 // 6) 重新识别分类：按题干填模块与考点并联动
 await page.locator('#question-capture-form [name="stem"]').fill('');
