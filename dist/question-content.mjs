@@ -55,3 +55,54 @@ export function resolveQuestionContent(raw, question) {
     missing: unique(missing), complete: missing.length === 0, requiresConfirmation };
 }
 
+/** resolveQuestionContent 中"需要人工确认"类提示，不是题面实体缺失。 */
+const CONFIRMATION_ISSUES = new Set(['请核对题面完整且题图不含答案标记']);
+
+/**
+ * 重做入口的程序自动初判。
+ *
+ * 与 resolveQuestionContent 的区别：
+ *   1. 不把"尚未逐项勾选确认"视为缺失；整题图只要可读取，就视为承载了题干、选项与材料；
+ *   2. 只对"文字与图片都不存在"的实体缺失给出提示，数字题无选项属正常形态；
+ *   3. 旧题缺少 materialRequired 等字段时，不再因模块/题干推断就强制要求单列材料。
+ * 判定结果只用于轻量提示与提交后的证据标记，不拦截重做。
+ */
+export function precheckQuestionContent(raw, question) {
+  const resolved = resolveQuestionContent(raw, question);
+  const q = question || {}, archive = raw?.raw || raw || {}, images = archive._images || {};
+  const exists = id => {
+    const value = images[id];
+    return typeof value === 'string' && (/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(value) || /^img-/.test(value));
+  };
+  const wholeAvailable = resolved.wholeImageIds.some(exists);
+  const hasText = value => meaningful(value);
+  // 旧数据未声明 materialRequired 时，只有在确实存在材料引用/文字/图片时才判材料缺失。
+  const materialRequired = typeof q.materialRequired === 'boolean' ? q.materialRequired
+    : Boolean(resolved.material.ref || hasText(resolved.material.text) || resolved.material.imageIds.some(exists));
+  const gaps = [];
+  if (materialRequired && resolved.material.required) {
+    if (!hasText(resolved.material.text) && !resolved.material.imageIds.some(exists) && !wholeAvailable)
+      gaps.push(resolved.material.ref ? '关联材料未找到，请重新选择或补充材料' : '缺少本题需要的材料文字或材料图');
+  }
+  if (q.materialMismatch === true || q.materialSuspect === true) gaps.push('材料归属有疑点，请对照原题核对');
+  if (!hasText(resolved.stem.text) && !resolved.stem.imageIds.some(exists) && !wholeAvailable)
+    gaps.push('缺少完整题干文字或题干图');
+  if (q.responseType !== 'number') for (const option of resolved.options) {
+    if (!hasText(option.text) && !option.imageIds.some(exists) && !wholeAvailable)
+      gaps.push(`缺少选项 ${option.letter} 的文字或图片`);
+  }
+  const uniqueGaps = unique(gaps);
+  const complete = uniqueGaps.length === 0;
+  return {
+    ...resolved,
+    gaps: uniqueGaps,
+    needsAttention: !complete,
+    complete,
+    materialGap: materialRequired && resolved.material.required && !hasText(resolved.material.text)
+      && !resolved.material.imageIds.some(exists) && !wholeAvailable,
+    // 提交后证据标记：实体缺失、明确标过答案标记的题图、材料归属疑点都降级，但不阻止提交。
+    contentComplete: complete && q.imageAnswerSafe !== false && q.materialMismatch !== true && q.materialSuspect !== true,
+    confirmationOnly: resolved.missing.filter(item => CONFIRMATION_ISSUES.has(item)),
+  };
+}
+

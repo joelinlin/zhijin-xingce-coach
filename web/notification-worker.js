@@ -37,11 +37,10 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   let url;
   try { url = new URL(request.url); } catch { return; }
-  // 外网请求在离线形态下一律不发网络；缓存命中也不做跨源存储。
-  if (url.origin !== self.location.origin) {
-    event.respondWith(new Response('', { status: 503, statusText: 'Offline' }));
-    return;
-  }
+  // 跨源解析组件（PDF.js / SheetJS / Tesseract CDN）交由浏览器原生处理：
+  // 这里若 respondWith 空 503，PWA 端会拦截并吞掉组件下载，导致 PDF/Excel/截图导入全部失败。
+  // 真正离线时由页面侧 navigator.onLine 与组件加载失败提示兜底，不需要 Worker 伪造响应。
+  if (url.origin !== self.location.origin) return;
   // API 请求不缓存；断网时直接返回本地错误体，让上层切换到本机模式。
   if (url.pathname.startsWith('/api/')) {
     event.respondWith((async () => {

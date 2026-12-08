@@ -132,26 +132,29 @@ try {
     const pending = await draft(languageId); assert.ok(pending.committed); assert.equal(pending.fields.fault, contrast);
     assert.equal((await archive()).reviewRecords.some(record => record.wqid === languageId), false, 'Capturing a card must not silently complete review');
   });
-  await step('text-only imported questions can be confirmed before answering without revealing feedback', async () => {
-    await route('practice'); await open(textId); assert.equal(await page.locator('[name="contentChecked"]').count(), 1);
+  await step('legacy text-only questions open straight into redo without confirmation checkboxes', async () => {
+    await route('practice'); await open(textId);
+    assert.equal(await page.locator('[name="contentChecked"]').count(), 0);
+    assert.equal(await page.locator('.rw-content-status').count(), 0);
+    assert.equal(await redo('repair').count() > 0, true);
     assert.equal(await page.locator('.rw-result').count(), 0); await redo('answer', '[data-answer="A"]').click();
     await page.locator('[name="mode"]').selectOption('independent'); await page.locator('[name="reason"]').fill('总量120除以组数6，平均每组20。');
-    await redo('commit').click(); assert.match(await page.locator('.rw-step .form-error').innerText(), /题面尚未完整|核对题面/);
-    assert.equal(await page.locator('.rw-result').count(), 0); await page.locator('[name="contentChecked"]').click();
-    assert.equal(await page.locator('.rw-content-status').count(), 0); assert.equal(await page.locator('.rw-old-notes').count(), 0);
-    assert.equal(await page.locator('[name="reason"]').inputValue(), '总量120除以组数6，平均每组20。');
-    await redo('commit').click(); await page.locator('.rw-result').waitFor(); await page.locator('[name="canExplain"]').check(); await redo('save').click();
-    await until(async () => (await archive()).reviewRecords.some(record => record.wqid === textId), 'Confirmed text review did not save');
-    const saved = await archive(); assert.equal(saved.wrongQuestions.find(q => q.id === textId).contentConfirmed, true);
-    assert.equal(saved.reviewRecords.find(record => record.wqid === textId).passed, true);
+    await redo('commit').click(); await page.locator('.rw-result').waitFor();
+    assert.equal(await page.locator('.rw-old-notes').count(), 1);
+    await page.locator('[name="canExplain"]').check(); await redo('save').click();
+    await until(async () => (await archive()).reviewRecords.some(record => record.wqid === textId), 'Direct text review did not save');
+    const saved = await archive(); assert.equal(saved.reviewRecords.find(record => record.wqid === textId).passed, true);
   });
-  await step('confirmation cannot bypass genuinely missing options', async () => {
-    await route('practice'); await open(missingId); await page.locator('[name="contentChecked"]').click();
+  await step('genuinely missing option gives a light hint and downgrades evidence without blocking the attempt', async () => {
+    await route('practice'); await open(missingId);
     assert.match(await page.locator('.rw-content-status').innerText(), /缺少选项 B/);
+    assert.equal(await page.locator('[name="contentChecked"]').count(), 0);
     await redo('answer', '[data-answer="A"]').click(); await page.locator('[name="mode"]').selectOption('independent');
     await page.locator('[name="reason"]').fill('虽然知道120除以6为20，但未看到B选项。'); await redo('commit').click();
-    assert.match(await page.locator('.rw-step .form-error').innerText(), /缺少选项 B/); assert.equal(await page.locator('.rw-result').count(), 0);
-    assert.equal((await archive()).reviewRecords.some(record => record.wqid === missingId), false); await redo('pause').first().click();
+    await page.locator('.rw-result').waitFor(); await page.locator('[name="canExplain"]').check(); await redo('save').click();
+    await until(async () => (await archive()).reviewRecords.some(record => record.wqid === missingId), 'Missing-option review did not save');
+    const log = (await archive()).reviewRecords.find(record => record.wqid === missingId);
+    assert.equal(log.contentComplete, false); assert.equal(log.passed, false);
   });
   await step('unfinished attempts preserve a real blank answer without inventing a selection or advancing mastery', async () => {
     await route('practice'); await open(unfinishedId); await page.locator('[name="mode"]').selectOption('unfinished'); await redo('commit').click();

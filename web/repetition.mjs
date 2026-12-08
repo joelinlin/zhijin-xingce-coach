@@ -1,7 +1,7 @@
 import { validResponse } from './question-response.mjs';
 import { examScope } from './topic-system.mjs';
 import { matchEvidenceQuestion, appendEvidence } from './evidence-import.mjs';
-import { resolveQuestionContent } from './question-content.mjs';
+import { precheckQuestionContent } from './question-content.mjs';
 import { MASTERY, MASTERY_LEVELS, masteryLevelOf } from './mastery.mjs';
 
 export { MASTERY, MASTERY_LEVELS, masteryLevelOf };
@@ -351,11 +351,13 @@ function applyReviewCause(question, attempt, contentComplete = true) {
 function reviewEvidence(question, attempt, raw) {
   const explanation = (attempt.explanation ?? '').trim();
   const answerNeedsReview = !hasStandardAnswer(question);
-  const content = resolveQuestionContent(raw, question);
-  const contentComplete = content.complete && attempt.contentComplete !== false;
+  // 与重做入口一致：只有实体缺失、明确标注的答案标记或材料疑点才影响证据；
+  // 旧题未勾选"题面确认"不再导致每次复盘都无法通过。
+  const content = precheckQuestionContent(raw, question);
+  const contentComplete = content.contentComplete && attempt.contentComplete !== false;
   const passed = contentComplete && attempt.correct && independentEvidence(attempt) && attempt.explained && Boolean(explanation) && !answerNeedsReview
     && !['remembered', 'guess', 'assisted'].includes(attempt.recallMode);
-  return { explanation, answerNeedsReview, passed, contentComplete, missingContent: content.missing };
+  return { explanation, answerNeedsReview, passed, contentComplete, missingContent: content.gaps };
 }
 
 export function recordOriginalReview(archive, id, attempt) {

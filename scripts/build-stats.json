@@ -1,5 +1,5 @@
 {
-  "version": "4.12.0",
+  "version": "4.12.1",
   "firstScreen": {
     "definition": "index.html + 入口 js/css + 必要 manifest/icon（未计 gzip，线上响应头实测属遗留）",
     "files": [
@@ -16,7 +16,7 @@
       "theme.ee3c1c9ca653.css",
       "app.3d4ed431e082.js"
     ],
-    "bytes": 294673,
+    "bytes": 296146,
     "under300KB": true,
     "immutableHeader": "public, max-age=31536000, immutable",
     "htmlCacheControl": "no-cache",
@@ -47,12 +47,12 @@
       "/theme.ee3c1c9ca653.css",
       "/app.3d4ed431e082.js"
     ],
-    "bytes": 294673,
+    "bytes": 296146,
     "under300KB": true
   },
   "worker": {
-    "bytes": 98860,
-    "sha256": "8d06bb032b75440a34720db51d5d6a8a22e476916737ee3f0da05460737b97da",
+    "bytes": 100824,
+    "sha256": "36ac7ce43e93630345870b1a994ee2c8489adb7e6fbff5947fad4b1ccc3c6dc9",
     "assetManifestEntries": 98,
     "embeddedAssets": [
       "/index.html"
