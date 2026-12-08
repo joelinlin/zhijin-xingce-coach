@@ -8566,21 +8566,6 @@ async function readHistory(kind, revision) {
   }
   return { revision: data.revision, [fieldOf(kind)]: value };
 }
-async function deleteHistory(kind, revision) {
-  if (!sessionCache) throw noSession();
-  if (!["state", "legacy"].includes(kind)) throw new Error("\u8BF7\u9009\u62E9\u5B66\u4E60\u8BB0\u5F55\u6216\u539F\u9898\u8D44\u6599");
-  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("\u5386\u53F2\u7248\u672C\u65E0\u6548");
-  const { data: head2, error: headError } = await cloud.database.from(SNAPSHOT_TABLE).select("revision").eq("kind", kind).maybeSingle();
-  if (headError) throw dbError(headError);
-  if (head2?.revision === revision)
-    throw Object.assign(new Error("\u5F53\u524D\u6709\u6548\u7248\u672C\u4E0D\u53EF\u5220\u9664\uFF0C\u8BF7\u5148\u6062\u590D\u5230\u5176\u4ED6\u7248\u672C"), {
-      code: "conflict",
-      conflict: { kind: "current", message: "\u5F53\u524D\u6709\u6548\u7248\u672C\u4E0D\u53EF\u5220\u9664\uFF0C\u8BF7\u5148\u6062\u590D\u5230\u5176\u4ED6\u7248\u672C", remoteRevision: revision }
-    });
-  const { error } = await cloud.database.from(HISTORY_TABLE).delete().eq("kind", kind).eq("revision", revision);
-  if (error) throw dbError(error);
-  return { deleted: true, revision };
-}
 var cloudTransport = {
   async session() {
     if (!sessionCache) {
@@ -8599,11 +8584,6 @@ var cloudTransport = {
     if (!match) throw new Error("\u4E91\u7AEF\u540C\u6B65\u8DEF\u5F84\u4E0D\u5B58\u5728");
     return match[2] ? readHistory(match[1], Number(match[2])) : listHistory(match[1]);
   },
-  async delete(path) {
-    const match = path.match(/^\/api\/history\/(state|legacy)\/([1-9]\d*)$/);
-    if (!match) throw new Error("\u4E91\u7AEF\u540C\u6B65\u8DEF\u5F84\u4E0D\u5B58\u5728");
-    return deleteHistory(match[1], Number(match[2]));
-  },
   async put(path, payload) {
     if (path === "/api/state") return writeSnapshot("state", payload.revision, payload.state);
     if (path === "/api/legacy") return writeSnapshot("legacy", payload.revision, payload.archive);
@@ -8617,9 +8597,6 @@ var cloudTransport = {
   }
 };
 export {
-  HISTORY_LIMIT,
-  HISTORY_TABLE,
-  SNAPSHOT_TABLE,
   cloud,
   cloudTransport,
   currentSession,

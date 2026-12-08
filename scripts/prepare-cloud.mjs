@@ -31,7 +31,19 @@ await fs.writeFile(path.join(dist, 'index.html'), indexHtml.split('__APP_VERSION
 // 推导规则与 scripts/build.mjs 一致（HTML 引用资源 + 入口 app.js）。
 const shellRefs = [...new Set([...indexHtml.matchAll(/(?:href|src)="\.\/([^"]+)"/g)].map(match => match[1]))];
 const shellAssets = [...new Set(['/index.html', ...shellRefs.map(ref => `/${ref}`), '/app.js'])];
-const shellVersion = crypto.createHash('sha256').update(`${pkg.version}|${shellAssets.join('|')}`).digest('hex').slice(0, 16);
+// 应用壳版本必须包含资源内容摘要：发布沙箱路径无内容指纹文件名，
+// 若只按版本号+文件名计算，源码更新而版本号未升时 Service Worker 缓存永不失效。
+const shellContentHash = crypto.createHash('sha256');
+for (const ref of shellAssets) {
+  const file = path.join(dist, ref);
+  try {
+    shellContentHash.update(await fs.readFile(file));
+  } catch {
+    shellContentHash.update(ref);
+  }
+  shellContentHash.update('|');
+}
+const shellVersion = crypto.createHash('sha256').update(`${pkg.version}|${shellAssets.join('|')}|${shellContentHash.digest('hex')}`).digest('hex').slice(0, 16);
 const workerSource = await fs.readFile(path.join(web, 'notification-worker.js'), 'utf8');
 if (!workerSource.includes('__APP_SHELL_VERSION__') || !workerSource.includes('__APP_SHELL_ASSETS_JSON__'))
   throw new Error('notification-worker.js 缺少应用壳占位符，无法注入');
