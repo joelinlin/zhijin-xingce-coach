@@ -234,3 +234,23 @@ input:focus,select:focus,textarea:focus{outline-color:var(--accent-action);borde
 .notice.amber{background:var(--warning-soft);color:var(--warning);border:1px solid #ecdfc4}
 .notice.blue{background:var(--info-soft);color:var(--info);border:1px solid var(--accent-data-line)}
 .form-error{color:var(--danger);background:var(--danger-soft)}
+
+/* ============================================================
+   任务 C：考点索引交互重构 v1——目录分层记忆 / 搜索考点结果块 / 仅看考点开关 / 返回来源栈
+   ============================================================ */
+/* 目录分层：模块/分组层 summary 计数徽章（口径=当前筛选命中数） */
+.kb-topic-directory details>summary{display:flex;align-items:center;gap:8px}
+.kb-topic-directory details>summary small{font:600 11px/1 var(--body);color:var(--accent-kb);background:#fff;border:1px solid var(--accent-kb-line);border-radius:999px;padding:3px 7px;margin-left:8px;white-space:nowrap}
+.kb-topic-directory .kb-placeholder{margin:8px 4px;background:#fff}
+/* 搜索结果：考点结果块固定置顶（强调卡），命中计数徽章 */
+.kb-topic-results{border:1px solid var(--accent-kb-line);border-radius:10px;background:var(--accent-kb-soft);padding:2px 12px 10px;margin-bottom:14px;min-width:0}
+.kb-topic-results-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 6px;padding:7px 10px;border-radius:8px;background:var(--accent-kb);color:#fff;font-size:13px;letter-spacing:.05em}
+.kb-topic-results-head h4{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:650}
+.kb-topic-results-head h4:before{content:'◈';font-size:12px}
+.kb-topic-results-head span{font:700 11px/1 var(--body);color:var(--accent-kb);background:#fff;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.kb-topic-matches{padding:2px 0}
+.kb-topic-matches button{background:rgba(255,255,255,.72);border-color:var(--accent-kb-line)}
+.kb-topic-matches .kb-placeholder{margin:4px 0;background:#fff}
+/* 「仅看考点」开关：紧跟搜索框，空关键词时隐藏 */
+.kb-search-topic{display:inline-flex;align-items:center;gap:8px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--white);font-size:14px;color:var(--ink);cursor:pointer;user-select:none;white-space:nowrap}
+.kb-search-topic input{width:18px;min-width:18px;accent-color:var(--accent-kb);cursor:pointer}

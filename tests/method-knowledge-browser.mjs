@@ -17,6 +17,7 @@ try{
  });
  await step('3+3原始五个分支、逐层展开、面包屑和同专题跳转',async()=>{
   await page.locator('.kb-filters>summary').click();await page.locator('[data-rw-method-source]').selectOption('图形推理 · 刘义恒「3+3」');assert.match(await page.locator('[data-rw-search-status]').innerText(),/15 条内容/);
+  if(!await page.locator('.kb-source-directory').evaluate(e=>e.open))await page.locator('.kb-source-directory>summary').click();
   if(!await page.locator('.kb-family').evaluate(e=>e.open))await page.locator('.kb-family>summary').click();assert.equal(await page.locator('.kb-chapter').count(),5);await page.locator('.kb-chapter>summary').filter({hasText:/^一、有一样的图案/}).click();await page.locator('[data-kb-tree] [data-kb-entry="reference-04图形推理-0"]').click();assert.match(await page.locator('.kb-breadcrumb').innerText(),/判断推理.*图形推理.*有一样的图案/);assert.ok(await page.locator('.kb-outline li').count()>2);await page.screenshot({path:out+'ipad-outline-reading.png'});
   await page.locator('[data-kb-fold]').click();assert.equal(await page.locator('.kb-content details[open]').count(),0);await page.locator('[data-kb-unfold]').click();assert.ok(await page.locator('.kb-content details[open]').count()>0);await page.locator('[data-kb-related]').first().click();assert.match(await page.locator('.kb-breadcrumb').innerText(),/图形推理/);
  });

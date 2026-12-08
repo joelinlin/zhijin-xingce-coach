@@ -125,21 +125,25 @@ function entrySections(entry,questions){
 }
 
 export function methodKnowledgeHTML(module=''){
-  return `<section class="rw-method-explorer kb-library" data-module="${esc(module)}"><header class="kb-cover"><div><small>知进 · 知识脉络</small><h2>方法知识库</h2><p>沿考点展开，把识别、解法与易错边界连起来。</p></div><span class="kb-total">${KNOWLEDGE_ENTRIES.length}<small>条知识与方法</small></span></header><nav class="kb-modules" aria-label="方法库模块">${['',...KNOWLEDGE_MODULES].map(m=>`<button type="button" data-method-module="${m}" aria-pressed="${m===module}">${m||'全部模块'}</button>`).join('')}</nav><div class="kb-exam-tools"><label>考试档案 <select data-kb-exam><option value="">全部考试（仅浏览）</option>${EXAM_SCOPES.map(e=>`<option>${esc(e)}</option>`).join('')}</select></label><span>同一知识点可映射多个考试，个人证据分档查看。</span></div><div class="kb-tools"><label class="rw-field"><span>搜索知识点、公式或易错点</span><input type="search" data-rw-method-search placeholder="如：基期平均数、黑白块、二级辨析"></label><details class="kb-filters"><summary>筛选来源与内容</summary><div><label class="rw-field"><span>内容类型</span><select data-kb-kind><option value="">全部内容</option>${Object.entries(label).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label class="rw-field"><span>内容来源</span><select data-rw-method-source></select></label><label class="rw-field"><span>主题组 / 章节</span><select data-rw-method-section></select></label></div></details><button type="button" class="btn ghost" data-method-reset>重置筛选</button></div><div class="kb-status-row"><p data-rw-search-status class="kb-status" aria-live="polite"></p><span class="kb-loading" data-kb-loading hidden aria-live="polite"><i aria-hidden="true"></i>内容已更新</span></div><div class="kb-workspace"><aside class="kb-directory" aria-label="知识目录"><div class="kb-directory-head"><strong>知识目录</strong><div class="kb-directory-actions"><button type="button" class="kb-directory-toggle" data-kb-directory-toggle aria-expanded="true">折叠目录</button><button type="button" data-kb-collapse>收起目录</button></div></div><div data-kb-tree></div></aside><article class="kb-reader" data-kb-reader tabindex="-1"></article></div><div data-method-empty class="kb-empty" hidden><span class="kb-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5 21 21M8 10.5h5"></path></svg></span><h3>没有匹配的知识点</h3><p>换个关键词，或清空筛选，回到全部内容重新查找。</p><button type="button" class="btn secondary" data-kb-empty-reset>重置筛选</button></div><p class="kb-footnote">目录表示知识归属；相邻考点用于对照学习，不代表每道题都按同一顺序解答。</p></section>`;
+  return `<section class="rw-method-explorer kb-library" data-module="${esc(module)}"><header class="kb-cover"><div><small>知进 · 知识脉络</small><h2>方法知识库</h2><p>沿考点展开，把识别、解法与易错边界连起来。</p></div><span class="kb-total">${KNOWLEDGE_ENTRIES.length}<small>条知识与方法</small></span></header><nav class="kb-modules" aria-label="方法库模块">${['',...KNOWLEDGE_MODULES].map(m=>`<button type="button" data-method-module="${m}" aria-pressed="${m===module}">${m||'全部模块'}</button>`).join('')}</nav><div class="kb-exam-tools"><label>考试档案 <select data-kb-exam><option value="">全部考试（仅浏览）</option>${EXAM_SCOPES.map(e=>`<option>${esc(e)}</option>`).join('')}</select></label><span>同一知识点可映射多个考试，个人证据分档查看。</span></div><div class="kb-tools"><label class="rw-field"><span>搜索知识点、公式或易错点</span><input type="search" data-rw-method-search placeholder="如：基期平均数、黑白块、二级辨析"></label><label class="kb-search-topic" data-kb-search-topic-wrap hidden><input type="checkbox" data-kb-search-topic><span>仅看考点</span></label><details class="kb-filters"><summary>筛选来源与内容</summary><div><label class="rw-field"><span>内容类型</span><select data-kb-kind><option value="">全部内容</option>${Object.entries(label).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label class="rw-field"><span>内容来源</span><select data-rw-method-source></select></label><label class="rw-field"><span>主题组 / 章节</span><select data-rw-method-section></select></label></div></details><button type="button" class="btn ghost" data-method-reset>重置筛选</button></div><div class="kb-status-row"><p data-rw-search-status class="kb-status" aria-live="polite"></p><span class="kb-loading" data-kb-loading hidden aria-live="polite"><i aria-hidden="true"></i>内容已更新</span></div><div class="kb-workspace"><aside class="kb-directory" aria-label="知识目录"><div class="kb-directory-head"><strong>知识目录</strong><div class="kb-directory-actions"><button type="button" class="kb-directory-toggle" data-kb-directory-toggle aria-expanded="true">折叠目录</button><button type="button" data-kb-collapse>收起目录</button></div></div><div data-kb-tree></div></aside><article class="kb-reader" data-kb-reader tabindex="-1"></article></div><div data-method-empty class="kb-empty" hidden><span class="kb-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5 21 21M8 10.5h5"></path></svg></span><h3>没有匹配的知识点</h3><p>换个关键词，或清空筛选，回到全部内容重新查找。</p><button type="button" class="btn secondary" data-kb-empty-reset>重置筛选</button></div><p class="kb-footnote">目录表示知识归属；相邻考点用于对照学习，不代表每道题都按同一顺序解答。</p></section>`;
 }
 
 export function bindMethodKnowledge(host,{questions=()=>[],canApply=()=>false,onUse=()=>{},onQuestion=()=>{},onPractice=()=>{}}={}){
   const el=host.querySelector('.kb-library');if(!el)return;
   const tree=el.querySelector('[data-kb-tree]'),reader=el.querySelector('[data-kb-reader]'),query=el.querySelector('[data-rw-method-search]'),kind=el.querySelector('[data-kb-kind]'),source=el.querySelector('[data-rw-method-source]'),section=el.querySelector('[data-rw-method-section]'),loading=el.querySelector('[data-kb-loading]');
-  let module=el.dataset.module,selected='',current=[],page=1,size=10,loadingTimer=0;const opened=new Set();let topicSelected='';const exam=el.querySelector('[data-kb-exam]');
+  let module=el.dataset.module,selected='',current=[],page=1,size=10,loadingTimer=0;const opened=new Set(),folded=new Set();let topicSelected='',topicOnly=false;const sourceStack=[];const exam=el.querySelector('[data-kb-exam]');
   const criteria=()=>({module,kind:kind.value,source:source.value,section:section.value,query:query.value});
+  // 目录折叠记忆：opened 记录用户展开，folded 记录用户收起，二者都未记录时用默认态，翻考点/换模块不强制重置。
+  const folderState=(key,def=false)=>opened.has(key)?true:folded.has(key)?false:!!def;
+  // 考点详情返回目标：单一来源栈（最多 3 层），栈空兜底=概览。
+  const backLabel=()=>{const top=sourceStack.at(-1);return top?.type==='search'?'返回搜索结果':top?.type==='entry'?'返回原文条目':top?.type==='topic'?'返回上一考点':'返回知识全貌';};
   const options=(select,values,title)=>{const previous=select.value;select.replaceChildren(new Option(title,''),...values.map(v=>new Option(v,v)));if(values.includes(previous))select.value=previous;};
   // Status hint only: final content is rendered synchronously, so no async race is possible.
   const flashLoading=()=>{if(!loading)return;loading.hidden=false;clearTimeout(loadingTimer);loadingTimer=setTimeout(()=>{loading.hidden=true;},700);};
   function updateOptions(){options(source,[...new Set(filterKnowledge({module,kind:kind.value}).map(e=>e.source))],'全部来源');options(section,[...new Set(filterKnowledge({module,kind:kind.value,source:source.value}).map(e=>e.section))],'全部主题组');}
   const entryButton=e=>`<button type="button" class="kb-leaf" data-kb-entry="${esc(e.id)}" aria-current="${e.id===selected?'true':'false'}"><span>${esc(e.title)}</span><small>${label[e.kind]}</small></button>`;
   function drawTree(){
-    tree.innerHTML=topicDirectory(module,query.value)+'<details class="kb-source-directory" open><summary>原文与招式目录 · 内容全部保留</summary>'+KNOWLEDGE_MODULES.map(m=>{const rows=current.filter(e=>e.module===m);if(!rows.length)return '';return `<div class="kb-module-tree"><h3>${m}<span>${rows.length}</span></h3>${[...new Set(rows.map(e=>e.family))].map(f=>{const group=rows.filter(e=>e.family===f),key=m+'|'+f,active=group.some(e=>e.id===selected);return `<details class="kb-family" data-kb-folder="${esc(key)}" ${opened.has(key)||active?'open':''}><summary>${esc(f)}<small>${group.length}</small></summary>${[...new Set(group.map(e=>e.section))].map(s=>{const entries=group.filter(e=>e.section===s),id=key+'|'+s;return `<details class="kb-chapter" data-kb-folder="${esc(id)}" ${opened.has(id)||entries.some(e=>e.id===selected)?'open':''}><summary>${esc(s)}<small>${entries.length}</small></summary>${entries.map(entryButton).join('')}</details>`;}).join('')}</details>`;}).join('')}</div>`;}).join('')+'</details>';
+    tree.innerHTML=topicDirectory(module,query.value,topicSelected,folderState)+'<details class="kb-source-directory" data-kb-folder="source-directory" '+(folderState('source-directory',false)?'open':'')+'><summary>原文与招式目录 · 内容全部保留</summary>'+KNOWLEDGE_MODULES.map(m=>{const rows=current.filter(e=>e.module===m);if(!rows.length)return '';return `<div class="kb-module-tree"><h3>${m}<span>${rows.length}</span></h3>${[...new Set(rows.map(e=>e.family))].map(f=>{const group=rows.filter(e=>e.family===f),key=m+'|'+f,active=group.some(e=>e.id===selected);return `<details class="kb-family" data-kb-folder="${esc(key)}" ${folderState(key,active)?'open':''}><summary>${esc(f)}<small>${group.length}</small></summary>${[...new Set(group.map(e=>e.section))].map(s=>{const entries=group.filter(e=>e.section===s),id=key+'|'+s;return `<details class="kb-chapter" data-kb-folder="${esc(id)}" ${folderState(id,entries.some(e=>e.id===selected))?'open':''}><summary>${esc(s)}<small>${entries.length}</small></summary>${entries.map(entryButton).join('')}</details>`;}).join('')}</details>`;}).join('')}</div>`;}).join('')+'</details>';
   }
   function pageNumbers(page,pages){
     if(pages<=1)return '';
@@ -152,13 +156,24 @@ export function bindMethodKnowledge(host,{questions=()=>[],canApply=()=>false,on
       return `${gap}<button type="button" class="kb-page-num" data-kb-page-number="${n}" aria-current="${n===page?'true':'false'}" aria-label="第 ${n} 页">${n}</button>`;
     }).join('');
   }
-  function showTopic(id){topicSelected=id;reader.innerHTML=topicDetail(id,questions(),KNOWLEDGE_ENTRIES,exam.value);reader.scrollTop=0;if(el.clientWidth<760)reader.scrollIntoView({block:'start'});}
+  function showTopic(id,source=null){
+    if(source){sourceStack.push(source);while(sourceStack.length>3)sourceStack.shift();}
+    topicSelected=id;selected='';
+    reader.innerHTML=topicDetail(id,questions(),KNOWLEDGE_ENTRIES,exam.value,backLabel());
+    drawTree();
+    // 目录树定位：aria-current + 父级自动展开 + 滚动到可视区。
+    const btn=tree.querySelector(`[data-topic-open="${typeof CSS!=='undefined'&&CSS.escape?CSS.escape(id):id.replace(/"/g,'\\"')}"]`);
+    if(btn){let p=btn.closest('details');while(p&&tree.contains(p)){if(!p.open){p.open=true;if(p.dataset.kbFolder){opened.add(p.dataset.kbFolder);folded.delete(p.dataset.kbFolder);}}p=p.parentElement?p.parentElement.closest('details'):null;}btn.scrollIntoView({block:'nearest'});}
+    reader.scrollTop=0;if(el.clientWidth<760)reader.scrollIntoView({block:'start'});
+  }
   exam.onchange=()=>{if(topicSelected)showTopic(topicSelected);};
   function showOverview(){
     topicSelected='';
     if(query.value.trim()){
       const total=current.length,pages=Math.max(1,Math.ceil(total/size));page=Math.max(1,Math.min(page,pages));
-      reader.innerHTML=`<div class="kb-reader-heading"><small>搜索结果 · 保留知识路径</small><h3>${esc(query.value)}</h3><p class="kb-result-summary">共 ${total} 条内容 · 第 ${page} / ${pages} 页</p></div><div class="kb-related">${topicMatches(module,query.value).slice(0,20).map(n=>`<button type="button" data-topic-open="${n.id}">考点：${esc(n.title)}</button>`).join('')}</div><div class="kb-search-results">${current.slice((page-1)*size,page*size).map(e=>`<div class="kb-result-card"><p class="kb-result-path">${esc([e.module,e.family,e.section].join(' / '))}</p>${entryButton(e)}<small class="kb-result-source">${esc(e.source)} · ${label[e.kind]}</small></div>`).join('')}</div><div class="word-pagination"><button class="btn secondary" type="button" data-kb-page="-1" ${page===1?'disabled':''}>上一页</button><span class="kb-page-current">第 ${page} / ${pages} 页</span><button class="btn secondary" type="button" data-kb-page="1" ${page===pages?'disabled':''}>下一页</button><span class="kb-page-total">共 ${total} 条 · 当前第 ${page} 页</span><div class="kb-page-numbers">${pageNumbers(page,pages)}</div>${pageSizeSelect('data-kb-page-size',size)}</div>`;
+      const matches=topicMatches(module,query.value),hide=topicOnly?' hidden':'';
+      // 考点结果块固定置顶并标注命中计数（topicMatches 口径）；「仅看考点」激活时原文结果区含分页整体隐藏。
+      reader.innerHTML=`<div class="kb-reader-heading"><small>搜索结果 · 保留知识路径</small><h3>${esc(query.value)}</h3><p class="kb-result-summary">共 ${total} 条内容 · 第 ${page} / ${pages} 页</p></div><div class="kb-topic-results" data-kb-topic-results><header class="kb-topic-results-head"><h4>考点路径</h4><span>${matches.length} 项考点命中</span></header><div class="kb-related kb-topic-matches">${matches.slice(0,20).map(n=>`<button type="button" data-topic-open="${n.id}">考点：${esc(n.title)}</button>`).join('')||'<p class="kb-placeholder">无匹配考点</p>'}</div></div><div class="kb-search-results"${hide}>${current.slice((page-1)*size,page*size).map(e=>`<div class="kb-result-card"><p class="kb-result-path">${esc([e.module,e.family,e.section].join(' / '))}</p>${entryButton(e)}<small class="kb-result-source">${esc(e.source)} · ${label[e.kind]}</small></div>`).join('')}</div><div class="word-pagination"${hide}><button class="btn secondary" type="button" data-kb-page="-1" ${page===1?'disabled':''}>上一页</button><span class="kb-page-current">第 ${page} / ${pages} 页</span><button class="btn secondary" type="button" data-kb-page="1" ${page===pages?'disabled':''}>下一页</button><span class="kb-page-total">共 ${total} 条 · 当前第 ${page} 页</span><div class="kb-page-numbers">${pageNumbers(page,pages)}</div>${pageSizeSelect('data-kb-page-size',size)}</div>`;
       return;
     }
     reader.innerHTML=`<div class="kb-reader-heading"><small>先看全貌 · 再沿分支深入</small><h3>${module||'行测方法'}知识脉络</h3><p>点击一个分支，展开它的章节与考点。每条知识都能回到所属目录。</p></div><div class="kb-map"><strong class="kb-map-root">${module||'行测方法'}</strong><div class="kb-map-branches">${(module?[...new Set(current.map(e=>e.family))]:KNOWLEDGE_MODULES.filter(m=>current.some(e=>e.module===m))).map(name=>{const rows=current.filter(e=>module?e.family===name:e.module===name);return `<button type="button" class="kb-branch-card" data-kb-path="${esc(name)}"><span>${esc(name)}</span><small>${rows.length} 条内容</small></button>`;}).join('')}</div></div><div data-kb-branch-content></div><p class="kb-tip">阅读方法后回到自己的题目：独立重做，再检查识别信号和适用条件。看过方法不计作掌握。</p>`;
@@ -177,22 +192,38 @@ export function bindMethodKnowledge(host,{questions=()=>[],canApply=()=>false,on
     el.querySelector('[data-rw-search-status]').textContent=`${module||'全部模块'} · ${topicMatches(module,query.value).length} 项考点路径 · ${current.length} 条内容（原文与招式） · ${new Set(current.map(e=>e.module+'|'+e.family)).size} 个知识分支`;
     el.querySelector('[data-method-empty]').hidden=current.length>0||topicMatches(module,query.value).length>0;
     el.querySelectorAll('[data-method-module]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.methodModule===module)));
+    // 「仅看考点」开关：搜索框为空时隐藏并复位，有关键词时保持用户选择。
+    const topicToggle=el.querySelector('[data-kb-search-topic-wrap]');
+    if(topicToggle){topicOnly=query.value.trim()?topicOnly:false;topicToggle.hidden=!query.value.trim();const box=topicToggle.querySelector('[data-kb-search-topic]');if(box)box.checked=topicOnly;}
     drawTree();showOverview();flashLoading();
   }
   function resetAll(){
-    module='';query.value='';kind.value='';source.value='';section.value='';page=1;opened.clear();updateOptions();render();
+    module='';query.value='';kind.value='';source.value='';section.value='';page=1;opened.clear();folded.clear();updateOptions();render();
   }
   query.oninput=()=>{page=1;render();};kind.onchange=()=>{updateOptions();page=1;render();};source.onchange=()=>{updateOptions();page=1;render();};section.onchange=()=>{page=1;render();};
-  el.addEventListener('change',event=>{if(event.target.matches('[data-kb-page-size]')){size=normalizePageSize(event.target.value);page=1;showOverview();flashLoading();reader.scrollTop=0;}});
-  tree.addEventListener('toggle',event=>{const d=event.target;if(d.dataset.kbFolder){if(d.open)opened.add(d.dataset.kbFolder);else opened.delete(d.dataset.kbFolder);}},true);
+  el.addEventListener('change',event=>{if(event.target.matches('[data-kb-search-topic]')){topicOnly=event.target.checked;showOverview();flashLoading();reader.scrollTop=0;}if(event.target.matches('[data-kb-page-size]')){size=normalizePageSize(event.target.value);page=1;showOverview();flashLoading();reader.scrollTop=0;}});
+  tree.addEventListener('toggle',event=>{const d=event.target;if(d.dataset.kbFolder){if(d.open){opened.add(d.dataset.kbFolder);folded.delete(d.dataset.kbFolder);}else{opened.delete(d.dataset.kbFolder);folded.add(d.dataset.kbFolder);}}},true);
   el.addEventListener('click',event=>{
     const b=event.target.closest('button');if(!b)return;
-    if(b.hasAttribute('data-topic-open')){showTopic(b.dataset.topicOpen);reader.focus({preventScroll:true});}
+    if(b.hasAttribute('data-topic-open')){
+      // 记录来源视图供考点详情返回：当前考点 ＞ 原文条目 ＞ 搜索结果 ＞ 概览。
+      const from=topicSelected?{type:'topic',id:topicSelected}:selected?{type:'entry',id:selected}:query.value.trim()?{type:'search'}:{type:'overview'};
+      showTopic(b.dataset.topicOpen,from);reader.focus({preventScroll:true});
+    }
     if(b.hasAttribute('data-topic-practice')){const node=TOPIC_REGISTRY.find(n=>n.id===b.dataset.topicPractice);if(node)onPractice(topicQuestions(questions(),node,exam.value).map(q=>q.id));}
     if(b.hasAttribute('data-method-module')){module=b.dataset.methodModule;source.value='';section.value='';page=1;updateOptions();render();}
     if(b.hasAttribute('data-method-reset')||b.hasAttribute('data-kb-empty-reset'))resetAll();
     if(b.hasAttribute('data-kb-entry')||b.hasAttribute('data-kb-related')){const e=KNOWLEDGE_ENTRIES.find(e=>e.id===(b.dataset.kbEntry||b.dataset.kbRelated));if(e){if(!current.includes(e)){module=e.module;kind.value='';source.value='';section.value='';query.value='';updateOptions();render();}showEntry(e,true);flashLoading();}}
-    if(b.hasAttribute('data-kb-overview')){selected='';drawTree();showOverview();flashLoading();}
+    if(b.hasAttribute('data-kb-overview')){
+      if(topicSelected){
+        // 考点详情返回：弹出来源栈逐层恢复；栈空兜底=概览。
+        const top=sourceStack.pop(),entry=top&&top.type==='entry'?KNOWLEDGE_ENTRIES.find(e=>e.id===top.id):null;
+        if(entry)showEntry(entry,true);
+        else if(top&&top.type==='topic')showTopic(top.id,null);
+        else{selected='';drawTree();showOverview();}
+        flashLoading();
+      }else{selected='';drawTree();showOverview();flashLoading();}
+    }
     if(b.hasAttribute('data-kb-page')){page+=Number(b.dataset.kbPage);showOverview();flashLoading();reader.scrollTop=0;}
     if(b.hasAttribute('data-kb-page-number')){page=Number(b.dataset.kbPageNumber);showOverview();flashLoading();reader.scrollTop=0;}
     if(b.hasAttribute('data-kb-path')){if(!module){module=b.dataset.kbPath;updateOptions();render();}else{const f=b.dataset.kbPath;opened.add(module+'|'+f);drawTree();reader.querySelector('[data-kb-branch-content]').innerHTML=`<h4>${esc(f)} · 章节与考点</h4>${[...new Set(current.filter(e=>e.family===f).map(e=>e.section))].map(s=>`<details class="kb-branch-list" open><summary>${esc(s)}</summary>${current.filter(e=>e.family===f&&e.section===s).map(entryButton).join('')}</details>`).join('')}`;}} 

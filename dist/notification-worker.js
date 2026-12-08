@@ -1,8 +1,8 @@
 /* 线上版离线可用（P2-2）：应用壳预缓存 + 带指纹资源 immutable 缓存 + 断网降级本机模式。
  * 既有 push / notificationclick 处理器保持不变。构建时 scripts/build.mjs 会把两个占位符
  * 替换为实际的应用壳版本与资源清单；未构建的源码仍通过 node --check 且可安全运行。 */
-const SHELL_VERSION = 'e8ff4e292d831c6c';
-const SHELL_ASSETS_JSON = '["/index.html","/icon.ac202ebed106.svg","/apple-touch-icon.dcac3838da2a.png","/manifest.65d1a474b250.webmanifest","/styles.675413e09667.css","/redo-workbench.20ca48585652.css","/ink-canvas.0f310af07e71.css","/question-ink.d74f91e662c1.css","/question-capture.6f2563c17208.css","/learning-cards.b309cfdde03b.css","/theme.4f295ac6eba5.css","/app.62482c7ab8d4.js"]';
+const SHELL_VERSION = '302b9a18057a937f';
+const SHELL_ASSETS_JSON = '["/index.html","/icon.ac202ebed106.svg","/apple-touch-icon.dcac3838da2a.png","/manifest.65d1a474b250.webmanifest","/styles.675413e09667.css","/redo-workbench.20ca48585652.css","/ink-canvas.0f310af07e71.css","/question-ink.d74f91e662c1.css","/question-capture.6f2563c17208.css","/learning-cards.b309cfdde03b.css","/theme.ed8c1ce8578e.css","/app.62482c7ab8d4.js"]';
 const SHELL_ASSETS = SHELL_ASSETS_JSON.startsWith('__') ? ['/index.html'] : JSON.parse(SHELL_ASSETS_JSON);
 const SHELL_CACHE = `zhijin-shell-${SHELL_VERSION}`;
 const RUNTIME_CACHE = `zhijin-runtime-${SHELL_VERSION}`;

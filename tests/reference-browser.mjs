@@ -14,9 +14,9 @@ try{
   await page.locator('[data-word-action=tab][data-kind=notes]').click();assert.match(await page.locator('#word-list').innerText(),/旧版摘录：因地制宜/);await close();
  });
  await step('方法知识库来源、模块、主题和关键词组合过滤',async()=>{
-  await page.locator('[data-action="study:methods"]').click();await page.locator('.kb-filters>summary').click();await page.locator('[data-kb-kind]').selectOption('topic');assert.match(await page.locator('[data-rw-search-status]').innerText(),/330 条内容/);
+  await page.locator('[data-action="study:methods"]').click();await page.locator('.kb-filters>summary').click();await page.locator('[data-kb-kind]').selectOption('topic');assert.match(await page.locator('[data-rw-search-status]').innerText(),/339 条内容/);
   await page.locator('[data-rw-method-source]').selectOption({label:'资料分析·牟立志框架思维'});assert.match(await page.locator('[data-rw-search-status]').innerText(),/59 条/);await page.locator('[data-rw-method-search]').fill('增长量 误差');await page.locator('.kb-search-results [data-kb-entry]').first().click();await page.locator('.kb-guidance>summary').click();assert.match(await page.locator('.kb-content').innerText(),/适用条件/);assert.match(await page.locator('.kb-content').innerText(),/怎样验证/);await page.screenshot({path:artifacts+'ipad-method-conditions.png'});
-  await page.locator('[data-rw-method-search]').fill('无匹配xyz');assert.ok(await page.locator('[data-method-empty]').isVisible());await page.locator('[data-method-reset]').click();assert.match(await page.locator('[data-rw-search-status]').innerText(),/400 条内容/);assert.equal(await page.locator('.rw-method-archive').count(),0);await close();
+  await page.locator('[data-rw-method-search]').fill('无匹配xyz');assert.ok(await page.locator('[data-method-empty]').isVisible());await page.locator('[data-method-reset]').click();assert.match(await page.locator('[data-rw-search-status]').innerText(),/425 条内容/);assert.equal(await page.locator('.rw-method-archive').count(),0);await close();
  });
  await step('旧备份预检可下载排除原值且确认后仅合并有效数据',async()=>{
   const data={wrongQuestions:[{id:'valid',module:'判断推理',stem:'验收构造：医生使用听诊器。',options:['甲','乙','丙','丁'],correctAnswer:'A'},null],reviewRecords:[{wqid:'orphan',date:'2026-10-26',correct:false}],_images:{}};
