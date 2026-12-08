@@ -1,8 +1,8 @@
 /* 线上版离线可用（P2-2）：应用壳预缓存 + 带指纹资源 immutable 缓存 + 断网降级本机模式。
  * 既有 push / notificationclick 处理器保持不变。构建时 scripts/build.mjs 会把两个占位符
  * 替换为实际的应用壳版本与资源清单；未构建的源码仍通过 node --check 且可安全运行。 */
-const SHELL_VERSION = '41a3bd33e569c314';
-const SHELL_ASSETS_JSON = '["/index.html","/icon.svg","/apple-touch-icon.png","/manifest.webmanifest","/styles.css","/redo-workbench.css","/ink-canvas.css","/question-ink.css","/question-capture.css","/learning-cards.css","/theme.css","/app.js"]';
+const SHELL_VERSION = '8c155df5b6058bdd';
+const SHELL_ASSETS_JSON = '["/index.html","/icon.ac202ebed106.svg","/apple-touch-icon.dcac3838da2a.png","/manifest.65d1a474b250.webmanifest","/styles.5f64cc2c5148.css","/redo-workbench.20ca48585652.css","/ink-canvas.0f310af07e71.css","/question-ink.d74f91e662c1.css","/question-capture.6f2563c17208.css","/learning-cards.b309cfdde03b.css","/theme.ee3c1c9ca653.css","/app.3d4ed431e082.js"]';
 const SHELL_ASSETS = SHELL_ASSETS_JSON.startsWith('__') ? ['/index.html'] : JSON.parse(SHELL_ASSETS_JSON);
 const SHELL_CACHE = `zhijin-shell-${SHELL_VERSION}`;
 const RUNTIME_CACHE = `zhijin-runtime-${SHELL_VERSION}`;
