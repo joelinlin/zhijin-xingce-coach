@@ -91,9 +91,9 @@ function relatedBlock(entry,questions){
   const links=questions().filter(q=>entry.card&&(q.methodCardKey===entry.card.key||q.workbenchReview?.fields?.methodCardKey===entry.card.key));
   const related=relatedKnowledge(entry);
   return `<div class="kb-related-tags">${tag(entry.module,'module')}${tag(label[entry.kind],'kind')}${tag(entry.source,'source')}${tag(entry.family,'family')}${tag(entry.section,'section')}</div>`
-    +(links.length?`${subhead(`我的关联原题 · ${links.length}`)}<div class="kb-related">${links.map(q=>`<button type="button" data-method-question="${esc(q.id)}">${esc(q.paper||'个人题目')} · 第${esc(q.qno||'—')}题</button>`).join('')}</div>`:notice('暂无与此条目关联的原题。'))
+    +(links.length?`${subhead(`我的关联原题 · ${links.length}`)}<div class="kb-related kb-related-questions">${links.map(q=>`<button type="button" data-method-question="${esc(q.id)}">${esc(q.paper||'个人题目')} · 第${esc(q.qno||'—')}题</button>`).join('')}</div>`:notice('暂无与此条目关联的原题。'))
     +`${subhead('同专题继续读')}${notice('按相同知识分支关联，可跨来源对照；不代表唯一解题顺序。')}`
-    +`<div class="kb-related">${related.map(e=>`<button type="button" data-kb-related="${esc(e.id)}">${esc(e.title)}<small>${label[e.kind]}</small></button>`).join('')||'<p class="kb-placeholder">本专题暂无其他内容。</p>'}</div>`;
+    +`<div class="kb-related kb-related-more">${related.map(e=>`<button type="button" data-kb-related="${esc(e.id)}">${esc(e.title)}<small>${label[e.kind]}</small></button>`).join('')||'<p class="kb-placeholder">本专题暂无其他内容。</p>'}</div>`;
 }
 
 function entrySections(entry,questions){
@@ -168,7 +168,7 @@ export function bindMethodKnowledge(host,{questions=()=>[],canApply=()=>false,on
     selected=entry.id;drawTree();
     const apply=canApply()?`<div class="kb-actions"><button type="button" class="btn primary" data-method-use="${esc(entry.title)}" data-card-key="${esc(entry.card?.key||'')}">带入本题方法比较</button></div>`:'';
     const guidance=guidanceBlock(entry);
-    reader.innerHTML=`<div class="kb-detail-head"><button type="button" class="btn ghost small" data-kb-overview>返回${query.value.trim()?'搜索结果':'知识全貌'}</button><p class="kb-breadcrumb">${esc([entry.module,entry.family,entry.section].join(' / '))}</p></div><header class="kb-reader-heading"><small>${label[entry.kind]}</small><h3>${esc(entry.title)}</h3><p>来源：${esc(entry.source)}</p></header>${resolveTopic(entry.module,entry.title)?`<button type="button" class="btn secondary" data-topic-open="${resolveTopic(entry.module,entry.title).id}">查看考点路径、错因与训练</button>`:''}<div class="kb-reading-tools"><button type="button" data-kb-unfold>展开正文分支</button><button type="button" data-kb-fold>收起正文分支</button></div><div class="kb-content" data-method-entry data-method-kind="${entry.kind}" ${entry.guide?`data-guide-card="${entry.guide.id}"`:''} ${entry.card?`data-method-card="${entry.card.key}"`:''}>${entrySections(entry,questions)}${guidance}</div>${apply}`;
+    reader.innerHTML=`<div class="kb-detail-head"><button type="button" class="btn ghost small" data-kb-overview>返回${query.value.trim()?'搜索结果':'知识全貌'}</button><p class="kb-breadcrumb">${esc([entry.module,entry.family,entry.section].join(' / '))}</p></div><header class="kb-reader-heading"><small>${label[entry.kind]}</small><h3>${esc(entry.title)}</h3><p>来源：${esc(entry.source)}</p></header>${resolveTopic(entry.module,entry.title)?`<button type="button" class="btn secondary kb-topic-jump" data-topic-open="${resolveTopic(entry.module,entry.title).id}">查看考点路径、错因与训练</button>`:''}<div class="kb-reading-tools"><button type="button" data-kb-unfold>展开正文分支</button><button type="button" data-kb-fold>收起正文分支</button></div><div class="kb-content" data-method-entry data-method-kind="${entry.kind}" ${entry.guide?`data-guide-card="${entry.guide.id}"`:''} ${entry.card?`data-method-card="${entry.card.key}"`:''}>${entrySections(entry,questions)}${guidance}</div>${apply}`;
     reader.scrollTop=0;if(focus){reader.focus({preventScroll:true});if(el.clientWidth<760)reader.scrollIntoView({block:'start'});}
   }
   function render(){
