@@ -41,5 +41,36 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <input type="file" id="backup-input" accept="application/json,.json" hidden>
   <noscript>请启用 JavaScript 后使用知进行测督学。</noscript>
+  <script>
+  /* 更新守护：PWA 端旧脚本残留时自动刷新一次（v4.12.1）。
+   * 1) 页面加载后拉取最新 index.html 比对版本号，不一致 → 重载一次；
+   * 2) 新 Service Worker 接管（controllerchange）→ 重载一次；
+   * 两处均用 sessionStorage 防循环，离线/失败静默跳过。 */
+  (function () {
+    var KEY = 'zhijin-update-reloaded';
+    function reloadOnce() {
+      try {
+        if (sessionStorage.getItem(KEY)) return;
+        sessionStorage.setItem(KEY, '1');
+        location.reload();
+      } catch (e) { location.reload(); }
+    }
+    function probeVersion() {
+      var current = (document.querySelector('[data-app-version]') || {}).textContent || '';
+      if (!current) return;
+      fetch('./index.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+        if (!html) return;
+        var m = html.match(/data-app-version[^>]*>([^<]+)</);
+        if (m && m[1].trim() && m[1].trim() !== current.trim()) reloadOnce();
+      }).catch(function () {});
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then(function (r) { if (r.update) r.update().catch(function () {}); }).catch(function () {});
+      navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+    }
+    if (document.readyState === 'complete') probeVersion();
+    else window.addEventListener('load', probeVersion);
+  })();
+  </script>
 </body>
 </html>
