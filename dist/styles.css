@@ -723,3 +723,48 @@ tbody tr:hover{background:var(--wash)}
 
 /* ---- 视觉收敛：卡片间距/圆角统一 ---- */
 .metric-grid{gap:var(--sp-4)}
+
+/* ==== Phase 3 · Flow 增量组件（材料确认链路 / 单题操作行 / 缺材料入口 / 模块-考点联动提示） ==== */
+/* —— §1 材料初判提示条 .material-judge 三态（收题表单 / 核对历史弹窗全链路同一规格） —— */
+.material-judge{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:36px;padding:6px 12px;border-radius:var(--r-sm);font:500 13px/1.6 var(--body);border-left:3px solid;transition:background .15s,border-color .15s,color .15s;max-width:100%;overflow-wrap:anywhere;margin:0 0 var(--sp-2)}
+.material-judge.warning{background:var(--warning-soft);border-left-color:var(--warning);color:var(--warning)}
+.material-judge.neutral{background:var(--wash);border-left-color:var(--line-strong);color:var(--muted)}
+.material-judge.confirmed{background:var(--success-soft);border-left-color:var(--success);color:var(--success);min-height:32px;padding:4px 12px}
+.material-judge .pill{flex:none}
+.material-judge .judge-hint{font-size:12px;color:currentColor;opacity:.75}
+/* 核对历史弹窗（无独立材料分区）：表单顶部、首段 notice 之后 */
+.verify-form-judge{margin:8px 0}
+/* 收题表单 summary 内压缩版：分区收起时状态可见；展开后让位给正文顶部完整版 */
+.material-judge.mini{margin:0 0 0 auto;font-size:12px;min-height:28px;padding:2px 10px;border-left-width:0;border-radius:var(--r-pill)}
+.material-judge.mini:empty{display:none}
+details[open]>summary .material-judge.mini{display:none}
+
+/* —— §2 「确认材料完整并提交」按钮（primary 场景化使用，非新等级） —— */
+.capture-confirm-row{display:flex;align-items:flex-start;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:var(--sp-3)}
+.btn.confirm-material{min-height:44px;padding:0 16px;box-shadow:0 2px 8px rgb(45 97 75 / 16%)}
+.question-capture .btn.confirm-material:disabled{background:var(--wash-2);color:var(--faint);box-shadow:none;cursor:not-allowed}
+.question-capture .btn.confirm-material.is-confirmed{background:var(--success-soft);color:var(--success);border:1px solid var(--success);box-shadow:none;cursor:default;pointer-events:none}
+.confirm-material-hint{font:500 12.5px/1.6 var(--body);color:var(--warning);background:var(--warning-soft);border-radius:var(--r-sm);padding:4px 10px;margin-top:6px;max-width:100%}
+.confirm-material-hint[hidden]{display:none}
+/* 题干自足：judge 尾部 ghost 链接式提示 */
+.judge-save-hint{min-height:32px;padding:2px 10px;font-size:12.5px}
+
+/* —— §3 练习会话单题操作行 .drill-actions —— */
+.drill-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:var(--sp-4) 0 var(--sp-2)}
+.drill-actions .btn{min-height:44px}
+.drill-actions .btn.primary{margin-left:auto}
+.drill-actions .btn.ghost{color:var(--accent-review)}
+.drill-actions .btn.ghost:hover{color:var(--ink-soft);background:var(--wash-2)}
+
+/* —— §4 复盘/重做链路缺材料入口 —— */
+.rw-material-gap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-left:3px solid var(--warning);background:var(--warning-soft);border-radius:0 var(--r-md) var(--r-md) 0;font-size:13px;color:var(--warning);margin:0 0 var(--sp-4)}
+.rw-material-gap .pill{flex:none}
+.rw-material.missing{border:1px dashed #ecdfc4;background:var(--warning-soft)}
+.btn.outline-warning{background:var(--white);color:var(--warning);border-color:#ecdfc4}
+.btn.outline-warning:hover{background:var(--warning-soft);border-color:var(--warning)}
+.btn.outline-warning:active{background:var(--warning-soft)}
+
+/* —— §5 模块-考点联动：考点被重置的行内提示 + select 占位态 —— */
+.point-reset-hint{display:inline-flex;align-items:center;gap:6px;font:500 12.5px/1.5 var(--body);color:var(--info);background:var(--info-soft);border-radius:var(--r-sm);padding:4px 10px;margin-top:6px;min-height:auto;transition:opacity .15s}
+.point-reset-hint[hidden]{display:none}
+select[data-reset="true"]{color:var(--faint);border-color:var(--line)}

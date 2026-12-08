@@ -7,16 +7,16 @@
       "icon.ac202ebed106.svg",
       "apple-touch-icon.dcac3838da2a.png",
       "manifest.65d1a474b250.webmanifest",
-      "styles.a91ffe05a72b.css",
+      "styles.5f64cc2c5148.css",
       "redo-workbench.20ca48585652.css",
       "ink-canvas.0f310af07e71.css",
       "question-ink.d74f91e662c1.css",
       "question-capture.6f2563c17208.css",
       "learning-cards.b309cfdde03b.css",
       "theme.ee3c1c9ca653.css",
-      "app.2de64ff2e36d.js"
+      "app.3d4ed431e082.js"
     ],
-    "bytes": 289898,
+    "bytes": 294673,
     "under300KB": true,
     "immutableHeader": "public, max-age=31536000, immutable",
     "htmlCacheControl": "no-cache",
@@ -38,21 +38,21 @@
       "/icon.ac202ebed106.svg",
       "/apple-touch-icon.dcac3838da2a.png",
       "/manifest.65d1a474b250.webmanifest",
-      "/styles.a91ffe05a72b.css",
+      "/styles.5f64cc2c5148.css",
       "/redo-workbench.20ca48585652.css",
       "/ink-canvas.0f310af07e71.css",
       "/question-ink.d74f91e662c1.css",
       "/question-capture.6f2563c17208.css",
       "/learning-cards.b309cfdde03b.css",
       "/theme.ee3c1c9ca653.css",
-      "/app.2de64ff2e36d.js"
+      "/app.3d4ed431e082.js"
     ],
-    "bytes": 289898,
+    "bytes": 294673,
     "under300KB": true
   },
   "worker": {
     "bytes": 98860,
-    "sha256": "33ae0d044627181ea990dd24ad225e1ba530b68344da6939b291781b19247ed6",
+    "sha256": "d84701a65ed2352c5d972186a1a29c9f38ad1ea4c52c2d19a3b45db728c14724",
     "assetManifestEntries": 98,
     "embeddedAssets": [
       "/index.html"
