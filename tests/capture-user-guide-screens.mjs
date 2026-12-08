@@ -20,6 +20,15 @@ async function shot(name, hash, action) {
   await page.locator('#content h1').first().waitFor().catch(() => {});
   await page.waitForTimeout(500);
   if (action) try { await action(); } catch (e) { console.log(`WARN ${name}: ${e.message.split('\n')[0]}`); }
+  // 等弹窗打开动画（透明度过渡）播完再截图，避免拍到半透明中间态造成透底重影。
+  await page.waitForFunction(() => {
+    const modal = document.querySelector('#modal');
+    if (!modal || !modal.open) return true;
+    const card = modal.querySelector('.modal-card') || modal;
+    const opacity = Number(getComputedStyle(card).opacity);
+    return opacity >= 1;
+  }).catch(() => {});
+  await page.waitForTimeout(400);
   await page.screenshot({ path: new URL(`${name}.png`, out).pathname, fullPage: false });
   console.log(`SHOT ${name}`);
 }
