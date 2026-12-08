@@ -586,3 +586,140 @@ summary { cursor:pointer; min-height:44px; padding:10px 0; font-weight:600; }
 .word-pagination{display:flex;align-items:center;justify-content:center;gap:20px;padding:24px 0}.word-pagination span{color:#7c878c;font-size:13px}.word-note{padding:18px 4px;border-bottom:1px solid #e4eaed}.word-note>span{font-size:12px;color:#778480}.word-note p{white-space:pre-wrap;line-height:1.85;overflow-wrap:anywhere}.word-empty{text-align:center;padding:40px 12px;color:#677977}.word-recall{border-top:1px solid #dce4e8;padding:12px 4px}.word-recall h2{font-size:32px;letter-spacing:.08em;margin:28px 0}.word-recall-actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}.word-library .btn:disabled{opacity:.4;cursor:default}
 @media(max-width:600px){.word-library-head{align-items:flex-start}.word-library-head .btn{font-size:12px;padding:10px;white-space:nowrap}.word-tabs{gap:0}.word-tabs .btn{flex:1;font-size:14px;padding:12px 4px}.word-example-columns{grid-template-columns:1fr}.word-entry>summary{gap:8px}.word-entry>summary strong{min-width:76px;font-size:16px}.word-entry>summary>span{font-size:12px}.word-filters{gap:8px}.word-filters label{min-width:80px}.word-examples blockquote{padding:12px}.word-entry-body{padding-left:0;padding-right:0}}
 .rw-method-explorer .rw-library-cover{padding:16px 20px;min-height:0}.rw-method-explorer .rw-library-cover h2{font-size:24px;margin:6px 0}.rw-method-explorer .rw-library-cover p{margin:6px 0 0}.rw-method-explorer .rw-library-count{display:grid;grid-template-columns:auto auto;column-gap:10px;row-gap:4px}.rw-method-explorer .rw-library-count strong{font-size:22px}.rw-method-explorer .rw-library-section{max-width:660px;margin:12px 0}.rw-method-explorer .rw-library-section select{min-height:44px}
+
+/* ============================================================
+   Phase 3 组件规格分区（对应 output/ui-audit/design-direction.md §3
+   与 ux-spec.md M1–M18 实施映射）。旧类语义不改，仅追加覆盖。
+   ============================================================ */
+
+/* ---- §3.1 按钮四级（primary / secondary / ghost / danger+outline-danger） ---- */
+.btn{border-radius:var(--r-sm);font-weight:650}
+.btn.small{padding:6px 12px;font-size:13px}
+.btn.primary:active{background:#1a3f30;box-shadow:none;transform:none}
+.btn.primary:disabled{background:var(--wash-2);color:var(--faint);box-shadow:none;cursor:not-allowed}
+.btn.primary.hero-primary{min-height:48px}
+.btn.ghost{border-color:transparent}
+.btn.ghost:hover{background:var(--wash-2);color:var(--ink-soft)}
+.btn.ghost:active{background:var(--line)}
+.btn.ghost:disabled{opacity:.45}
+.btn.outline-danger{background:var(--white);color:var(--danger);border-color:var(--danger-soft)}
+.btn.outline-danger:hover{background:var(--danger-soft);border-color:var(--danger)}
+.btn.danger{background:var(--danger);color:#fff;border-color:var(--danger)}
+.btn.danger:hover{background:#9a1f18}
+.btn.danger:active{background:#8a1a14}
+.btn.danger:disabled{background:var(--danger-soft);color:var(--danger);border-color:transparent}
+
+/* ---- §3.2 pill 五色状态映射 + 计数徽章两级 ---- */
+.pill{min-height:24px;padding:2px 10px;border-radius:var(--r-pill);font-weight:650;font-size:12px;line-height:1.4}
+.pill.success{background:var(--success-soft);color:var(--success)}
+.pill.warning{background:var(--warning-soft);color:var(--warning)}
+.pill.info{background:var(--info-soft);color:var(--info)}
+.pill.neutral{background:var(--wash);color:var(--muted)}
+.pill.green{background:var(--success-soft);color:var(--success)}
+.pill.amber{background:var(--warning-soft);color:var(--warning)}
+.pill.muted{background:var(--wash);color:var(--muted)}
+.count-badge{display:inline-flex;align-items:center;justify-content:center;min-height:20px;min-width:20px;padding:0 7px;border-radius:var(--r-pill);font:700 11.5px/20px var(--body);background:var(--accent-action);color:#fff;vertical-align:middle}
+.count-badge-zero,.count-badge.zero{background:var(--wash);color:var(--faint);border:1px solid var(--line)}
+.count-inline{font:500 12px var(--body);color:var(--muted)}
+
+/* ---- §3.3 指标卡 0 值弱化态 ---- */
+.metric{border-radius:var(--r-lg);padding:var(--sp-card)}
+.metric .metric-value{color:var(--accent-data)}
+.metric.zero{background:var(--wash);box-shadow:none;border-style:dashed}
+.metric.zero .metric-value{font-size:var(--fs-24);color:var(--faint)}
+.metric.zero .metric-value small{color:var(--faint)}
+.metric.zero > span{color:var(--muted)}
+.cell-num b{font-family:Georgia,serif;font-weight:650}
+.cell-num,.cell-num b{font-variant-numeric:tabular-nums}
+.cell-zero,.cell-zero b{color:var(--faint);font-weight:400}
+
+/* ---- §3.4 表格 ---- */
+th{background:var(--wash);font-weight:650;font-size:12.5px;color:var(--ink-soft);letter-spacing:.04em;padding:10px 14px;border-bottom:1px solid var(--line-strong);text-align:left}
+td{padding:12px 14px;border-bottom:1px solid var(--line)}
+tbody tr:hover{background:var(--wash)}
+
+/* ---- M4 §1.3 顶栏考试切换降级为 ghost 链接式控件 ---- */
+@media(min-width:761px){
+  .top-actions #exam-select{appearance:none;width:auto;max-width:170px;min-height:36px;padding:0 26px 0 10px;border-color:transparent;background-color:transparent;color:var(--muted);font-size:13px;transition:background .15s,border-color .15s,color .15s}
+  .top-actions #exam-select:hover,.top-actions #exam-select:focus{background-color:var(--white);border-color:var(--line-strong);color:var(--ink)}
+}
+
+/* ---- M1/M2 侧边栏三段分组与移动端“更多”折叠 ---- */
+.nav-group-items{display:contents}
+.nav-group-label{margin-top:6px}
+.nav-more{display:none}
+@media(max-width:760px){
+  .sidebar nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .sidebar [data-nav-secondary]{display:none}
+  .nav-more{display:flex}
+}
+
+/* ---- M5 今日训练：hero 唯一 primary、2:1 布局、复习提醒 ghost 行 ---- */
+.dashboard-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.reminder-actions{gap:8px}
+.daily-reminder .hint{margin:8px 0 0}
+
+/* ---- M7/M8 复盘与练习室：L3 工具链接行、动作条、tabs 行 ---- */
+.toolbar-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px}
+.toolbar-row .btn{min-height:40px;font-size:13px}
+.toolbar-row .btn.primary{min-height:44px;font-size:14px}
+@media(max-width:760px){.toolbar-row .btn{min-height:44px}}
+.review-tabs-row{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+.review-tabs-row .btn[aria-pressed="true"]{background:var(--accent-review-soft);border-color:var(--accent-review-line);color:var(--accent-review)}
+.practice-actionbar{display:flex;justify-content:flex-end;margin:-6px 0 14px}
+
+/* ---- M9 入口卡（“接着上次继续”导航卡） ---- */
+.entry-card{background:var(--white);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px;text-align:left;min-height:72px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.entry-card:hover{border-color:var(--accent-action);background:var(--accent-action-soft)}
+.entry-card h3{display:flex;align-items:center;gap:8px;margin:0}
+
+/* ---- M11 记录筛选分组 ---- */
+.filters>.filter-group{display:flex;align-items:center;gap:10px;padding-right:14px;border-right:1px solid var(--line)}
+.filters>.filter-group:last-of-type{border-right:0}
+.filter-group>input{flex:1;min-width:200px}
+.filter-group>.field{min-width:160px}
+.filter-group .field>span{font-size:13px}
+.filters:not(.review-tabs-row)>.btn:last-child{margin-left:auto}
+@media(max-width:760px){
+  .filters>.filter-group{flex-wrap:wrap;border-right:0;padding-right:0}
+  .filter-group>input{flex-basis:100%;min-width:0}
+  .filter-group>.field{flex:1;min-width:130px}
+  .filters:not(.review-tabs-row)>.btn:last-child{margin-left:0}
+}
+
+/* ---- M12 §3.6 空态（全站统一 kb-empty 模式） ---- */
+.empty-state{background:var(--wash);border:1px dashed var(--line-strong);border-radius:var(--r-lg);padding:var(--sp-9) var(--sp-6);text-align:center;display:grid;justify-items:center;gap:var(--sp-2)}
+.empty-state>svg{width:64px;height:64px;padding:14px;border-radius:50%;background:var(--accent-action-soft);color:var(--accent-action);margin-bottom:4px}
+.empty-state h3{font-family:var(--display);font-size:var(--fs-20);color:var(--accent-action-deep);margin-bottom:2px}
+.empty-state p{max-width:420px;margin:0 auto 10px;line-height:1.8}
+
+/* ---- §3.8 notice / toast ---- */
+.notice{border-left:3px solid var(--line-strong);border-radius:0 var(--r-md) var(--r-md) 0;padding:10px 14px;font-size:13.5px;line-height:1.7}
+.notice.success{border-left-color:var(--success);background:var(--success-soft);color:var(--success)}
+.notice.info{border-left-color:var(--info);background:var(--info-soft);color:var(--info)}
+.notice.warning{border-left-color:var(--warning);background:var(--warning-soft);color:var(--warning)}
+.notice.amber{border-left-color:var(--warning);border-radius:0 var(--r-md) var(--r-md) 0}
+@media(min-width:761px){.toast{left:50%;bottom:24px;padding:12px 20px;border-radius:var(--r-md);box-shadow:var(--shadow-3);max-width:420px}}
+
+/* ---- §3.9 模态 ---- */
+.modal{border-radius:var(--r-lg)}
+.modal::backdrop{background:rgb(34 56 47 / 32%);backdrop-filter:blur(2px)}
+.modal-header h2{font-size:var(--fs-20)}
+
+/* ---- M13 表单分组包裹层 ---- */
+.form-section{min-width:0}
+.form-section+.form-section{margin-top:6px;padding-top:20px;border-top:1px solid var(--line)}
+.form-section>h3{margin:6px 0}
+
+/* ---- M2 “更多”模态内的路由导航链接 ---- */
+.nav-modal-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.nav-modal-group .nav-link{background:var(--wash);border-radius:var(--r-sm);min-height:48px}
+.nav-modal-group .nav-link:hover{background:var(--accent-action-soft);color:var(--accent-action-deep)}
+.nav-modal-group .nav-link.active{background:var(--accent-action);color:#fff}
+
+/* ---- M18 触达补偿：分屏窄态 main 留白降档；small 按钮移动端 44px 命中 ---- */
+@media(min-width:761px) and (max-width:1023px){.main{padding-left:20px;padding-right:20px}}
+@media(max-width:760px){.btn.small{min-height:44px}}
+
+/* ---- 视觉收敛：卡片间距/圆角统一 ---- */
+.metric-grid{gap:var(--sp-4)}
